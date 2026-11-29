@@ -50,6 +50,13 @@
       "when": 1795776425215,
       "tag": "0006_dispatch_allocation_sum",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795947843541,
+      "tag": "0007_money_notifications",
+      "breakpoints": true
     }
   ]
 }

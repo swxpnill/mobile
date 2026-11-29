@@ -80,3 +80,9 @@ as $$
 $$;
 revoke all on function public.auth_lookup_mobile(text) from public;
 grant execute on function public.auth_lookup_mobile(text) to tonnage_app;
+
+-- 5. The worker's cross-tenant lookups (B4 Ruling 2). The functions are created by migration 0007
+-- (owned by the migration role, security definer, closed to PUBLIC); the role only exists once this
+-- file has run, so the grants live here.
+grant execute on function public.outbox_due_tenants(timestamptz) to tonnage_app;
+grant execute on function public.active_tenant_ids() to tonnage_app;

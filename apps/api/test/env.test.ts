@@ -44,6 +44,16 @@ describe('loadEnv', () => {
     });
   });
 
+  it('defaults the worker on and the push provider to log, and refuses an unknown provider', () => {
+    expect(loadEnv(base)).toMatchObject({ WORKER: 'on', PUSH_PROVIDER: 'log' });
+    expect(loadEnv({ ...base, WORKER: 'off', PUSH_PROVIDER: 'expo', EXPO_ACCESS_TOKEN: 'x' })).toMatchObject({
+      WORKER: 'off',
+      PUSH_PROVIDER: 'expo',
+      EXPO_ACCESS_TOKEN: 'x',
+    });
+    expect(() => loadEnv({ ...base, PUSH_PROVIDER: 'sms' })).toThrow(/PUSH_PROVIDER/);
+  });
+
   it('reads PORT as a number', () => {
     expect(loadEnv({ ...base, PORT: '8080' }).PORT).toBe(8080);
   });
