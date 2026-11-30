@@ -29,6 +29,11 @@ export interface RouteCtx<B, Q> {
   /** Request headers, lower-case names (a repeated header keeps its last value). */
   headers: Record<string, string | undefined>;
   log: FastifyBaseLogger;
+  /**
+   * Runs `fn` once, after the request transaction committed and the response is decided as 2xx
+   * (B4 Ruling 4). Never after a rollback or a returned non-2xx; a failing callback is logged.
+   */
+  afterCommit(fn: () => void | Promise<void>): void;
 }
 
 /**
@@ -297,8 +302,10 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
       const header = req.headers['idempotency-key'];
       const key = typeof header === 'string' ? header : '';
       let sent: Sent;
+      let afterCommit: (() => void | Promise<void>)[] = [];
       try {
         sent = await withTenant(pipeline.db, claims.tenantId, async (tx): Promise<Sent> => {
+          afterCommit = [];
           const u = await loadAuthedUser(tx, claims);
           if (!u) throw new AppError(401, 'UNAUTHENTICATED');
           const role = u.role;
@@ -326,6 +333,9 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
             now,
             headers: headersOf(req),
             log: req.log,
+            afterCommit: (fn) => {
+              afterCommit.push(fn);
+            },
           };
           const result = c.eventTransactions === true
             ? await (c as EventRouteConfig<B, Q>).handler({
@@ -346,6 +356,14 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
       } catch (e) {
         if (!(e instanceof NonSuccess)) throw e;
         sent = e.sent;
+        afterCommit = [];
+      }
+      for (const fn of afterCommit) {
+        try {
+          await fn();
+        } catch (e) {
+          req.log.error({ err: e }, 'afterCommit callback failed');
+        }
       }
       if (sent.replay) reply.header('idempotent-replay', 'true');
       return reply.code(sent.status).send(redactBody(sent.role, sent.body) ?? null);

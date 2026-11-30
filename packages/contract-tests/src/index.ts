@@ -65,6 +65,9 @@ export const M3_SUITES: readonly ((factory: TargetFactory) => void)[] = [
   rejections,
 ];
 
+/** The M4 suites (B4): broker money, the seven reports, notifications. */
+export const M4_SUITES: readonly ((factory: TargetFactory) => void)[] = [ledger, reports, notifications];
+
 /** Declares the given suites against the target the factory builds. */
 export function registerSuites(
   suites: readonly ((factory: TargetFactory) => void)[],

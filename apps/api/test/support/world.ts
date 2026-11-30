@@ -1,7 +1,7 @@
 import { SAMPLE_MASTERS, SAMPLE_WORLD, type HttpMethod, type Role } from '@tonnage/shared';
 import { v7 as uuidv7 } from 'uuid';
 import { seed } from '../../src/db/seed.ts';
-import { drafts } from '../../src/db/schema/index.ts';
+import { drafts, notifications } from '../../src/db/schema/index.ts';
 import { apiFixtures } from '../api-fixtures.ts';
 import { fastifyTransport } from '../fastify-transport.ts';
 import { bearerFor, ownerInsertParty, ownerInsertProduct, type TestApp } from '../helpers.ts';
@@ -34,7 +34,8 @@ export type IdKind =
   | 'drafts'
   | 'sub-orders'
   | 'trucks'
-  | 'weighment-rejections';
+  | 'weighment-rejections'
+  | 'notifications';
 
 /** Which record a route's `:id` names: `/v1/orders/drafts/:id` is a draft, else the first segment. */
 export function idKindOf(url: string): IdKind | null {
@@ -51,6 +52,7 @@ export function idKindOf(url: string): IdKind | null {
     case 'sub-orders':
     case 'trucks':
     case 'weighment-rejections':
+    case 'notifications':
       return kind;
     default:
       throw new Error(`no id kind for ${url}: add it to idKindOf`);
@@ -252,6 +254,28 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     .insert(drafts)
     .values({ id: otherDraft, tenantId: other.tenantId, createdBy: otherOwnerId, payload: { step: 1 }, createdAt: at, updatedAt: at });
 
+  // One notification per playing person and one for the other tenant's owner (`:id/read` is self-scoped).
+  const noteOf = new Map<string, string>();
+  for (const [tenantId, userId] of [
+    ...Object.values(PERSON_FOR).map((u) => [SAMPLE_WORLD.tenant.id, u] as const),
+    [other.tenantId, otherOwnerId] as const,
+  ]) {
+    const id = uuidv7();
+    noteOf.set(userId, id);
+    await t.ownerDb.insert(notifications).values({
+      id,
+      tenantId,
+      userId,
+      kind: 'orders.aged',
+      data: { count: 1, days: 10, pendingKg: 1_000 },
+      deepLink: '/orders?aged=1',
+      orderId: null,
+      readAt: null,
+      createdAt: at,
+    });
+  }
+  const noteFor = (userId: string) => noteOf.get(userId) ?? '';
+
   return {
     inScope: (role) => ({
       companies: C.AIP,
@@ -264,11 +288,14 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'sub-orders': aip.id,
       trucks: siltaraTruck,
       'weighment-rejections': siltaraRejection,
+      notifications: noteFor(PERSON_FOR[role]),
     }),
     otherScope: (role) => {
-      if (role === 'owner') return {};
-      if (role === 'city_staff') return { drafts: draft(U.amit) };
-      return { companies: C.KRM, plants: PL.borai, orders: krm.id, 'sub-orders': krmSub.id, trucks: boraiTruck };
+      // Another person's notification is 404 for everyone.
+      const theirs = { notifications: noteFor(role === 'owner' ? PERSON_FOR.city_staff : PERSON_FOR.owner) };
+      if (role === 'owner') return theirs;
+      if (role === 'city_staff') return { ...theirs, drafts: draft(U.amit) };
+      return { ...theirs, companies: C.KRM, plants: PL.borai, orders: krm.id, 'sub-orders': krmSub.id, trucks: boraiTruck };
     },
     otherTenant: {
       companies: other.companyId,
@@ -281,6 +308,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'sub-orders': otherOrder.subOrderId,
       trucks: otherTruck,
       'weighment-rejections': otherRejection,
+      notifications: noteFor(otherOwnerId),
     },
     bodies: {
       'PATCH /v1/companies/:id': { version: 1 },

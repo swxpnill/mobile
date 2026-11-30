@@ -1,6 +1,8 @@
 import type { Tx } from '../db/client.ts';
 import { syncEvents, truckTombstones, trucks } from '../db/schema/index.ts';
 import type { AuthedUser } from '../http/auth-hook.ts';
+import type { RouteCtx } from '../http/route.ts';
+import { notifyOrderCreated } from './notify/events.ts';
 import { bumpChangeClock } from './changeClock.ts';
 import { anyId } from './orderGraph.ts';
 
@@ -12,6 +14,8 @@ import { anyId } from './orderGraph.ts';
 export interface OrderEffectCtx {
   user: AuthedUser;
   now: number;
+  /** The request's `afterCommit`, so the outbox is kicked once the write has committed. */
+  afterCommit?: RouteCtx<unknown, unknown>['afterCommit'];
 }
 
 /**
@@ -19,9 +23,12 @@ export interface OrderEffectCtx {
  * outbox for the people who are told).
  */
 export async function afterOrderCreated(tx: Tx, ctx: OrderEffectCtx, orderId: string): Promise<void> {
-  void tx;
-  void ctx;
-  void orderId;
+  await notifyOrderCreated(
+    tx,
+    { tenantId: ctx.user.tenantId, actorId: ctx.user.id, now: ctx.now, afterCommit: ctx.afterCommit ?? null },
+    ctx.user.name,
+    orderId,
+  );
 }
 
 /**

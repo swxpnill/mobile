@@ -25,8 +25,8 @@ export const orderRoutes: FastifyPluginAsync = async (app) => {
     idempotent: true,
     body: createOrderBodySchema,
     response: { 201: orderSchema },
-    handler: async ({ tx, user, scope, body, now }) => {
-      const id = await createOrder(tx, { user, now }, body);
+    handler: async ({ tx, user, scope, body, now, afterCommit }) => {
+      const id = await createOrder(tx, { user, now, afterCommit }, body);
       const graph = (await loadOrderGraph(tx, [id])).get(id);
       if (!graph) throw new Error('order vanished after insert');
       return { status: 201, body: toOrder(graph, await orderViewCtx(tx, user, scope, now, [graph])) };

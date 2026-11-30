@@ -235,6 +235,52 @@ describe('order of checks (Ruling 10)', () => {
   });
 });
 
+describe('afterCommit (B4 Ruling 4)', () => {
+  it('runs once after a 2xx commit, in order; not after a throw or a returned 409; a failing callback does not change the answer', async () => {
+    const t = await buildTestApp();
+    const w = await seed(t);
+    const seen: string[] = [];
+    const committed = async () => (await t.ownerDb.select().from(companies).where(eq(companies.code, 'AFTR'))).length;
+    const modes = {
+      ok: async (ctx: RouteCtx<unknown, unknown>) => {
+        await insertCompany(ctx, 'AFTR');
+        ctx.afterCommit(async () => void seen.push(`ok:${await committed()}`));
+        ctx.afterCommit(() => void seen.push('ok2'));
+        return { status: 201, body: {} };
+      },
+      boom: async (ctx: RouteCtx<unknown, unknown>) => {
+        ctx.afterCommit(() => void seen.push('boom'));
+        throw new AppError(409, 'STALE');
+      },
+      soft: async (ctx: RouteCtx<unknown, unknown>) => {
+        ctx.afterCommit(() => void seen.push('soft'));
+        return { status: 409, body: {} };
+      },
+      bad: async (ctx: RouteCtx<unknown, unknown>) => {
+        ctx.afterCommit(() => {
+          throw new Error('callback failed');
+        });
+        ctx.afterCommit(() => void seen.push('bad2'));
+        return { body: { fine: true } };
+      },
+    };
+    for (const [name, handler] of Object.entries(modes)) {
+      defineRoute(t.app, 'POST', `/v1/test/after-${name}`, { action: 'companies.manage', handler });
+    }
+    const headers = await bearer(t, w, w.ownerId);
+    const call = (name: string) => t.app.inject({ method: 'POST', url: `/v1/test/after-${name}`, headers });
+    expect((await call('boom')).statusCode).toBe(409);
+    expect((await call('soft')).statusCode).toBe(409);
+    expect(seen).toEqual([]);
+    expect((await call('ok')).statusCode).toBe(201);
+    expect(seen).toEqual(['ok:1', 'ok2']);
+    const bad = await call('bad');
+    expect(bad.statusCode).toBe(200);
+    expect(bad.json()).toEqual({ fine: true });
+    expect(seen).toEqual(['ok:1', 'ok2', 'bad2']);
+  });
+});
+
 describe('transaction', () => {
   it('a handler that throws rolls back its writes and its activity row', async () => {
     const t = await buildTestApp();

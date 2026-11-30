@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { errors as joseErrors, jwtVerify, SignJWT } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
 import { withTenant, type Db, type Tx } from '../db/client.ts';
-import { devices, refreshTokens, users } from '../db/schema/index.ts';
+import { devices, pushDevices, refreshTokens, users } from '../db/schema/index.ts';
 import { AppError } from '../http/errors.ts';
 import { createSuccessorBox, hashesEqual, sha256Hex } from './crypto.ts';
 
@@ -106,6 +106,8 @@ export function createTokens(secret: string): Tokens {
 
   const revokeAllForUser: Tokens['revokeAllForUser'] = async (tx, userId, now) => {
     const at = new Date(now);
+    // Their phones stop receiving pushes at once (F5 Ruling 7).
+    await tx.delete(pushDevices).where(eq(pushDevices.userId, userId));
     await tx
       .update(refreshTokens)
       .set({
@@ -199,12 +201,16 @@ export function createTokens(secret: string): Tokens {
         .set({ revokedAt: at, successorEnc: null, updatedAt: at })
         .where(eq(refreshTokens.id, rec.id));
       // Only if the phone is still this person's: it may have moved to someone who signed in since.
-      await withTenant(tx, rec.tenantId, (ttx) =>
-        ttx
+      await withTenant(tx, rec.tenantId, async (ttx) => {
+        await ttx
           .update(devices)
           .set({ pushToken: null, updatedAt: at })
-          .where(and(eq(devices.id, rec.deviceId), eq(devices.userId, rec.userId))),
-      );
+          .where(and(eq(devices.id, rec.deviceId), eq(devices.userId, rec.userId)));
+        // This session's notification device, so nothing more is pushed to the phone.
+        await ttx
+          .delete(pushDevices)
+          .where(and(eq(pushDevices.deviceId, rec.deviceId), eq(pushDevices.userId, rec.userId)));
+      });
     });
   };
 
