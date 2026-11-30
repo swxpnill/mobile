@@ -1,4 +1,4 @@
-import { subOrderNumber } from '@tonnage/shared';
+import { type PaymentMode, subOrderNumber } from '@tonnage/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../../db/client.ts';
 import {
@@ -250,6 +250,21 @@ export async function notifyRejection(tx: Tx, c: NotifyCtx, rejectionId: string)
   await deliver(tx, c, {
     orderId: truck.orderId,
     event: { kind: 'rejection.created', actorId: c.actorId, plantIds: [truck.plantId] },
+    dataFor: () => data,
+  });
+}
+
+/** A broker payment: the money roles are told (never the payer). */
+export async function notifyPayment(
+  tx: Tx,
+  c: NotifyCtx,
+  actorName: string,
+  p: { brokerId: string; brokerName: string; paidRupees: number; dueRupees: number; mode: PaymentMode },
+): Promise<void> {
+  const data: DataOf<'broker.payment_recorded'> = { ...p, actorName };
+  await deliver(tx, c, {
+    orderId: null,
+    event: { kind: 'broker.payment_recorded', actorId: c.actorId, plantIds: [] },
     dataFor: () => data,
   });
 }

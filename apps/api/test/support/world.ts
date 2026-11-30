@@ -1,4 +1,4 @@
-import { SAMPLE_MASTERS, SAMPLE_WORLD, type HttpMethod, type Role } from '@tonnage/shared';
+import { SAMPLE_MASTERS, SAMPLE_WORLD, istDateOf, type HttpMethod, type Role } from '@tonnage/shared';
 import { v7 as uuidv7 } from 'uuid';
 import { seed } from '../../src/db/seed.ts';
 import { drafts, notifications } from '../../src/db/schema/index.ts';
@@ -36,7 +36,8 @@ export type IdKind =
   | 'trucks'
   | 'weighment-rejections'
   | 'notifications'
-  | 'brokers';
+  | 'brokers'
+  | 'ledger';
 
 /** Which record a route's `:id` names: `/v1/orders/drafts/:id` is a draft, else the first segment. */
 export function idKindOf(url: string): IdKind | null {
@@ -55,6 +56,7 @@ export function idKindOf(url: string): IdKind | null {
     case 'weighment-rejections':
     case 'notifications':
     case 'brokers':
+    case 'ledger':
       return kind;
     default:
       throw new Error(`no id kind for ${url}: add it to idKindOf`);
@@ -251,6 +253,18 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
   };
   const siltaraRejection = await rejection(SAMPLE_WORLD.tenant.id, siltaraTruck, U.ravi);
   const otherRejection = await rejection(other.tenantId, otherTruck, otherOwnerId);
+  // A cash payment to a broker of each tenant, for the reverse route.
+  const payment = async (tenantId: string, brokerId: string, userId: string) => {
+    const id = uuidv7();
+    await t.ownerDb.$client.query(
+      `insert into broker_ledger (id, tenant_id, broker_id, kind, amount_rupees, breakdown, created_at, created_by, mode, tds_rupees, paid_rupees, paid_on)
+       values ($1, $2, $3, 'payment', -1000, '[]', $4, $5, 'cash', 0, 1000, $6)`,
+      [id, tenantId, brokerId, new Date(t.clock.now()), userId, istDateOf(t.clock.now())],
+    );
+    return id;
+  };
+  const ourPayment = await payment(SAMPLE_WORLD.tenant.id, P.rkAgarwal, U.rajesh);
+  const otherPayment = await payment(other.tenantId, otherBroker.id, otherOwnerId);
   const otherDraft = uuidv7();
   const at = new Date(t.clock.now());
   await t.ownerDb
@@ -293,6 +307,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'weighment-rejections': siltaraRejection,
       notifications: noteFor(PERSON_FOR[role]),
       brokers: P.rkAgarwal,
+      ledger: ourPayment,
     }),
     otherScope: (role) => {
       // Another person's notification is 404 for everyone.
@@ -314,6 +329,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'weighment-rejections': otherRejection,
       notifications: noteFor(otherOwnerId),
       brokers: otherBroker.id,
+      ledger: otherPayment,
     },
     bodies: {
       'PATCH /v1/companies/:id': { version: 1 },
@@ -347,6 +363,8 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
         lines: [{ orderLineId: aip.lines[0]!.id, kg: 1_000 }],
         totalKg: 1_000,
       },
+      'POST /v1/brokers/:id/payments': { paidRupees: 1_000, tdsRupees: 0, mode: 'cash', utr: null, paidOn: istDateOf(t.clock.now()) },
+      'POST /v1/ledger/:id/reverse': { reason: 'Entered twice' },
       'POST /v1/trucks/:id/correct-weight': {
         tareKg: 10_000,
         grossKg: 11_000,

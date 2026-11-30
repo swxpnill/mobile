@@ -10,33 +10,19 @@ import {
   isEarningSide,
   istDateOf,
   ledgerQuerySchema,
+  paymentResultSchema,
+  recordPaymentBodySchema,
+  reverseEntryBodySchema,
   statementTotals,
 } from '@tonnage/shared';
-import { and, eq, max, sum } from 'drizzle-orm';
+import { eq, max, sum } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import type { Tx } from '../db/client.ts';
 import { brokerLedger, parties } from '../db/schema/index.ts';
+import { findBroker } from '../services/money/brokers.ts';
+import { recordPayment, reverseEntry } from '../services/money/payments.ts';
 import { AppError } from '../http/errors.ts';
 import { defineRoute } from '../http/route.ts';
 import { type LedgerRec, brokerSummary, entryDateOf, ledgerRows, loadBrokerLedger, toLedgerEntries } from '../services/money/ledgerViews.ts';
-
-/** A broker party of the caller's tenant (RLS); anything else (a customer, no such id) is 404. */
-export async function findBroker(tx: Tx, id: string | undefined, lock = false) {
-  if (id === undefined) throw new AppError(404, 'NOT_FOUND');
-  const q = tx
-    .select({
-      id: parties.id,
-      name: parties.name,
-      city: parties.city,
-      defaultCommissionPerMt: parties.defaultCommissionPerMt,
-      active: parties.active,
-    })
-    .from(parties)
-    .where(and(eq(parties.id, id), eq(parties.type, 'broker')));
-  const [p] = lock ? await q.for('no key update') : await q;
-  if (!p) throw new AppError(404, 'NOT_FOUND');
-  return p;
-}
 
 const cmp = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
 
@@ -168,6 +154,26 @@ export async function brokerRoutes(app: FastifyInstance): Promise<void> {
         items: await toLedgerEntries(tx, recs, all),
       };
       return { body };
+    },
+  });
+
+  defineRoute(app, 'POST', '/brokers/:id/payments', {
+    action: 'broker.pay',
+    idempotent: true,
+    body: recordPaymentBodySchema,
+    response: { 201: paymentResultSchema },
+    async handler({ tx, user, now, afterCommit, params, body }) {
+      return { status: 201, body: await recordPayment(tx, { user, now, afterCommit }, params.id, body) };
+    },
+  });
+
+  defineRoute(app, 'POST', '/ledger/:id/reverse', {
+    action: 'broker.pay',
+    idempotent: true,
+    body: reverseEntryBodySchema,
+    response: { 201: paymentResultSchema },
+    async handler({ tx, user, now, afterCommit, params, body }) {
+      return { status: 201, body: await reverseEntry(tx, { user, now, afterCommit }, params.id, body) };
     },
   });
 }
