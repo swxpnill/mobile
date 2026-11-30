@@ -47,7 +47,7 @@ const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 
 describe('policy matrix', () => {
   it('covers the M1 + M2 routes, B3 and B4 so far: 5 public, every other one with an action', () => {
-    expect(routes).toHaveLength(64 + 6 + 5); // + the six notification routes and the five money routes (B4 so far)
+    expect(routes).toHaveLength(64 + 12); // + B4's twelve: six notification routes, five money routes, the reports
     expect(routes.filter((r) => r.public === true).map(name).sort()).toEqual(
       ['GET /v1/meta', 'POST /v1/auth/refresh', 'POST /v1/auth/request-code', 'POST /v1/auth/sign-out', 'POST /v1/auth/verify'].sort(),
     );

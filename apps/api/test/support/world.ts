@@ -380,13 +380,14 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
 /** A valid query for routes that need one (dates before the world's clock). */
 const QUERY_FOR: Record<string, string> = {
   '/v1/brokers/:id/statement': '?from=2026-11-01&to=2026-11-02',
+  '/v1/reports/:kind': '?from=2026-11-01&to=2026-11-02',
 };
 
 /** The URL with its `:id` replaced by the record of that kind, plus the query it needs. */
 export function pathFor(url: string, ids: Partial<Ids>): string | null {
   const kind = idKindOf(url);
   const query = QUERY_FOR[url] ?? '';
-  if (kind === null) return url + query;
+  if (kind === null) return url.replace(':kind', 'unit-sales') + query;
   const id = ids[kind];
   return id === undefined ? null : url.replace(':id', id) + query;
 }

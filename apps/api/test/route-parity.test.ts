@@ -100,6 +100,7 @@ const B4_ROUTES = [
   'GET /v1/brokers/:id/statement',
   'POST /v1/brokers/:id/payments',
   'POST /v1/ledger/:id/reverse',
+  'GET /v1/reports/:kind',
 ];
 
 const normalise = (path: string) => path.replace(/\{(\w+)\}/g, ':$1');

@@ -18,6 +18,7 @@ import { draftRoutes } from './routes/drafts.ts';
 import { homeRoutes } from './routes/home.ts';
 import { notificationRoutes } from './routes/notifications.ts';
 import { brokerRoutes } from './routes/brokers.ts';
+import { reportRoutes } from './routes/reports.ts';
 import { orderLifecycleRoutes } from './routes/orderLifecycle.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { metaRoutes } from './routes/meta.ts';
@@ -113,6 +114,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(orderLifecycleRoutes, { prefix: '/v1' });
   await app.register(notificationRoutes, { prefix: '/v1' });
   await app.register(brokerRoutes, { prefix: '/v1' });
+  await app.register(reportRoutes, { prefix: '/v1' });
   await app.register(authRoutes({ env, otp, tokens }), {
     prefix: '/v1/auth',
   });
