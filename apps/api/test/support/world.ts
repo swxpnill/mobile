@@ -35,7 +35,8 @@ export type IdKind =
   | 'sub-orders'
   | 'trucks'
   | 'weighment-rejections'
-  | 'notifications';
+  | 'notifications'
+  | 'brokers';
 
 /** Which record a route's `:id` names: `/v1/orders/drafts/:id` is a draft, else the first segment. */
 export function idKindOf(url: string): IdKind | null {
@@ -53,6 +54,7 @@ export function idKindOf(url: string): IdKind | null {
     case 'trucks':
     case 'weighment-rejections':
     case 'notifications':
+    case 'brokers':
       return kind;
     default:
       throw new Error(`no id kind for ${url}: add it to idKindOf`);
@@ -222,6 +224,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
   const otherOwnerId = otherOwner.rows[0]?.id;
   if (otherOwnerId === undefined) throw new Error('world: the second tenant has no owner');
   const otherParty = await ownerInsertParty(t.ownerDb, other.tenantId, otherOwnerId, { type: 'customer', name: 'Elsewhere Buyer' });
+  const otherBroker = await ownerInsertParty(t.ownerDb, other.tenantId, otherOwnerId, { type: 'broker', name: 'Elsewhere Broker' });
   const otherProduct = await ownerInsertProduct(t.ownerDb, other.tenantId, otherOwnerId, [other.companyId]);
   const otherOrder = await ownerInsertOrderLine(t.ownerDb.$client, {
     tenantId: other.tenantId,
@@ -289,6 +292,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       trucks: siltaraTruck,
       'weighment-rejections': siltaraRejection,
       notifications: noteFor(PERSON_FOR[role]),
+      brokers: P.rkAgarwal,
     }),
     otherScope: (role) => {
       // Another person's notification is 404 for everyone.
@@ -309,6 +313,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       trucks: otherTruck,
       'weighment-rejections': otherRejection,
       notifications: noteFor(otherOwnerId),
+      brokers: otherBroker.id,
     },
     bodies: {
       'PATCH /v1/companies/:id': { version: 1 },
@@ -354,12 +359,18 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
   };
 }
 
-/** The URL with its `:id` replaced by the record of that kind. */
+/** A valid query for routes that need one (dates before the world's clock). */
+const QUERY_FOR: Record<string, string> = {
+  '/v1/brokers/:id/statement': '?from=2026-11-01&to=2026-11-02',
+};
+
+/** The URL with its `:id` replaced by the record of that kind, plus the query it needs. */
 export function pathFor(url: string, ids: Partial<Ids>): string | null {
   const kind = idKindOf(url);
-  if (kind === null) return url;
+  const query = QUERY_FOR[url] ?? '';
+  if (kind === null) return url + query;
   const id = ids[kind];
-  return id === undefined ? null : url.replace(':id', id);
+  return id === undefined ? null : url.replace(':id', id) + query;
 }
 
 /** The order fields the world reads back (the API's `Order`, as far as an edit body needs it). */

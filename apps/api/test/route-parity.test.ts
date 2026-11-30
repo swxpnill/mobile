@@ -95,6 +95,9 @@ const B4_ROUTES = [
   'POST /v1/notifications/:id/read',
   'POST /v1/notifications/push-token',
   'DELETE /v1/notifications/push-token/:deviceId',
+  'GET /v1/brokers/dues',
+  'GET /v1/brokers/:id/ledger',
+  'GET /v1/brokers/:id/statement',
 ];
 
 const normalise = (path: string) => path.replace(/\{(\w+)\}/g, ':$1');
