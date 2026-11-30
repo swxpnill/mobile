@@ -21,7 +21,7 @@ registerSuites([...M1_SUITES, ...M2_SUITES, ...M3_SUITES, ...m4], async () => {
     },
     clock,
     fixtures: apiFixtures(t.ownerDb, clock),
-    capabilities: { concurrency: true, notifications: false },
+    capabilities: { concurrency: true, notifications: true },
     close: () => t.close(),
   };
 });

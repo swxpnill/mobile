@@ -16,6 +16,7 @@ import type { Tx } from '../db/client.ts';
 import { orderLines, orders, subOrders } from '../db/schema/index.ts';
 import type { AuthedUser } from '../http/auth-hook.ts';
 import { AppError } from '../http/errors.ts';
+import type { RouteCtx } from '../http/route.ts';
 import { type LineRow, type SubOrderGraph, graphMath } from '../views/orderGraph.ts';
 import { logActivity } from './activity.ts';
 import { afterTrucksRemoved } from './orderEffects.ts';
@@ -28,6 +29,8 @@ export interface OrderWriteCtx {
   user: AuthedUser;
   scope: PlantScope;
   now: number;
+  /** The request's `afterCommit` (B4 Ruling 4): kicks the outbox once the write has committed. */
+  afterCommit?: RouteCtx<unknown, unknown>['afterCommit'];
 }
 
 /** What a line is: product and length together ("productId|12m"), as the edit rules compare it. */

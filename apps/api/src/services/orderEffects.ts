@@ -1,15 +1,17 @@
+import { and, eq, ne, sum } from 'drizzle-orm';
 import type { Tx } from '../db/client.ts';
-import { syncEvents, truckTombstones, trucks } from '../db/schema/index.ts';
+import { notificationOutbox, notifications, orderLines, syncEvents, truckTombstones, trucks } from '../db/schema/index.ts';
 import type { AuthedUser } from '../http/auth-hook.ts';
 import type { RouteCtx } from '../http/route.ts';
-import { notifyOrderCreated } from './notify/events.ts';
+import { notifyCtx } from './dispatchEffects.ts';
+import { queueSync } from './notify/deliver.ts';
+import { notifyOrderCreated, notifyShortClosed } from './notify/events.ts';
 import { bumpChangeClock } from './changeClock.ts';
 import { anyId } from './orderGraph.ts';
 
 /**
- * Side effects of order writes that belong to later milestones (Ruling 3). Each hook runs inside
- * the request's transaction, after the write, so what it adds commits or rolls back with it. They
- * do nothing in B2; the M2 contract suites do not assert their effects.
+ * Side effects of order writes (B2 Ruling 3; sync in B3, notifications in B4). Each hook runs inside
+ * the request's transaction, after the write, so what it adds commits or rolls back with it.
  */
 export interface OrderEffectCtx {
   user: AuthedUser;
@@ -23,12 +25,7 @@ export interface OrderEffectCtx {
  * outbox for the people who are told).
  */
 export async function afterOrderCreated(tx: Tx, ctx: OrderEffectCtx, orderId: string): Promise<void> {
-  await notifyOrderCreated(
-    tx,
-    { tenantId: ctx.user.tenantId, actorId: ctx.user.id, now: ctx.now, afterCommit: ctx.afterCommit ?? null },
-    ctx.user.name,
-    orderId,
-  );
+  await notifyOrderCreated(tx, notifyCtx(ctx), ctx.user.name, orderId);
 }
 
 /**
@@ -41,9 +38,15 @@ export async function afterShortClose(
   ctx: OrderEffectCtx,
   e: { orderId: string; subOrderId: string; cancelledTruckIds: readonly string[] },
 ): Promise<void> {
-  if (e.cancelledTruckIds.length === 0) return;
-  const at = new Date(await bumpChangeClock(tx, ctx.user.tenantId, ctx.now));
-  await tx.update(trucks).set({ updatedAt: at }).where(anyId(trucks.id, e.cancelledTruckIds));
+  let cancelledPlantIds: string[] = [];
+  if (e.cancelledTruckIds.length > 0) {
+    const at = new Date(await bumpChangeClock(tx, ctx.user.tenantId, ctx.now));
+    const rows = await tx.update(trucks).set({ updatedAt: at }).where(anyId(trucks.id, e.cancelledTruckIds)).returning({ plantId: trucks.plantId });
+    cancelledPlantIds = [...new Set(rows.map((r) => r.plantId))];
+  }
+  // The mock's closedKg: every line's closed kg after the close (a cancel too).
+  const [closed] = await tx.select({ kg: sum(orderLines.closedKg).mapWith(Number) }).from(orderLines).where(eq(orderLines.subOrderId, e.subOrderId));
+  await notifyShortClosed(tx, notifyCtx(ctx), e.subOrderId, closed?.kg ?? 0, cancelledPlantIds);
 }
 
 /**
@@ -57,6 +60,9 @@ export async function afterOrderDeleted(
   ctx: OrderEffectCtx,
   e: { orderId: string; trucks: readonly { id: string; plantId: string }[] },
 ): Promise<void> {
+  // Ruling 7: the order's notifications (their alert pushes cascade) and its other unsent pushes.
+  await tx.delete(notifications).where(eq(notifications.orderId, e.orderId));
+  await tx.delete(notificationOutbox).where(and(eq(notificationOutbox.orderId, e.orderId), ne(notificationOutbox.status, 'sent')));
   if (e.trucks.length === 0) return;
   const removedAt = new Date(await bumpChangeClock(tx, ctx.user.tenantId, ctx.now));
   await tx
@@ -64,6 +70,8 @@ export async function afterOrderDeleted(
     .values(e.trucks.map((t) => ({ tenantId: ctx.user.tenantId, truckId: t.id, plantId: t.plantId, reason: 'deleted' as const, removedAt })))
     .onConflictDoNothing();
   await forgetSyncEvents(tx, e.trucks);
+  // The mock's sync push to the plants that lost trucks; no order to point at any more.
+  await queueSync(tx, notifyCtx(ctx), [...new Set(e.trucks.map((t) => t.plantId))], null);
 }
 
 /** The trucks' sync event claims (no foreign key: the rows outlive nothing they point at). */

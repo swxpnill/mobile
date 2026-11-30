@@ -43,8 +43,8 @@ export const orderLifecycleRoutes: FastifyPluginAsync = async (app) => {
     idempotent: true,
     body: updateOrderBodySchema,
     response: { 200: orderSchema },
-    handler: async ({ tx, user, scope, params, body, now }) => {
-      const c = { user, scope, now };
+    handler: async ({ tx, user, scope, params, body, now, afterCommit }) => {
+      const c = { user, scope, now, afterCommit };
       const { orderId, warnings } = await editOrder(tx, c, params.id, body);
       const order = await orderBody(tx, c, orderId);
       return { body: warnings.length > 0 ? { ...order, warnings } : order };
@@ -56,8 +56,8 @@ export const orderLifecycleRoutes: FastifyPluginAsync = async (app) => {
     idempotent: true,
     body: shortCloseBodySchema,
     response: { 200: orderSchema },
-    handler: async ({ tx, user, scope, params, body, now }) => {
-      const c = { user, scope, now };
+    handler: async ({ tx, user, scope, params, body, now, afterCommit }) => {
+      const c = { user, scope, now, afterCommit };
       return { body: await orderBody(tx, c, await shortCloseSubOrder(tx, c, params.id, body)) };
     },
   });
@@ -67,8 +67,8 @@ export const orderLifecycleRoutes: FastifyPluginAsync = async (app) => {
     idempotent: true,
     body: reopenBodySchema,
     response: { 200: orderSchema },
-    handler: async ({ tx, user, scope, params, body, now }) => {
-      const c = { user, scope, now };
+    handler: async ({ tx, user, scope, params, body, now, afterCommit }) => {
+      const c = { user, scope, now, afterCommit };
       return { body: await orderBody(tx, c, await reopenSubOrder(tx, c, params.id, body.version)) };
     },
   });
@@ -78,8 +78,8 @@ export const orderLifecycleRoutes: FastifyPluginAsync = async (app) => {
     idempotent: true,
     body: moveQuantityBodySchema,
     response: { 200: orderSchema },
-    handler: async ({ tx, user, scope, params, body, now }) => {
-      const c = { user, scope, now };
+    handler: async ({ tx, user, scope, params, body, now, afterCommit }) => {
+      const c = { user, scope, now, afterCommit };
       return { body: await orderBody(tx, c, await moveQuantity(tx, c, params.id, body)) };
     },
   });
@@ -97,8 +97,8 @@ export const orderLifecycleRoutes: FastifyPluginAsync = async (app) => {
     action: 'order.hardDelete',
     idempotent: true,
     body: deleteOrderBodySchema,
-    handler: async ({ tx, user, scope, params, body, now }) => {
-      await hardDeleteOrder(tx, { user, scope, now }, params.id, body);
+    handler: async ({ tx, user, scope, params, body, now, afterCommit }) => {
+      await hardDeleteOrder(tx, { user, scope, now, afterCommit }, params.id, body);
       return { status: 204 };
     },
   });

@@ -39,6 +39,8 @@ export interface DispatchCtx {
   now: number;
   /** Device clock offset (server − device), added to `capturedAtDevice` for business time. */
   offsetMs: number;
+  /** The request's `afterCommit` (B4 Ruling 4); absent when no request is behind it. */
+  afterCommit?: OrderWriteCtx['afterCommit'];
 }
 
 type Rejected = Extract<SyncResult, { status: 'rejected' }>;
@@ -48,7 +50,7 @@ export const reject = (eventId: string, code: SyncRejectCode, server?: Rejected[
     ? { status: 'rejected', eventId, code, message: ERROR_MESSAGES[code], server }
     : { status: 'rejected', eventId, code, message: ERROR_MESSAGES[code] };
 
-const writeCtx = (ctx: DispatchCtx): OrderWriteCtx => ({ user: ctx.user, scope: ctx.scope, now: ctx.now });
+const writeCtx = (ctx: DispatchCtx): OrderWriteCtx => ({ user: ctx.user, scope: ctx.scope, now: ctx.now, afterCommit: ctx.afterCommit });
 
 /** The truck's live (not superseded) weighment of a kind, if any. */
 export async function currentWeighment(tx: Tx, truckId: string, kind: 'tare' | 'gross') {
