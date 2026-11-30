@@ -6,6 +6,7 @@ import type { Clock } from '../clock.ts';
 import { withTenant, type Db, type Tx } from '../db/client.ts';
 import { bearerClaims, loadAuthedUser, type AuthedUser } from './auth-hook.ts';
 import { badBodyReason } from './body-parser.ts';
+import { maybeRunDigest } from '../services/notify/digest.ts';
 import { AppError, issueDetails } from './errors.ts';
 import { claimKey, storeResult } from './idempotency.ts';
 import { redactBody, toWire } from './redact.ts';
@@ -299,6 +300,13 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
       const auth = req.auth;
       if (!auth) throw new AppError(401, 'UNAUTHENTICATED'); // onRequest always sets it
       const { claims, now } = auth;
+      // The aged-orders digest, lazily on the first request of the IST day from 09:00 (B4 Ruling 6a),
+      // in its own transaction before this one. Its failure never fails the request.
+      try {
+        await maybeRunDigest(pipeline.db, claims.tenantId, now);
+      } catch (e) {
+        req.log.error({ err: e }, 'aged-orders digest failed');
+      }
       const header = req.headers['idempotency-key'];
       const key = typeof header === 'string' ? header : '';
       let sent: Sent;
