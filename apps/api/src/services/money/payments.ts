@@ -10,6 +10,7 @@ import type { RouteCtx } from '../../http/route.ts';
 import { logActivity } from '../activity.ts';
 import { notifyCtx } from '../dispatchEffects.ts';
 import { notifyPayment } from '../notify/events.ts';
+import { whatsAppPayment } from '../notify/whatsapp.ts';
 import { findBroker } from './brokers.ts';
 import { ledgerRows, loadBrokerLedger, toLedgerEntries } from './ledgerViews.ts';
 
@@ -79,6 +80,7 @@ export async function recordPayment(tx: Tx, c: MoneyCtx, brokerId: string | unde
     dueRupees: result.dueRupees,
     mode: body.mode,
   });
+  await whatsAppPayment(tx, notifyCtx(c), broker.id, { paidRupees: body.paidRupees, mode: body.mode, utr: body.utr });
   return result;
 }
 

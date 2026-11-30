@@ -93,7 +93,8 @@ async function loadRecipients(tx: Tx, tenantId: string): Promise<RecipientUserRo
   }));
 }
 
-function kickAfterCommit(tx: Tx, c: NotifyCtx): void {
+/** Registers one outbox kick per transaction, after it commits. */
+export function kickAfterCommit(tx: Tx, c: NotifyCtx): void {
   if (!c.afterCommit || kicked.has(tx)) return;
   kicked.add(tx);
   c.afterCommit(kickOutbox);

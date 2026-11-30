@@ -6,6 +6,7 @@ import type { RouteCtx } from '../http/route.ts';
 import { notifyCtx } from './dispatchEffects.ts';
 import { queueSync } from './notify/deliver.ts';
 import { notifyOrderCreated, notifyShortClosed } from './notify/events.ts';
+import { whatsAppIfOrderClosed, whatsAppOrderCreated } from './notify/whatsapp.ts';
 import { bumpChangeClock } from './changeClock.ts';
 import { anyId } from './orderGraph.ts';
 
@@ -26,6 +27,7 @@ export interface OrderEffectCtx {
  */
 export async function afterOrderCreated(tx: Tx, ctx: OrderEffectCtx, orderId: string): Promise<void> {
   await notifyOrderCreated(tx, notifyCtx(ctx), ctx.user.name, orderId);
+  await whatsAppOrderCreated(tx, notifyCtx(ctx), orderId);
 }
 
 /**
@@ -47,6 +49,7 @@ export async function afterShortClose(
   // The mock's closedKg: every line's closed kg after the close (a cancel too).
   const [closed] = await tx.select({ kg: sum(orderLines.closedKg).mapWith(Number) }).from(orderLines).where(eq(orderLines.subOrderId, e.subOrderId));
   await notifyShortClosed(tx, notifyCtx(ctx), e.subOrderId, closed?.kg ?? 0, cancelledPlantIds);
+  await whatsAppIfOrderClosed(tx, notifyCtx(ctx), e.orderId);
 }
 
 /**

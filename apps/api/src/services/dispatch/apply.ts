@@ -20,7 +20,7 @@ import { graphMath, type TruckRow } from '../../views/orderGraph.ts';
 import { toTask } from '../../views/trucks.ts';
 import { logActivity } from '../activity.ts';
 import { bumpChangeClock } from '../changeClock.ts';
-import { afterArrived, afterDispatched, afterOverTolerance, afterWeighed } from '../dispatchEffects.ts';
+import { afterArrived, afterDispatchSettled, afterDispatched, afterOverTolerance, afterWeighed } from '../dispatchEffects.ts';
 import type { OrderWriteCtx } from '../orderEdit.ts';
 import { loadOrderGraph } from '../orderGraph.ts';
 import { bumped, lockOrderTree } from '../orderTree.ts';
@@ -236,6 +236,7 @@ export async function approveDispatch(tx: Tx, c: OrderWriteCtx, truck: TruckRow)
   });
   await afterDispatched(tx, c, truck.id, net);
   await closeWithinTolerance(tx, c, truck);
+  await afterDispatchSettled(tx, c, truck.orderId);
 }
 
 export interface WeightCorrection {

@@ -9,6 +9,7 @@ import {
   notifyTruckChanged,
   notifyWeighed,
 } from './notify/events.ts';
+import { whatsAppDispatched, whatsAppIfOrderClosed } from './notify/whatsapp.ts';
 import type { OrderWriteCtx } from './orderEdit.ts';
 
 /**
@@ -48,6 +49,12 @@ export async function afterWeighed(tx: Tx, c: OrderWriteCtx, truckId: string, ne
 /** The mock's `notifyDispatched`: everyone concerned except the approver. */
 export async function afterDispatched(tx: Tx, c: OrderWriteCtx, truckId: string, netKg: number): Promise<void> {
   await notifyDispatched(tx, notifyCtx(c), truckId, netKg);
+  await whatsAppDispatched(tx, notifyCtx(c), truckId, netKg);
+}
+
+/** After a dispatch and its tolerance close: the customer and broker are told if the order is now closed. */
+export async function afterDispatchSettled(tx: Tx, c: OrderWriteCtx, orderId: string): Promise<void> {
+  await whatsAppIfOrderClosed(tx, notifyCtx(c), orderId);
 }
 
 /** The mock's `notifyOverTolerance`: a sub-order loaded beyond the tolerance. */
