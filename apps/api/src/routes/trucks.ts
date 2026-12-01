@@ -35,8 +35,8 @@ export async function truckRoutes(app: FastifyInstance): Promise<void> {
     idempotent: true,
     body: assignTruckBodySchema,
     response: { 201: truckSchema },
-    async handler({ tx, user, scope, now, params, body }) {
-      return { status: 201, body: await assignTruck(tx, { user, scope, now }, params.id, body) };
+    async handler({ tx, user, scope, now, afterCommit, params, body }) {
+      return { status: 201, body: await assignTruck(tx, { user, scope, now, afterCommit }, params.id, body) };
     },
   });
 
@@ -45,8 +45,8 @@ export async function truckRoutes(app: FastifyInstance): Promise<void> {
     idempotent: true,
     body: editTruckBodySchema,
     response: { 200: truckSchema },
-    async handler({ tx, user, scope, now, params, body }) {
-      return { body: await editTruck(tx, { user, scope, now }, params.id, body) };
+    async handler({ tx, user, scope, now, afterCommit, params, body }) {
+      return { body: await editTruck(tx, { user, scope, now, afterCommit }, params.id, body) };
     },
   });
 
@@ -55,8 +55,8 @@ export async function truckRoutes(app: FastifyInstance): Promise<void> {
     idempotent: true,
     body: approveTruckBodySchema,
     response: { 200: truckSchema },
-    async handler({ tx, user, scope, now, params, body }) {
-      return { body: await approveTruck(tx, { user, scope, now }, params.id, body.version) };
+    async handler({ tx, user, scope, now, afterCommit, params, body }) {
+      return { body: await approveTruck(tx, { user, scope, now, afterCommit }, params.id, body.version) };
     },
   });
 
@@ -65,8 +65,8 @@ export async function truckRoutes(app: FastifyInstance): Promise<void> {
     idempotent: true,
     body: cancelTruckBodySchema,
     response: { 200: truckSchema },
-    async handler({ tx, user, scope, now, params, body }) {
-      return { body: await cancelTruck(tx, { user, scope, now }, params.id, body) };
+    async handler({ tx, user, scope, now, afterCommit, params, body }) {
+      return { body: await cancelTruck(tx, { user, scope, now, afterCommit }, params.id, body) };
     },
   });
 
@@ -75,8 +75,8 @@ export async function truckRoutes(app: FastifyInstance): Promise<void> {
     idempotent: true,
     body: correctWeightBodySchema,
     response: { 200: truckSchema },
-    async handler({ tx, user, scope, now, params, body }) {
-      return { body: await correctTruckWeight(tx, { user, scope, now }, params.id, body) };
+    async handler({ tx, user, scope, now, afterCommit, params, body }) {
+      return { body: await correctTruckWeight(tx, { user, scope, now, afterCommit }, params.id, body) };
     },
   });
 

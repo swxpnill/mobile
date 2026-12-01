@@ -1,7 +1,7 @@
-import { SAMPLE_MASTERS, SAMPLE_WORLD, type HttpMethod, type Role } from '@tonnage/shared';
+import { SAMPLE_MASTERS, SAMPLE_WORLD, istDateOf, type HttpMethod, type Role } from '@tonnage/shared';
 import { v7 as uuidv7 } from 'uuid';
 import { seed } from '../../src/db/seed.ts';
-import { drafts } from '../../src/db/schema/index.ts';
+import { drafts, notifications } from '../../src/db/schema/index.ts';
 import { apiFixtures } from '../api-fixtures.ts';
 import { fastifyTransport } from '../fastify-transport.ts';
 import { bearerFor, ownerInsertParty, ownerInsertProduct, type TestApp } from '../helpers.ts';
@@ -34,7 +34,10 @@ export type IdKind =
   | 'drafts'
   | 'sub-orders'
   | 'trucks'
-  | 'weighment-rejections';
+  | 'weighment-rejections'
+  | 'notifications'
+  | 'brokers'
+  | 'ledger';
 
 /** Which record a route's `:id` names: `/v1/orders/drafts/:id` is a draft, else the first segment. */
 export function idKindOf(url: string): IdKind | null {
@@ -51,6 +54,9 @@ export function idKindOf(url: string): IdKind | null {
     case 'sub-orders':
     case 'trucks':
     case 'weighment-rejections':
+    case 'notifications':
+    case 'brokers':
+    case 'ledger':
       return kind;
     default:
       throw new Error(`no id kind for ${url}: add it to idKindOf`);
@@ -186,7 +192,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     { subOrderId: aipAtStart.id, state: 'dispatched', vehicleNo: 'CG 04 MT 1001', tareKg: 9_000, plan: [{ orderLineId: l0.id, plannedKg: 12_000 }], allocations: [{ orderLineId: l0.id, netKg: 11_850 }] },
     t.clock.now(),
   );
-  await ownerInsertTruck(
+  const weighedTruck = await ownerInsertTruck(
     t.ownerDb,
     { subOrderId: aipAtStart.id, state: 'weighed', vehicleNo: 'CG 04 MT 1002', tareKg: 9_200, plan: [{ orderLineId: l1.id, plannedKg: 10_000 }], allocations: [{ orderLineId: l1.id, netKg: 10_040 }] },
     t.clock.now(),
@@ -198,6 +204,18 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     t.clock.now(),
   );
   if (opts.history === true) {
+    // B4: a dispatch approved and a broker payment through the routes, so plant roles have real rows
+    // (truck.dispatched) in their notifications for the money-leak walk, and money roles a payment row.
+    const weighed = (await send(U.rajesh, 'GET', `/v1/trucks/${weighedTruck}`)).body as { version: number };
+    await write('POST', `/v1/trucks/${weighedTruck}/approve`, { version: weighed.version });
+    const paid = await send(U.rajesh, 'POST', `/v1/brokers/${P.rkAgarwal}/payments`, {
+      paidRupees: 5_000,
+      tdsRupees: 100,
+      mode: 'neft',
+      utr: 'UTR55501234',
+      paidOn: istDateOf(t.clock.now()),
+    });
+    if (paid.status !== 201) throw new Error(`world: payment ${paid.status} ${JSON.stringify(paid.body)}`);
     const aipNow = subOf(await fetchCanvas(), C.AIP);
     await write('POST', `/v1/sub-orders/${aipNow.id}/short-close`, {
       reason: 'Customer stopped lifting',
@@ -220,6 +238,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
   const otherOwnerId = otherOwner.rows[0]?.id;
   if (otherOwnerId === undefined) throw new Error('world: the second tenant has no owner');
   const otherParty = await ownerInsertParty(t.ownerDb, other.tenantId, otherOwnerId, { type: 'customer', name: 'Elsewhere Buyer' });
+  const otherBroker = await ownerInsertParty(t.ownerDb, other.tenantId, otherOwnerId, { type: 'broker', name: 'Elsewhere Broker' });
   const otherProduct = await ownerInsertProduct(t.ownerDb, other.tenantId, otherOwnerId, [other.companyId]);
   const otherOrder = await ownerInsertOrderLine(t.ownerDb.$client, {
     tenantId: other.tenantId,
@@ -246,11 +265,45 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
   };
   const siltaraRejection = await rejection(SAMPLE_WORLD.tenant.id, siltaraTruck, U.ravi);
   const otherRejection = await rejection(other.tenantId, otherTruck, otherOwnerId);
+  // A cash payment to a broker of each tenant, for the reverse route.
+  const payment = async (tenantId: string, brokerId: string, userId: string) => {
+    const id = uuidv7();
+    await t.ownerDb.$client.query(
+      `insert into broker_ledger (id, tenant_id, broker_id, kind, amount_rupees, breakdown, created_at, created_by, mode, tds_rupees, paid_rupees, paid_on)
+       values ($1, $2, $3, 'payment', -1000, '[]', $4, $5, 'cash', 0, 1000, $6)`,
+      [id, tenantId, brokerId, new Date(t.clock.now()), userId, istDateOf(t.clock.now())],
+    );
+    return id;
+  };
+  const ourPayment = await payment(SAMPLE_WORLD.tenant.id, P.rkAgarwal, U.rajesh);
+  const otherPayment = await payment(other.tenantId, otherBroker.id, otherOwnerId);
   const otherDraft = uuidv7();
   const at = new Date(t.clock.now());
   await t.ownerDb
     .insert(drafts)
     .values({ id: otherDraft, tenantId: other.tenantId, createdBy: otherOwnerId, payload: { step: 1 }, createdAt: at, updatedAt: at });
+
+  // One notification per playing person and one for the other tenant's owner (`:id/read` is self-scoped).
+  const noteOf = new Map<string, string>();
+  for (const [tenantId, userId] of [
+    ...Object.values(PERSON_FOR).map((u) => [SAMPLE_WORLD.tenant.id, u] as const),
+    [other.tenantId, otherOwnerId] as const,
+  ]) {
+    const id = uuidv7();
+    noteOf.set(userId, id);
+    await t.ownerDb.insert(notifications).values({
+      id,
+      tenantId,
+      userId,
+      kind: 'orders.aged',
+      data: { count: 1, days: 10, pendingKg: 1_000 },
+      deepLink: '/orders?aged=1',
+      orderId: null,
+      readAt: null,
+      createdAt: at,
+    });
+  }
+  const noteFor = (userId: string) => noteOf.get(userId) ?? '';
 
   return {
     inScope: (role) => ({
@@ -264,11 +317,16 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'sub-orders': aip.id,
       trucks: siltaraTruck,
       'weighment-rejections': siltaraRejection,
+      notifications: noteFor(PERSON_FOR[role]),
+      brokers: P.rkAgarwal,
+      ledger: ourPayment,
     }),
     otherScope: (role) => {
-      if (role === 'owner') return {};
-      if (role === 'city_staff') return { drafts: draft(U.amit) };
-      return { companies: C.KRM, plants: PL.borai, orders: krm.id, 'sub-orders': krmSub.id, trucks: boraiTruck };
+      // Another person's notification is 404 for everyone.
+      const theirs = { notifications: noteFor(role === 'owner' ? PERSON_FOR.city_staff : PERSON_FOR.owner) };
+      if (role === 'owner') return theirs;
+      if (role === 'city_staff') return { ...theirs, drafts: draft(U.amit) };
+      return { ...theirs, companies: C.KRM, plants: PL.borai, orders: krm.id, 'sub-orders': krmSub.id, trucks: boraiTruck };
     },
     otherTenant: {
       companies: other.companyId,
@@ -281,6 +339,9 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'sub-orders': otherOrder.subOrderId,
       trucks: otherTruck,
       'weighment-rejections': otherRejection,
+      notifications: noteFor(otherOwnerId),
+      brokers: otherBroker.id,
+      ledger: otherPayment,
     },
     bodies: {
       'PATCH /v1/companies/:id': { version: 1 },
@@ -314,6 +375,8 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
         lines: [{ orderLineId: aip.lines[0]!.id, kg: 1_000 }],
         totalKg: 1_000,
       },
+      'POST /v1/brokers/:id/payments': { paidRupees: 1_000, tdsRupees: 0, mode: 'cash', utr: null, paidOn: istDateOf(t.clock.now()) },
+      'POST /v1/ledger/:id/reverse': { reason: 'Entered twice' },
       'POST /v1/trucks/:id/correct-weight': {
         tareKg: 10_000,
         grossKg: 11_000,
@@ -326,12 +389,19 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
   };
 }
 
-/** The URL with its `:id` replaced by the record of that kind. */
+/** A valid query for routes that need one (dates before the world's clock). */
+const QUERY_FOR: Record<string, string> = {
+  '/v1/brokers/:id/statement': '?from=2026-11-01&to=2026-11-02',
+  '/v1/reports/:kind': '?from=2026-11-01&to=2026-11-02',
+};
+
+/** The URL with its `:id` replaced by the record of that kind, plus the query it needs. */
 export function pathFor(url: string, ids: Partial<Ids>): string | null {
   const kind = idKindOf(url);
-  if (kind === null) return url;
+  const query = QUERY_FOR[url] ?? '';
+  if (kind === null) return url.replace(':kind', 'unit-sales') + query;
   const id = ids[kind];
-  return id === undefined ? null : url.replace(':id', id);
+  return id === undefined ? null : url.replace(':id', id) + query;
 }
 
 /** The order fields the world reads back (the API's `Order`, as far as an edit body needs it). */

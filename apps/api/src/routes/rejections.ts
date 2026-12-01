@@ -34,8 +34,8 @@ export async function rejectionRoutes(app: FastifyInstance): Promise<void> {
     action: 'rejections.manage',
     idempotent: true,
     response: { 200: restoreRejectionResultSchema },
-    async handler({ tx, user, scope, now, params }) {
-      return { body: await restoreRejection(tx, { user, scope, now }, params.id) };
+    async handler({ tx, user, scope, now, afterCommit, params }) {
+      return { body: await restoreRejection(tx, { user, scope, now, afterCommit }, params.id) };
     },
   });
 

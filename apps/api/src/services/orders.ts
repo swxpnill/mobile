@@ -12,14 +12,13 @@ import { asc } from 'drizzle-orm';
 import type { Tx } from '../db/client.ts';
 import { pgError } from '../db/pg-error.ts';
 import { companies, orderLines, orders, subOrders } from '../db/schema/index.ts';
-import type { AuthedUser } from '../http/auth-hook.ts';
 import { AppError, type IssueDetail } from '../http/errors.ts';
 import type { OrderGraph } from '../views/orderGraph.ts';
 import type { ProductGraph } from '../views/products.ts';
 import { logActivity } from './activity.ts';
 import { deleteDraftIfVisible } from './drafts.ts';
 import { anyId } from './orderGraph.ts';
-import { afterOrderCreated } from './orderEffects.ts';
+import { afterOrderCreated, type OrderEffectCtx } from './orderEffects.ts';
 import { ORDER_SERIES, nextNumber } from './numbering.ts';
 import { partyRefIssues } from './parties.ts';
 import { PRODUCT_LINE_FK, loadProducts } from './products.ts';
@@ -185,7 +184,7 @@ async function withOrderNumberUniqueness<T>(number: string, write: () => Promise
  */
 export async function createOrder(
   tx: Tx,
-  ctx: { user: AuthedUser; now: number },
+  ctx: OrderEffectCtx,
   body: CreateOrderBody,
 ): Promise<string> {
   const { user, now } = ctx;

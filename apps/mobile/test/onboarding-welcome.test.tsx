@@ -3,6 +3,7 @@ import { AccessibilityInfo, BackHandler } from 'react-native';
 import type { ReactTestRendererJSON } from 'react-test-renderer';
 import { meSchema } from '@tonnage/shared';
 import { api } from '../src/api/client';
+import { setTransport } from '../src/api/transport';
 import { ME_KEY } from '../src/api/hooks/me';
 import { useSession } from '../src/auth/session';
 import { TourProvider } from '../src/onboarding/TourProvider';
@@ -107,11 +108,27 @@ describe('welcome back', () => {
     const hide = jest.fn(() => Promise.resolve());
     holdSplash(hide);
     await reopenAs(MOBILE.owner);
-    ctx.mock.controls.setLatency(400);
+    // Hold the profile until the test lets it through: a fixed latency raced a slow, loaded machine.
+    let release!: () => void;
+    let held = false;
+    const gate = new Promise<void>((r) => (release = r));
+    const inner = ctx.mock.transport;
+    setTransport({
+      ...inner,
+      request: async (req) => {
+        if (req.method === 'GET' && req.path === '/v1/me') {
+          held = true;
+          await gate;
+        }
+        return inner.request(req);
+      },
+    });
     await wrap(ctx.client, <><TourProvider>{null}</TourProvider><WelcomeHost /></>);
     await layOut();
     await act(() => new Promise<void>((r) => setTimeout(r, 100)));
+    expect(held).toBe(true);
     expect(hide).not.toHaveBeenCalled();
+    release();
     await screen.findByText('Rajesh', {}, { timeout: 3000 });
     await layOut();
     await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));

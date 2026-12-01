@@ -178,7 +178,7 @@ export async function restoreRejection(tx: Tx, c: OrderWriteCtx, id: string | un
     // Re-run as the original sender and phone, through the same dispatch code as a sync.
     await tx.delete(syncEvents).where(and(eq(syncEvents.tenantId, r.tenantId), eq(syncEvents.clientEventId, r.clientEventId)));
     const sender = await senderOf(tx, r);
-    const d: DispatchCtx = { user: sender, scope: plantScope(sender), deviceId: r.deviceId, now: c.now, offsetMs: r.offsetMs };
+    const d: DispatchCtx = { user: sender, scope: plantScope(sender), deviceId: r.deviceId, now: c.now, offsetMs: r.offsetMs, afterCommit: c.afterCommit };
     const [now] = await tx.select({ state: trucks.state }).from(trucks).where(eq(trucks.id, t.id));
     // TON-57: a tare sent before "Vehicle arrived" is restored as arrival then tare; the arrival takes
     // the tare's own business time. No "truck arrived" notification (Ruling 21).

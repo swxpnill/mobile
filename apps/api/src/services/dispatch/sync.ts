@@ -88,7 +88,7 @@ async function recordRejection(tx: Tx, ctx: DispatchCtx, event: SyncEvent, r: Re
     createdAt: at,
     updatedAt: at,
   });
-  await afterRejection(tx, { user: ctx.user, scope: ctx.scope, now: ctx.now }, id);
+  await afterRejection(tx, { user: ctx.user, scope: ctx.scope, now: ctx.now, afterCommit: ctx.afterCommit }, id);
 }
 
 /** One event: its stored answer when seen before, else decided, remembered and (refused) recorded. */
@@ -128,6 +128,7 @@ export async function syncWeighments(ctx: EventRouteCtx<SyncBody, Record<string,
     deviceId: ctx.body.deviceId,
     now: ctx.now,
     offsetMs: deviceOffsetMs(ctx.headers, ctx.now),
+    afterCommit: ctx.afterCommit,
   };
   // Trucks with a rejected event earlier in this request: their later events wait for the owner.
   const blocked = new Set<string>();

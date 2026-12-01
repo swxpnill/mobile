@@ -46,8 +46,8 @@ const send = async (role: Role, r: RouteTableEntry, path: string) => {
 const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 
 describe('policy matrix', () => {
-  it('covers the M1 + M2 routes and B3 so far: 5 public, every other one with an action', () => {
-    expect(routes).toHaveLength(64);
+  it('covers the M1 + M2 routes, B3 and B4 so far: 5 public, every other one with an action', () => {
+    expect(routes).toHaveLength(64 + 12); // + B4's twelve: six notification routes, five money routes, the reports
     expect(routes.filter((r) => r.public === true).map(name).sort()).toEqual(
       ['GET /v1/meta', 'POST /v1/auth/refresh', 'POST /v1/auth/request-code', 'POST /v1/auth/sign-out', 'POST /v1/auth/verify'].sort(),
     );
@@ -106,5 +106,8 @@ function randomIds(): Record<IdKind, string> {
     'sub-orders': id,
     trucks: id,
     'weighment-rejections': id,
+    notifications: id,
+    brokers: id,
+    ledger: id,
   };
 }

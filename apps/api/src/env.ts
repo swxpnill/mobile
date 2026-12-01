@@ -18,6 +18,12 @@ const envSchema = z.object({
   DB_LOCK_TIMEOUT_MS: z.coerce.number().int().min(1).default(5_000),
   /** The longest any one statement of a request's transaction may run. */
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(1).default(15_000),
+  /** The in-process pg-boss worker (outbox drain, digest, purge). Tests and the contract target run `off`. */
+  WORKER: z.enum(['on', 'off']).default('on'),
+  /** `log` accepts every push message and logs it; `expo` sends through Expo Push. */
+  PUSH_PROVIDER: z.enum(['log', 'expo']).default('log'),
+  /** Optional; used by the `expo` provider when set. */
+  EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

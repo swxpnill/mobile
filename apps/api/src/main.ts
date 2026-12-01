@@ -4,6 +4,7 @@ import { systemClock } from './clock.ts';
 import { createDb } from './db/client.ts';
 import { loadEnv } from './env.ts';
 import { buildApp } from './server.ts';
+import { startWorker, stopWorker } from './worker/boss.ts';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -17,11 +18,14 @@ const { db, close: closeDb } = createDb(env.DATABASE_URL, {
 });
 const app = await buildApp({ env, db, clock: systemClock });
 sink.log = app.log;
+// The outbox drain, receipts, purge and the 09:00 digest (B4 Ruling 8); tests run with WORKER=off.
+if (env.WORKER === 'on') await startWorker({ env, db, clock: systemClock, log: app.log });
 
 async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'shutting down');
   try {
     await app.close();
+    await stopWorker();
     await closeDb();
     process.exit(0);
   } catch (err) {

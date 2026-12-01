@@ -87,6 +87,22 @@ const B3_ROUTES = [
   'POST /v1/orders/:id/vehicle-requests',
 ];
 
+/** B4's routes so far (Ruling 1: 12 when B4 is done; later tasks append). */
+const B4_ROUTES = [
+  'GET /v1/notifications',
+  'GET /v1/notifications/unread-count',
+  'POST /v1/notifications/read-all',
+  'POST /v1/notifications/:id/read',
+  'POST /v1/notifications/push-token',
+  'DELETE /v1/notifications/push-token/:deviceId',
+  'GET /v1/brokers/dues',
+  'GET /v1/brokers/:id/ledger',
+  'GET /v1/brokers/:id/statement',
+  'POST /v1/brokers/:id/payments',
+  'POST /v1/ledger/:id/reverse',
+  'GET /v1/reports/:kind',
+];
+
 const normalise = (path: string) => path.replace(/\{(\w+)\}/g, ':$1');
 
 const shape = (r: {
@@ -106,7 +122,7 @@ const byRoute = (a: Shape, b: Shape) => a.route.localeCompare(b.route);
 
 afterAll(closeTestApps);
 
-describe('route parity with the mock (M1 + M2 + B3 so far)', () => {
+describe('route parity with the mock (M1 + M2 + B3 + B4 so far)', () => {
   it('the M1 list holds 22 distinct routes, every one of them in the mock', () => {
     expect(new Set(M1_ROUTES).size).toBe(22);
     const mock = new Set(ALL_ROUTES.map((r) => `${r.method} ${normalise(r.pattern)}`));
@@ -125,9 +141,15 @@ describe('route parity with the mock (M1 + M2 + B3 so far)', () => {
     expect(B3_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
   });
 
-  it('the API registers exactly the M1, B2 and B3 routes under /v1, with the same public, action and idempotent', async () => {
+  it('the B4 list is distinct, every one of them in the mock', () => {
+    expect(new Set(B4_ROUTES).size).toBe(B4_ROUTES.length);
+    const mock = new Set(ALL_ROUTES.map((r) => `${r.method} ${normalise(r.pattern)}`));
+    expect(B4_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
+  });
+
+  it('the API registers exactly the M1, B2, B3 and B4 routes under /v1, with the same public, action and idempotent', async () => {
     const { app } = await buildTestApp();
-    const wanted = new Set<string>([...M1_ROUTES, ...B2_ROUTES, ...B3_ROUTES]);
+    const wanted = new Set<string>([...M1_ROUTES, ...B2_ROUTES, ...B3_ROUTES, ...B4_ROUTES]);
     const mock = ALL_ROUTES.map((r) => shape({ ...r, path: r.pattern }))
       .filter((s) => wanted.has(s.route))
       .sort(byRoute);
@@ -135,7 +157,7 @@ describe('route parity with the mock (M1 + M2 + B3 so far)', () => {
       .filter((r) => r.url.startsWith('/v1/'))
       .map((r) => shape({ ...r, path: r.url }))
       .sort(byRoute);
-    expect(api).toHaveLength(48 + B3_ROUTES.length);
+    expect(api).toHaveLength(48 + B3_ROUTES.length + B4_ROUTES.length);
     expect(api).toEqual(mock);
   });
 });

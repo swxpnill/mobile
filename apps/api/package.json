@@ -1,6 +1,6 @@
 {
   "name": "@tonnage/api",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,10 +17,12 @@
     "@fastify/rate-limit": "^11.3.0",
     "@tonnage/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
+    "expo-server-sdk": "^8.0.0",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",
     "jose": "^6.2.18",
     "pg": "^8",
+    "pg-boss": "^12.40.0",
     "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
