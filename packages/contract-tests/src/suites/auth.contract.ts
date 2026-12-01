@@ -4,10 +4,11 @@ import {
   meSchema,
   metaSchema,
   requestCodeResponseSchema,
-  tenantChoiceDetailsSchema,
+  tenantAccessSchema,
   tokenPairSchema,
   userSchema,
   validationDetailsSchema,
+  verifyResponseSchema,
 } from '@tonnage/shared';
 import {
   DAY,
@@ -33,8 +34,9 @@ const requestCode = (t: ContractTarget, mobile: string) =>
   call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
 const verify = (t: ContractTarget, mobile: string, code = DEV_CODE, extra: object = {}) =>
   call(t, 'POST', '/v1/auth/verify', { body: { mobile, code, deviceId: DEVICE_A, ...extra } });
+/** Refresh into the sample world's business (every case here signs in to it). */
 const refresh = (t: ContractTarget, refreshToken: string, deviceId = DEVICE_A) =>
-  call(t, 'POST', '/v1/auth/refresh', { body: { refreshToken, deviceId } });
+  call(t, 'POST', '/v1/auth/refresh', { body: { refreshToken, deviceId, tenantId: SAMPLE_WORLD.tenant.id } });
 
 export function register(factory: TargetFactory): void {
   describe('contract: auth', () => {
@@ -115,13 +117,15 @@ export function register(factory: TargetFactory): void {
         expectError(await verify(t, PEOPLE.rajesh.mobile), 401, 'OTP_INVALID');
       });
 
-      it('verify for an unknown number → 401 OTP_INVALID (no enumeration)', async () => {
+      it('verify for an unknown number → 200, a person with no businesses (sign-up)', async () => {
         const t = target();
         await requestCode(t, '9999999999');
-        expectError(await verify(t, '9999999999'), 401, 'OTP_INVALID');
+        const v = expectOk(await verify(t, '9999999999'), verifyResponseSchema);
+        expect(v.tenantId).toBeNull();
+        expect(v.session).toMatchObject({ person: { mobile: '+919999999999', name: null }, tenants: [], invitations: [] });
       });
 
-      it('deactivated user → verify 401 OTP_INVALID', async () => {
+      it('deactivated user → verify 200 but that business is no longer listed', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rajesh);
         expectOk(
@@ -129,14 +133,15 @@ export function register(factory: TargetFactory): void {
           userSchema,
         );
         await requestCode(t, PEOPLE.amit.mobile);
-        expectError(await verify(t, PEOPLE.amit.mobile), 401, 'OTP_INVALID');
+        const v = expectOk(await verify(t, PEOPLE.amit.mobile), verifyResponseSchema);
+        expect(v.session.tenants).toEqual([]);
       });
 
-      it('mobile in two tenants → 409 TENANT_CHOICE_REQUIRED with both tenant names; with tenantId → 200', async () => {
+      it('verify answers a person token and the session; the business is entered separately', async () => {
         const t = target();
         const other = await t.fixtures.createTenant('Bansal Metals');
         const otherOwner = await tokenFor(t, { mobile: other.ownerMobile });
-        expectOk(
+        const inv = expectOk(
           await call(t, 'POST', '/v1/users', {
             token: otherOwner,
             idempotencyKey: newKey(),
@@ -152,23 +157,19 @@ export function register(factory: TargetFactory): void {
         );
 
         await requestCode(t, PEOPLE.rajesh.mobile);
-        const err = expectError(
-          await verify(t, PEOPLE.rajesh.mobile),
-          409,
-          'TENANT_CHOICE_REQUIRED',
-        );
-        expect(tenantChoiceDetailsSchema.parse(err.details)).toEqual([
-          { tenantId: SAMPLE_WORLD.tenant.id, tenantName: 'Agrawal Group' },
-          { tenantId: other.tenantId, tenantName: 'Bansal Metals' },
-        ]);
+        const v = expectOk(await verify(t, PEOPLE.rajesh.mobile), verifyResponseSchema);
+        expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Agrawal Group']);
+        expect(v.session.invitations.map((i) => i.tenantName)).toEqual(['Bansal Metals']);
+        expectOk(await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: v.accessToken }), tenantAccessSchema);
 
-        const pair = expectOk(
-          await verify(t, PEOPLE.rajesh.mobile, DEV_CODE, { tenantId: other.tenantId }),
-          tokenPairSchema,
+        const access = expectOk(
+          await call(t, 'POST', '/v1/session/tenant', { token: v.accessToken, body: { tenantId: other.tenantId } }),
+          tenantAccessSchema,
         );
-        const me = expectOk(await call(t, 'GET', '/v1/me', { token: pair.accessToken }), meSchema);
+        const me = expectOk(await call(t, 'GET', '/v1/me', { token: access.accessToken }), meSchema);
         expect(me.tenant).toEqual({ id: other.tenantId, name: 'Bansal Metals' });
         expect(me.role).toBe('city_staff');
+        expect(SAMPLE_WORLD.tenant.name).toBe('Agrawal Group');
       });
     });
 
@@ -202,7 +203,7 @@ export function register(factory: TargetFactory): void {
         expectError(await refresh(t, p2.refreshToken), 401, 'UNAUTHENTICATED');
       });
 
-      it('reuse detection revokes the user’s other devices too, not other users', async () => {
+      it('reuse detection revokes that device only, not the person’s other devices or other users', async () => {
         const t = target();
         const phone = await signIn(t, PEOPLE.rajesh.mobile, DEVICE_A);
         const tablet = await signIn(t, PEOPLE.rajesh.mobile, DEVICE_B);
@@ -210,7 +211,7 @@ export function register(factory: TargetFactory): void {
         expectOk(await refresh(t, phone.refreshToken), tokenPairSchema);
         t.clock.advance(31 * SECOND);
         expectError(await refresh(t, phone.refreshToken), 401, 'UNAUTHENTICATED');
-        expectError(await refresh(t, tablet.refreshToken, DEVICE_B), 401, 'UNAUTHENTICATED');
+        expectOk(await refresh(t, tablet.refreshToken, DEVICE_B), tokenPairSchema);
         expectOk(await refresh(t, priya.refreshToken), tokenPairSchema);
       });
 
