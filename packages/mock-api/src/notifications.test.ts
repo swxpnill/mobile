@@ -7,7 +7,7 @@ import { notificationRoutes } from './handlers/notifications.ts';
 import { createPushBus, notifyPayment } from './notifications.ts';
 import { createPipeline } from './pipeline.ts';
 import { buildRouter, route } from './router.ts';
-import { issueTokens } from './sessions.ts';
+import { issueTokensForUser } from './sessions.ts';
 import { createMemoryStorage, createStore } from './store.ts';
 import { authed } from './views.ts';
 
@@ -33,7 +33,7 @@ async function setup() {
   push.subscribe((m) => got.push(m));
   const { handle } = createPipeline({ router: buildRouter([...notificationRoutes, pay(false), pay(true)]), store, clock, push });
   const call = (userId: string, method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown) =>
-    handle({ method, path, body, headers: { authorization: `Bearer ${issueTokens(store.state, userId, 'd', clock.now()).accessToken}` } });
+    handle({ method, path, body, headers: { authorization: `Bearer ${issueTokensForUser(store.state, userId, 'd', clock.now()).accessToken}` } });
   return { store, got, call };
 }
 

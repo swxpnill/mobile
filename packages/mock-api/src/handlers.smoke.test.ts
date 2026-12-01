@@ -5,10 +5,12 @@ import {
   companySchema,
   meSchema,
   plantSchema,
-  tokenPairSchema,
+  tenantAccessSchema,
+  verifyResponseSchema,
   userSchema,
   type HttpMethod,
   type TokenPair,
+  type VerifyResponse,
 } from '@tonnage/shared';
 import { createFakeClock } from './clock.ts';
 import { createMockApi, type MockApi } from './index.ts';
@@ -40,13 +42,24 @@ async function call(
   return res as { status: number; headers: Record<string, string>; body: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-async function signIn(mobile: string, deviceId = DEV, tenantId?: string): Promise<TokenPair> {
+/** OTP sign-in as a person: the token pair has no business yet. */
+async function verifyAs(mobile: string, deviceId = DEV): Promise<VerifyResponse> {
   expect((await call('POST', '/v1/auth/request-code', { body: { mobile } })).status).toBe(200);
-  const v = await call('POST', '/v1/auth/verify', {
-    body: { mobile, code: '123456', deviceId, tenantId },
-  });
+  const v = await call('POST', '/v1/auth/verify', { body: { mobile, code: '123456', deviceId } });
   expect(v.status).toBe(200);
-  return tokenPairSchema.parse(v.body);
+  return verifyResponseSchema.parse(v.body);
+}
+
+/** Signs in and enters the person's only business (joining a lone pending invitation first). */
+async function signIn(mobile: string, deviceId = DEV): Promise<TokenPair> {
+  const v = await verifyAs(mobile, deviceId);
+  const [inv] = v.session.invitations;
+  const res =
+    v.session.tenants.length === 0 && inv
+      ? await call('POST', `/v1/invitations/${inv.id}/accept`, { token: v.accessToken })
+      : await call('POST', '/v1/session/tenant', { token: v.accessToken, body: { tenantId: v.session.tenants[0]!.tenantId } });
+  expect(res.status).toBe(200);
+  return { ...tenantAccessSchema.parse(res.body), refreshToken: v.refreshToken };
 }
 const as = async (userId: string) => (await api.controls.signInAs(userId, DEV)).accessToken;
 
@@ -61,7 +74,12 @@ describe('auth', () => {
     ).toBe(422);
   });
 
-  it('verify → tokens → /me; lastSeenAt set (Deepak becomes active)', async () => {
+  it('verify → session → join → /me (Deepak becomes active only by joining)', async () => {
+    const v = await verifyAs('+91 98261 00017');
+    expect(v.session.invitations.map((i) => i.id)).toEqual([ids.users.deepak]);
+    const before = await call('GET', '/v1/users', { token: await as(ids.users.rajesh) });
+    expect(before.body.find((u: { id: string }) => u.id === ids.users.deepak).status).toBe('invited');
+    clock.advance(31_000); // past the resend window for a second code
     const pair = await signIn('+91 98261 00017');
     const me = await call('GET', '/v1/me', { token: pair.accessToken });
     expect(meSchema.parse(me.body).name).toBe('Deepak Sahu');
@@ -101,16 +119,12 @@ describe('auth', () => {
     expect([reused.status, reused.body.code]).toEqual([401, 'OTP_INVALID']);
   });
 
-  it('deactivated user cannot verify; tenant choice across tenants', async () => {
+  it('deactivated user signs in with no business; a second business is entered by choice', async () => {
     const owner = await as(ids.users.rajesh);
     expect(
       (await call('POST', `/v1/users/${ids.users.amit}/deactivate`, { token: owner })).status,
     ).toBe(200);
-    await call('POST', '/v1/auth/request-code', { body: { mobile: '9425067890' } });
-    const v = await call('POST', '/v1/auth/verify', {
-      body: { mobile: '9425067890', code: '123456', deviceId: DEV },
-    });
-    expect([v.status, v.body.code]).toEqual([401, 'OTP_INVALID']);
+    expect((await verifyAs('9425067890')).session.tenants).toEqual([]);
 
     const t = await api.fixtures.createTenant('Bansal Metals');
     const other = await signIn(t.ownerMobile);
@@ -121,27 +135,20 @@ describe('auth', () => {
     });
     expect(invited.status).toBe(201);
     clock.advance(MIN);
-    await call('POST', '/v1/auth/request-code', { body: { mobile: '9826100012' } });
-    const choice = await call('POST', '/v1/auth/verify', {
-      body: { mobile: '9826100012', code: '123456', deviceId: DEV },
-    });
-    expect([choice.status, choice.body.code]).toEqual([409, 'TENANT_CHOICE_REQUIRED']);
-    expect(choice.body.details).toEqual([
-      { tenantId: ids.tenant, tenantName: 'Agrawal Group' },
-      { tenantId: t.tenantId, tenantName: 'Bansal Metals' },
-    ]);
-    const ok = await call('POST', '/v1/auth/verify', {
-      body: { mobile: '9826100012', code: '123456', deviceId: DEV, tenantId: t.tenantId },
-    });
+    const v = await verifyAs('9826100012');
+    expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Agrawal Group']);
+    expect(v.session.invitations.map((i) => i.tenantName)).toEqual(['Bansal Metals']);
+    expect((await call('POST', `/v1/invitations/${invited.body.id}/accept`, { token: v.accessToken })).status).toBe(200);
+    const ok = await call('POST', '/v1/session/tenant', { token: v.accessToken, body: { tenantId: t.tenantId } });
     expect(ok.status).toBe(200);
     const me = await call('GET', '/v1/me', { token: ok.body.accessToken });
     expect(me.body.tenant).toEqual({ id: t.tenantId, name: 'Bansal Metals' });
   });
 
-  it('refresh: rotation, grace, reuse revoke-all, device binding, access expiry', async () => {
+  it('refresh: rotation, grace, reuse revokes the phone, device binding, access expiry', async () => {
     const p1 = await signIn('9826100012');
     const refresh = (refreshToken: string, deviceId = DEV) =>
-      call('POST', '/v1/auth/refresh', { body: { refreshToken, deviceId } });
+      call('POST', '/v1/auth/refresh', { body: { refreshToken, deviceId, tenantId: ids.tenant } });
     expect((await refresh(p1.refreshToken, DEV2)).status).toBe(401);
     const r1 = await refresh(p1.refreshToken);
     expect(r1.status).toBe(200);

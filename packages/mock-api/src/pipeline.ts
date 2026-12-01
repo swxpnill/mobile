@@ -13,7 +13,7 @@ import { DAY, type Clock, fromIso, toIso } from './clock.ts';
 import { ApiError, issueDetails, notFound, unauthenticated, validationError } from './errors.ts';
 import type { RouteDef, Router } from './router.ts';
 import { type PushBus, drainOutbox, runDailyDigest } from './notifications.ts';
-import { authenticate } from './sessions.ts';
+import { type PersonAuth, authenticate, authenticatePerson } from './sessions.ts';
 import type { MockState, Store, UserRec } from './store.ts';
 
 const IDEMPOTENCY_TTL_MS = DAY;
@@ -103,7 +103,11 @@ export function createPipeline(deps: { router: Router; store: Store; clock: Cloc
 
     let user: UserRec | undefined;
     let scope: PlantScope | undefined;
-    if (!r.public) {
+    let person: PersonAuth | undefined;
+    if (r.person) {
+      person = authenticatePerson(state, headers.authorization, now) ?? undefined;
+      if (!person) throw unauthenticated();
+    } else if (!r.public) {
       user = authenticate(state, headers.authorization, now) ?? undefined;
       if (!user) throw unauthenticated();
       if (!r.action || !can(user.role, r.action)) throw new ApiError(403, 'FORBIDDEN');
@@ -140,7 +144,7 @@ export function createPipeline(deps: { router: Router; store: Store; clock: Cloc
     let result;
     const snapshot = r.transactional ? JSON.stringify(state) : null;
     try {
-      result = await r.handler({ user, scope, params: match.params, query, body, headers, state, now });
+      result = await r.handler({ user, scope, person, params: match.params, query, body, headers, state, now });
     } catch (e) {
       if (snapshot !== null) restore(state, snapshot);
       throw e;

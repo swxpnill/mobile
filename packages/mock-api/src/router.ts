@@ -1,10 +1,13 @@
 import type { Action, HttpMethod, PlantScope } from '@tonnage/shared';
 import type { z } from 'zod';
+import type { PersonAuth } from './sessions.ts';
 import type { MockState, UserRec } from './store.ts';
 
 export interface HandlerCtx<B = unknown, Q = Record<string, string>> {
-  /** Signed-in user; undefined only on `public` routes. */
+  /** Signed-in membership; undefined on `public` and `person` routes. */
   user: UserRec | undefined;
+  /** The signed-in person and phone; set on `person` routes only. */
+  person?: PersonAuth;
   /** `plantScope(user)`; undefined only on `public` routes. */
   scope: PlantScope | undefined;
   params: Record<string, string>;
@@ -25,6 +28,8 @@ export interface HandlerResult {
 
 export interface RouteConfig<B = unknown, Q = Record<string, string>> {
   public?: true;
+  /** Needs a signed-in person (a person or tenant token), not a business: sign-up and switching. */
+  person?: true;
   action?: Action;
   idempotent?: true;
   /**
@@ -87,7 +92,7 @@ export function buildRouter(routes: readonly RouteDef[]): Router {
   const seen = new Set<string>();
   for (const r of routes) {
     const name = `${r.method} ${r.pattern}`;
-    if (!r.public && !r.action) throw new Error(`Route ${name} must declare action or public`);
+    if (!r.public && !r.action && !r.person) throw new Error(`Route ${name} must declare action, person or public`);
     if (r.public && r.idempotent)
       throw new Error(`Route ${name}: public routes cannot be idempotent`);
     const shape = `${r.method} ${splitPath(r.pattern)

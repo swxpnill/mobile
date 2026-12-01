@@ -1,10 +1,11 @@
-import { inviteUserBodySchema, plantRule, updateUserBodySchema, type Role } from '@tonnage/shared';
+import { inviteUserBodySchema, membershipStatus, plantRule, updateUserBodySchema, type Role } from '@tonnage/shared';
 import { toIso } from '../clock.ts';
 import { ApiError, notFound, stale } from '../errors.ts';
 import { route, type RouteDef } from '../router.ts';
-import { revokeAllForUser } from '../sessions.ts';
+import { memberships } from '../people.ts';
+import { revokeAllForPerson } from '../sessions.ts';
 import type { MockState, UserRec } from '../store.ts';
-import { authed, logActivity, newId, toUser, type Authed } from '../views.ts';
+import { assertNotLastOwner, authed, logActivity, newId, toUser, type Authed } from '../views.ts';
 
 /** Validates plant count for the role (422 PLANT_RULE) and that every plant is in the tenant (404). */
 function checkPlants(
@@ -34,21 +35,13 @@ function findUser(state: MockState, a: Authed, id: string | undefined): UserRec 
   return u;
 }
 
-/** Refuses a change that would leave the tenant without an active owner. */
-function assertNotLastOwner(state: MockState, u: UserRec): void {
-  if (u.role !== 'owner' || !u.active) return;
-  const others = state.users.some(
-    (x) => x.tenantId === u.tenantId && x.id !== u.id && x.role === 'owner' && x.active,
-  );
-  if (!others) throw new ApiError(409, 'LAST_OWNER');
-}
 
 export const userRoutes: RouteDef[] = [
   route('GET', '/v1/users', {
     action: 'users.manage',
     async handler(ctx) {
       const a = authed(ctx);
-      return { body: ctx.state.users.filter((u) => u.tenantId === a.user.tenantId).map(toUser) };
+      return { body: ctx.state.users.filter((u) => u.tenantId === a.user.tenantId).map((u) => toUser(u, ctx.now)) };
     },
   }),
 
@@ -60,10 +53,25 @@ export const userRoutes: RouteDef[] = [
       const a = authed(ctx);
       const { body, state, now } = ctx;
       const plantIds = checkPlants(state, a.user.tenantId, body.role, body.plantIds);
-      if (state.users.some((u) => u.tenantId === a.user.tenantId && u.mobile === body.mobile)) {
-        throw new ApiError(409, 'MOBILE_EXISTS');
-      }
       const at = toIso(now);
+      const existing = state.users.find((u) => u.tenantId === a.user.tenantId && u.mobile === body.mobile);
+      if (existing) {
+        // A declined or expired invitation is sent again; anything else is a person already here.
+        const status = membershipStatus(existing, now);
+        if (status !== 'declined' && status !== 'expired') throw new ApiError(409, 'MOBILE_EXISTS');
+        Object.assign(existing, {
+          name: body.name,
+          role: body.role,
+          plantIds,
+          invitedAt: at,
+          declinedAt: null,
+          invitedBy: a.user.id,
+          version: existing.version + 1,
+          updatedAt: at,
+        });
+        logActivity(state, a, now, { entityType: 'user', entityId: existing.id, action: 'user.invited' });
+        return { status: 200, body: toUser(existing, now) };
+      }
       const rec: UserRec = {
         id: newId(),
         tenantId: a.user.tenantId,
@@ -76,12 +84,16 @@ export const userRoutes: RouteDef[] = [
         preferences: { unitBasis: 'mt' },
         invitedAt: at,
         lastSeenAt: null,
+        personId: null,
+        joinedAt: null,
+        declinedAt: null,
+        invitedBy: a.user.id,
         createdAt: at,
         updatedAt: at,
       };
       state.users.push(rec);
       logActivity(state, a, now, { entityType: 'user', entityId: rec.id, action: 'user.invited' });
-      return { status: 201, body: toUser(rec) };
+      return { status: 201, body: toUser(rec, now) };
     },
   }),
 
@@ -111,7 +123,7 @@ export const userRoutes: RouteDef[] = [
         action: 'user.updated',
         ...(roleChanged ? { meta: { role } } : {}),
       });
-      return { body: toUser(u) };
+      return { body: toUser(u, now) };
     },
   }),
 
@@ -126,14 +138,15 @@ export const userRoutes: RouteDef[] = [
         u.active = false;
         u.version += 1;
         u.updatedAt = toIso(now);
-        revokeAllForUser(state, u.id, now);
+        // Suspension is per business (D5): the phone is signed out only when nothing else is left.
+        if (u.personId && memberships(state, u.personId).length === 0) revokeAllForPerson(state, u.personId, now);
         logActivity(state, a, now, {
           entityType: 'user',
           entityId: u.id,
           action: 'user.deactivated',
         });
       }
-      return { body: toUser(u) };
+      return { body: toUser(u, now) };
     },
   }),
 
@@ -153,7 +166,7 @@ export const userRoutes: RouteDef[] = [
           action: 'user.reactivated',
         });
       }
-      return { body: toUser(u) };
+      return { body: toUser(u, now) };
     },
   }),
 ];

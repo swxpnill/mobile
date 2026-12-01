@@ -1,7 +1,7 @@
-import type { Company, Me, Plant, PlantScope, User } from '@tonnage/shared';
+import { type Company, type Me, type Plant, type PlantScope, type User, membershipStatus } from '@tonnage/shared';
 import { v7 } from 'uuid';
 import { toIso } from './clock.ts';
-import { notFound, unauthenticated } from './errors.ts';
+import { ApiError, notFound, unauthenticated } from './errors.ts';
 import type { HandlerCtx } from './router.ts';
 import type { ActivityRec, CompanyRec, MockState, PlantRec, TenantRec, UserRec } from './store.ts';
 
@@ -30,12 +30,20 @@ export function toPlant(p: PlantRec): Plant {
   };
 }
 
-export function userStatus(u: UserRec): User['status'] {
-  if (!u.active) return 'inactive';
-  return u.lastSeenAt === null ? 'invited' : 'active';
+export function userStatus(u: UserRec, now: number): User['status'] {
+  return membershipStatus(u, now);
 }
 
-export function toUser(u: UserRec): User {
+/** Refuses a change that would leave the tenant without an active owner. */
+export function assertNotLastOwner(state: MockState, u: UserRec): void {
+  if (u.role !== 'owner' || !u.active) return;
+  const others = state.users.some(
+    (x) => x.tenantId === u.tenantId && x.id !== u.id && x.role === 'owner' && x.active,
+  );
+  if (!others) throw new ApiError(409, 'LAST_OWNER');
+}
+
+export function toUser(u: UserRec, now: number): User {
   return {
     id: u.id,
     name: u.name,
@@ -43,7 +51,7 @@ export function toUser(u: UserRec): User {
     role: u.role,
     plantIds: [...u.plantIds],
     active: u.active,
-    status: userStatus(u),
+    status: userStatus(u, now),
     version: u.version,
   };
 }

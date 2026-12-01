@@ -211,8 +211,9 @@ export async function pickTenant(t: ContractTarget, access: string, tenantId: st
 }
 
 /**
- * Signs in and enters a business: `tenantId`, or the person's only business (throws unless there
- * is exactly one). The pair's access token is for that business; its refresh token is the person's.
+ * Signs in and enters a business: `tenantId`, or the person's only business. A person with no
+ * business and exactly one pending invitation joins it first (what an invited person does on 50).
+ * The pair's access token is for that business; its refresh token is the person's.
  */
 export async function signIn(
   t: ContractTarget,
@@ -221,7 +222,12 @@ export async function signIn(
   tenantId?: string,
 ): Promise<TokenPair> {
   const v = await personSignIn(t, mobile, deviceId);
-  const chosen = tenantId ?? (v.session.tenants.length === 1 ? v.session.tenants[0]!.tenantId : undefined);
+  const { tenants, invitations } = v.session;
+  if (!tenantId && tenants.length === 0 && invitations.length === 1) {
+    const joined = await call(t, 'POST', `/v1/invitations/${invitations[0]!.id}/accept`, { token: v.accessToken });
+    return { ...expectOk(joined, tenantAccessSchema), refreshToken: v.refreshToken };
+  }
+  const chosen = tenantId ?? (tenants.length === 1 ? tenants[0]!.tenantId : undefined);
   if (!chosen) throw new Error(`${mobile} has ${v.session.tenants.length} businesses; name one`);
   const access = await pickTenant(t, v.accessToken, chosen);
   return { ...access, refreshToken: v.refreshToken };

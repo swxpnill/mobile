@@ -108,7 +108,7 @@ export function register(factory: TargetFactory): void {
         const t = target();
         await requestCode(t, PEOPLE.rajesh.mobile);
         t.clock.advance(5 * MINUTE - SECOND);
-        expectOk(await verify(t, PEOPLE.rajesh.mobile), tokenPairSchema);
+        expectOk(await verify(t, PEOPLE.rajesh.mobile), verifyResponseSchema);
       });
 
       it('consumed code reused → 401 OTP_INVALID', async () => {

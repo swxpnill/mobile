@@ -4,7 +4,7 @@ import { createFakeClock } from './clock.ts';
 import { createMockApi } from './index.ts';
 import { createPipeline } from './pipeline.ts';
 import { buildRouter, route } from './router.ts';
-import { issueTokens } from './sessions.ts';
+import { issueTokensForUser } from './sessions.ts';
 import { createMemoryStorage, createStore } from './store.ts';
 
 it('redacts money keys for plant roles (also on idempotent replay) and maps thrown errors to 500 INTERNAL', async () => {
@@ -25,7 +25,7 @@ it('redacts money keys for plant roles (also on idempotent replay) and maps thro
     }),
   ]);
   const { handle } = createPipeline({ router, store, clock });
-  const tok = (userId: string) => issueTokens(store.state, userId, 'd', clock.now()).accessToken;
+  const tok = (userId: string) => issueTokensForUser(store.state, userId, 'd', clock.now()).accessToken;
   const post = (userId: string, key: string) =>
     handle({
       method: 'POST',
@@ -124,7 +124,7 @@ describe('transactional routes', () => {
       }),
     ]);
     const { handle } = createPipeline({ router, store, clock });
-    const auth = { authorization: `Bearer ${issueTokens(store.state, SAMPLE_WORLD.ids.users.rajesh, 'd', clock.now()).accessToken}` };
+    const auth = { authorization: `Bearer ${issueTokensForUser(store.state, SAMPLE_WORLD.ids.users.rajesh, 'd', clock.now()).accessToken}` };
     const name = store.state.parties[0]!.name;
 
     expect((await handle({ method: 'POST', path: '/v1/tx', headers: auth })).status).toBe(500);

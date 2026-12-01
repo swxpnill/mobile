@@ -1,7 +1,7 @@
 import { DEFAULT_TENANT_SETTINGS } from '@tonnage/shared';
 import { type Clock, toIso } from './clock.ts';
 import type { Enqueue } from './controls.ts';
-import type { Store } from './store.ts';
+import { type Store, ensurePerson } from './store.ts';
 import { type AddTruckInput, addTruck } from './trucks.ts';
 import { newId } from './views.ts';
 
@@ -82,6 +82,10 @@ export function createFixtures(deps: {
           preferences: { unitBasis: 'mt' },
           invitedAt: at,
           lastSeenAt: null,
+          personId: ensurePerson(s, ownerMobile, `${name} Owner`, at).id,
+          joinedAt: at,
+          declinedAt: null,
+          invitedBy: null,
           createdAt: at,
           updatedAt: at,
         });
