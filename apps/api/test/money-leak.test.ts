@@ -54,6 +54,21 @@ describe('money leak', () => {
     expect(gets.map(name)).toEqual(expect.arrayContaining(['GET /v1/home', 'GET /v1/orders', 'GET /v1/orders/:id', 'GET /v1/orders/:id/activity']));
   });
 
+  it('B4: the walk covers the notifications, which hold a real dispatch row for the plant head, with no money key', async () => {
+    expect(gets.map(name)).toEqual(expect.arrayContaining(['GET /v1/notifications', 'GET /v1/brokers/dues', 'GET /v1/reports/:kind']));
+    if (!world) throw new Error('world not built');
+    for (const role of ['plant_head', 'supervisor'] as const) {
+      const res = await world.call(role, 'GET', '/v1/notifications');
+      expect(res.status).toBe(200);
+      expect(moneyPaths(res.body)).toEqual([]);
+      if (role === 'plant_head') {
+        const kinds = (res.body as { items: { kind: string }[] }).items.map((n) => n.kind);
+        expect(kinds).toContain('truck.dispatched');
+        expect(kinds).not.toContain('broker.payment_recorded');
+      }
+    }
+  });
+
   describe.each([{ role: 'plant_head' as const }, { role: 'supervisor' as const }])('$role', ({ role }) => {
     it.each(gets.map((r) => ({ r, route: name(r) })))('$route carries no money key', async ({ r }) => {
       const res = await call(role, r);

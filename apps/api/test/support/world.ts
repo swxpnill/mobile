@@ -192,7 +192,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     { subOrderId: aipAtStart.id, state: 'dispatched', vehicleNo: 'CG 04 MT 1001', tareKg: 9_000, plan: [{ orderLineId: l0.id, plannedKg: 12_000 }], allocations: [{ orderLineId: l0.id, netKg: 11_850 }] },
     t.clock.now(),
   );
-  await ownerInsertTruck(
+  const weighedTruck = await ownerInsertTruck(
     t.ownerDb,
     { subOrderId: aipAtStart.id, state: 'weighed', vehicleNo: 'CG 04 MT 1002', tareKg: 9_200, plan: [{ orderLineId: l1.id, plannedKg: 10_000 }], allocations: [{ orderLineId: l1.id, netKg: 10_040 }] },
     t.clock.now(),
@@ -204,6 +204,18 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     t.clock.now(),
   );
   if (opts.history === true) {
+    // B4: a dispatch approved and a broker payment through the routes, so plant roles have real rows
+    // (truck.dispatched) in their notifications for the money-leak walk, and money roles a payment row.
+    const weighed = (await send(U.rajesh, 'GET', `/v1/trucks/${weighedTruck}`)).body as { version: number };
+    await write('POST', `/v1/trucks/${weighedTruck}/approve`, { version: weighed.version });
+    const paid = await send(U.rajesh, 'POST', `/v1/brokers/${P.rkAgarwal}/payments`, {
+      paidRupees: 5_000,
+      tdsRupees: 100,
+      mode: 'neft',
+      utr: 'UTR55501234',
+      paidOn: istDateOf(t.clock.now()),
+    });
+    if (paid.status !== 201) throw new Error(`world: payment ${paid.status} ${JSON.stringify(paid.body)}`);
     const aipNow = subOf(await fetchCanvas(), C.AIP);
     await write('POST', `/v1/sub-orders/${aipNow.id}/short-close`, {
       reason: 'Customer stopped lifting',
