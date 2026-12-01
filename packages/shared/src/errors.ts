@@ -1,6 +1,6 @@
 export const ERROR_CODES = [
   'VALIDATION', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'STALE', 'OTP_INVALID', 'OTP_EXPIRED',
-  'OTP_LOCKED', 'OTP_RESEND_TOO_SOON', 'TENANT_CHOICE_REQUIRED', 'MOBILE_EXISTS', 'LAST_OWNER',
+  'OTP_LOCKED', 'OTP_RESEND_TOO_SOON', 'TENANT_LIMIT', 'INVITATION_EXPIRED', 'MOBILE_EXISTS', 'LAST_OWNER',
   'PLANT_RULE', 'IDEMPOTENCY_KEY_REQUIRED', 'IDEMPOTENCY_IN_PROGRESS', 'INTERNAL',
   'GSTIN_EXISTS', 'PARTY_IN_USE', 'PRODUCT_IN_USE', 'PRODUCT_NOT_FOR_COMPANY', 'COMPANY_INACTIVE',
   'COMPANY_HAS_OPEN_ORDERS', 'ORDER_LOCKED', 'LINE_RATE_LOCKED', 'BELOW_DISPATCHED',
@@ -24,7 +24,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   OTP_EXPIRED: 'That code has expired',
   OTP_LOCKED: 'Too many wrong codes. Try again later',
   OTP_RESEND_TOO_SOON: 'Please wait before asking for a new code',
-  TENANT_CHOICE_REQUIRED: 'Choose which business to sign in to',
+  TENANT_LIMIT: 'You can create up to 5 businesses',
+  INVITATION_EXPIRED: 'This invitation has expired. Ask your owner to invite you again',
   MOBILE_EXISTS: 'A user with this mobile already exists',
   LAST_OWNER: 'There must be at least one active owner',
   PLANT_RULE: 'Plants do not match the role',

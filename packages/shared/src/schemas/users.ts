@@ -8,7 +8,8 @@ import {
   versionSchema,
 } from './common.ts';
 
-export const USER_STATUSES = ['active', 'invited', 'inactive'] as const;
+export const USER_STATUSES = ['active', 'invited', 'declined', 'expired', 'inactive'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
 
 export const userSchema = z.object({
   id: idSchema,

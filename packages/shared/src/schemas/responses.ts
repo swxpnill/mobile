@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { ERROR_CODES } from '../errors.ts';
-import { idSchema, nameSchema } from './common.ts';
 
 /** Every non-2xx response body: `{ code, message, details? }` (spec §7 error contract). */
 export const apiErrorBodySchema = z.object({
@@ -19,12 +18,6 @@ export const validationDetailsSchema = z
   )
   .min(1);
 export type ValidationDetails = z.infer<typeof validationDetailsSchema>;
-
-/** `details` of a `409 TENANT_CHOICE_REQUIRED` response, sorted by tenant name. */
-export const tenantChoiceDetailsSchema = z
-  .array(z.object({ tenantId: idSchema, tenantName: nameSchema }))
-  .min(2);
-export type TenantChoiceDetails = z.infer<typeof tenantChoiceDetailsSchema>;
 
 /** `200` body of `POST /v1/auth/request-code` — identical for known and unknown numbers. */
 export const requestCodeResponseSchema = z.object({
