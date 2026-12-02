@@ -30,22 +30,22 @@ function canvas(): WizardState {
   return {
     ...s,
     type: 'customer_broker',
-    customerId: P.shubham,
-    brokerId: P.rkAgarwal,
+    customerId: P.sunrise,
+    brokerId: P.rkMehra,
     commission: '150',
-    billToId: A.shubhamBill,
-    shipToId: A.shubhamHingna,
+    billToId: A.sunriseBill,
+    shipToId: A.sunriseHingna,
     basicRate: '44500',
     subOrders: [
       {
-        companyId: C.AIP,
+        companyId: C.ALP,
         lines: [
           { ...newLine(PR.tmt12), length: { value: 12, unit: 'm' }, qty: '24', overprice: '300' },
           { ...newLine(PR.tmt12), length: { value: 6, unit: 'm' }, qty: '10' },
           { ...newLine(PR.tmt16), length: { value: 12, unit: 'm' }, qty: '20', overprice: '300' },
         ],
       },
-      { companyId: C.KRM, lines: [{ ...newLine(PR.tmt16), length: { value: 40, unit: 'ft' }, qty: '30', rate: '45600', overprice: '300' }] },
+      { companyId: C.BRM, lines: [{ ...newLine(PR.tmt16), length: { value: 40, unit: 'ft' }, qty: '30', rate: '45600', overprice: '300' }] },
     ],
   };
 }
@@ -61,8 +61,8 @@ describe('wizard state', () => {
       commissionPerMt: 150,
       basicRate: 44_500,
       subOrders: [
-        { companyId: C.AIP, lines: [{ orderedKg: 24_000, typedRate: null, overpricePerMt: 300 }, { orderedKg: 10_000, overpricePerMt: 0 }, { orderedKg: 20_000 }] },
-        { companyId: C.KRM, lines: [{ orderedKg: 30_000, typedRate: 45_600 }] },
+        { companyId: C.ALP, lines: [{ orderedKg: 24_000, typedRate: null, overpricePerMt: 300 }, { orderedKg: 10_000, overpricePerMt: 0 }, { orderedKg: 20_000 }] },
+        { companyId: C.BRM, lines: [{ orderedKg: 30_000, typedRate: 45_600 }] },
       ],
     });
   });
@@ -131,18 +131,18 @@ describe('wizard state', () => {
       id: 'o1',
       version: 4,
       type: 'customer',
-      customer: { id: P.patel, name: 'Patel', city: 'Indore' },
+      customer: { id: P.pandey, name: 'Pandey', city: 'Indore' },
       broker: null,
       commissionPerMtSnapshot: null,
-      billTo: { id: A.patelBill, label: 'Bill to', address: '' },
-      shipTo: { id: A.patelSite2, label: 'Site 2', address: '' },
+      billTo: { id: A.pandeyBill, label: 'Bill to', address: '' },
+      shipTo: { id: A.pandeySite2, label: 'Site 2', address: '' },
       pricingMethod: 'direct',
       basicRate: null,
       notify: { customer: true, broker: false },
       subOrders: [
         {
           id: 's1',
-          companyId: C.KRM,
+          companyId: C.BRM,
           version: 2,
           lines: [{ id: 'l1', productId: PR.tmt16, length: { value: 12, unit: 'm' }, orderedKg: 40_000, rate: 46_500, rateEdited: false, overpricePerMt: 0, version: 3 }],
         },
@@ -154,18 +154,18 @@ describe('wizard state', () => {
     expect(r.ok && r.body).toEqual({
       version: 4,
       type: 'customer',
-      customerId: P.patel,
+      customerId: P.pandey,
       brokerId: null,
       commissionPerMt: null,
-      billToId: A.patelBill,
-      shipToId: A.patelSite2,
+      billToId: A.pandeyBill,
+      shipToId: A.pandeySite2,
       pricingMethod: 'direct',
       basicRate: null,
       notify: { customer: true, broker: false },
       subOrders: [
         {
           id: 's1',
-          companyId: C.KRM,
+          companyId: C.BRM,
           lines: [{ id: 'l1', productId: PR.tmt16, length: { value: 12, unit: 'm' }, orderedKg: 40_000, typedRate: 46_500, overpricePerMt: 0 }],
         },
       ],

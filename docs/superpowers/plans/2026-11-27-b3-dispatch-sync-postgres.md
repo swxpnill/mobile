@@ -237,7 +237,7 @@ The binding addenda are TON-57 rulings 9–20 (arrival before tare, weighed then
 
 - [ ] **Step 1: Write the failing tests.** Build both sides from one fixture: start `createMockApi()`, replay the same `addTruck` calls on both, then compare.
   - Truck detail for an assigned, a weighed and a dispatched truck matches the mock, including `supervisors` (active ones of the plant only, phone and WhatsApp numbers as the mock gives them).
-  - The board with each state filter, plant scope for Kiran, and search by vehicle (`vehicleKey`) matches the mock, in `boardOrder` order.
+  - The board with each state filter, plant scope for Kavya, and search by vehicle (`vehicleKey`) matches the mock, in `boardOrder` order.
   - Recent vehicles returns newest first, unique by vehicle key, with the mock's fields and limit.
   - A truck of another tenant, or of a plant out of scope, returns 404.
 - [ ] **Step 2: Run them and confirm they fail.**
@@ -425,10 +425,10 @@ Behaviour as in `mock-api/src/handlers/rejections.ts` and `vehicle-requests.ts`:
 - [ ] **Step 1: Run the M1–M3 contract suites against the API, plus route parity, the matrix and the leak test.** Every case must pass, apart from the one Ruling 6 skips. A failure means fix the API; change a suite only if it contradicts the spec, then run the mock again.
 - [ ] **Step 2: Run everything.** `pnpm lint && pnpm typecheck && pnpm test`, then push and confirm CI is green.
 - [ ] **Step 3: App smoke test against the local API on the emulator.** Use `pnpm dev:db`, `db:migrate`, `db:seed`, `dev:api`, then Metro with `EXPO_PUBLIC_API_MODE=http` and `adb reverse tcp:3000 tcp:3000`.
-  1. As Rajesh: create an order and assign a truck to Siltara.
-  2. As Ravi: pull the task and mark it arrived. Then turn on airplane mode, capture tare and product weights, turn airplane mode off, and see it sync. Check Done today shows "Awaiting approval".
-  3. As Rajesh: approve the truck in To approve and check the loading slip.
-  4. As Kiran: the truck shows, with no ₹ anywhere.
+  1. As Rahul: create an order and assign a truck to Birchwood.
+  2. As Rohit: pull the task and mark it arrived. Then turn on airplane mode, capture tare and product weights, turn airplane mode off, and see it sync. Check Done today shows "Awaiting approval".
+  3. As Rahul: approve the truck in To approve and check the loading slip.
+  4. As Kavya: the truck shows, with no ₹ anywhere.
 
   Record the outcome in the PR.
 - [ ] **Step 4: Commit.** `test(api): M3 contract, permission matrix and money leak green against the real API`

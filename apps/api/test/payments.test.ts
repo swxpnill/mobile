@@ -58,7 +58,7 @@ describe('payments (B4 Task 6)', () => {
   it('a NEFT payment of ₹50,000 with ₹1,000 TDS: −51,000, the due moved, activity, owner and city staff told', async () => {
     const due = async (s: Side) => ((await s.call('GET', `/v1/brokers/${broker(s)}/ledger`)).body as BrokerLedger).summary.dueRupees;
     const before = await due(p.api);
-    const res = await p.both('POST', (s) => `/v1/brokers/${broker(s)}/payments`, () => ({ as: 'priya', body: neft() }));
+    const res = await p.both('POST', (s) => `/v1/brokers/${broker(s)}/payments`, () => ({ as: 'pooja', body: neft() }));
     expectSame(res);
     expect(res[1].status).toBe(201);
     const body = res[1].body as PaymentResult;
@@ -68,7 +68,7 @@ describe('payments (B4 Task 6)', () => {
       { action: 'broker.payment_recorded' },
     ]);
     const told = await sql(`select user_id from notifications where kind = 'broker.payment_recorded' order by user_id`);
-    expect(told.map((r) => r.user_id)).toEqual([U.rajesh, U.amit].sort());
+    expect(told.map((r) => r.user_id)).toEqual([U.rahul, U.anil].sort());
     expectSame(await p.both('GET', (s) => `/v1/brokers/${broker(s)}/ledger`));
     expectSame(await p.both('GET', () => '/v1/notifications'));
   });
@@ -124,7 +124,7 @@ describe('payments (B4 Task 6)', () => {
     const before = await sql(`select (select count(*) from notifications)::int as n, (select count(*) from notification_outbox)::int as o`);
     await expect(
       withTenant(p.t.db, T, async (tx) => {
-        const user = await loadUser(tx, T, U.priya);
+        const user = await loadUser(tx, T, U.pooja);
         await recordPayment(tx, { user: user!, now: p.clock.now() }, broker(p.api), { ...neft(), mode: 'neft' });
         expect((await tx.execute(`select count(*)::int as n from notifications`)).rows).toEqual([{ n: before[0].n + 2 }]);
         throw new Error('fails after notifyPayment');

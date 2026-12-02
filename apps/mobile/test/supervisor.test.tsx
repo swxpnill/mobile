@@ -77,7 +77,7 @@ const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('butto
 const typeWeight = async (keys: string) => {
   for (const k of keys) await press(k === '.' ? 'Decimal point' : k);
 };
-const ravisStore = () => openDeviceStore(ids.users.ravi);
+const rohitsStore = () => openDeviceStore(ids.users.rohit);
 
 /** The truck id of a vehicle on the owner's dispatch board, with its plan lines. */
 async function boardTruck(vehicleNo: string) {
@@ -109,7 +109,7 @@ beforeEach(async () => {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
-  await signIn(ids.users.ravi);
+  await signIn(ids.users.rohit);
 });
 
 afterEach(() => {
@@ -118,7 +118,7 @@ afterEach(() => {
 });
 
 describe('My tasks', () => {
-  it('shows the plant, the counts and Siltara’s trucks with their state and next action', async () => {
+  it('shows the plant, the counts and Birchwood’s trucks with their state and next action', async () => {
     const view = await wrap(<TasksScreen />);
 
     const card = await screen.findByLabelText(/^CG 04 MK 2291/);
@@ -135,7 +135,7 @@ describe('My tasks', () => {
     expect(within(gh).getByRole('button', { name: 'Capture tare weight, unlocks when the vehicle arrives' })).toBeDisabled();
     expect(within(gh).getByText('Unlocks when the vehicle arrives')).toBeOnTheScreen();
     expect(screen.queryByText(/at gate/i)).toBeNull();
-    expect(await screen.findByText('Aarav Ispat Pvt Ltd · Siltara')).toBeOnTheScreen();
+    expect(await screen.findByText('Alpha Ispat Pvt Ltd · Birchwood')).toBeOnTheScreen();
     expect(screen.getByLabelText('Need tare, 2')).toBeOnTheScreen();
     expect(screen.getByLabelText('Need gross, 1')).toBeOnTheScreen();
     expect(screen.queryByText('No network')).toBeNull(); // all synced: no banner
@@ -147,7 +147,7 @@ describe('My tasks', () => {
     const card = await screen.findByLabelText(/^CG 10 GH 4471/);
     await fireEvent.press(within(card).getByRole('button', { name: 'Vehicle arrived' }));
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const rows = await (await ravisStore()).outbox();
+    const rows = await (await rohitsStore()).outbox();
     expect(rows.map((r) => r.type)).toEqual(['AT_GATE']);
     await waitFor(() => {
       const now = screen.getByLabelText(/^CG 10 GH 4471/);
@@ -172,7 +172,7 @@ describe('My tasks', () => {
     await typeWeight('11.5');
     await press('Save tare · start loading');
     expect(await screen.findAllByText('Saved on this phone')).not.toHaveLength(0);
-    const store = await ravisStore();
+    const store = await rohitsStore();
     expect((await store.outbox()).map((r) => r.type)).toEqual(['AT_GATE', 'TARE']);
 
     mock.controls.setOffline(false);
@@ -186,14 +186,14 @@ describe('My tasks', () => {
     const tasks = await wrap(<TasksScreen />);
     await screen.findByLabelText(/^CG 10 GH 4471/);
     await tasks.unmount();
-    const gh = (await (await ravisStore()).getTasks()).find((x) => x.vehicleNo === 'CG 10 GH 4471')!;
+    const gh = (await (await rohitsStore()).getTasks()).find((x) => x.vehicleNo === 'CG 10 GH 4471')!;
     const view = await wrap(<WeighTruckScreen truckId={gh.truckId} />);
     expect(await screen.findByText('Mark the vehicle arrived first')).toBeOnTheScreen();
     expect(screen.queryByTestId('weight-readout')).toBeNull();
     await press('Vehicle arrived');
     expect(await screen.findByTestId('weight-readout')).toBeOnTheScreen();
     expect(screen.getByLabelText('Progress: step 3 of 5, Tare')).toBeOnTheScreen();
-    expect((await (await ravisStore()).outbox()).map((r) => r.type)).toEqual(['AT_GATE']);
+    expect((await (await rohitsStore()).outbox()).map((r) => r.type)).toEqual(['AT_GATE']);
     await view.unmount();
   });
 });
@@ -208,7 +208,7 @@ describe('Capture', () => {
     expect(screen.getByTestId('weight-readout')).toHaveTextContent(/^11\.98/);
     await press('Save tare · start loading');
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const rows = await (await ravisStore()).outbox();
+    const rows = await (await rohitsStore()).outbox();
     expect(rows.map((r) => [r.type, r.payload.tareKg])).toEqual([['TARE', 11_980]]);
     expect(mockRouter.back).toHaveBeenCalled();
     await view.unmount();
@@ -234,7 +234,7 @@ describe('Capture', () => {
     mock.controls.setOffline(true); // Demo tools → Offline
     await press('Save weights · send for approval');
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const rows = await (await ravisStore()).outbox();
+    const rows = await (await rohitsStore()).outbox();
     expect(rows.map((r) => r.type)).toEqual(['GROSS']);
     expect(rows[0]?.payload).toEqual({
       grossKg: 36_640,
@@ -261,7 +261,7 @@ describe('Capture', () => {
     // TON-57: synced, the weights wait for the office; no slip until it approves.
     expect(await screen.findByText('Awaiting approval')).toBeOnTheScreen();
     expect(screen.queryByText('Waiting for network')).toBeNull();
-    expect(screen.queryByText(/^LS-AIP-/)).toBeNull();
+    expect(screen.queryByText(/^LS-ALP-/)).toBeNull();
     expect(useSyncStatus.getState()).toMatchObject({ pending: 0, online: true });
     await view.unmount();
 
@@ -272,14 +272,14 @@ describe('Capture', () => {
   });
 
   it('the tare time stays the weighing time after the truck is edited', async () => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     const mk = await boardTruck('CG 04 MK 2291');
     await api(`/v1/trucks/${mk.id}`, {
       method: 'PATCH',
       idempotent: true,
       body: { driverName: 'Suresh Yadav', version: mk.version },
     });
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
 
     const view = await wrap(<WeighTruckScreen truckId={mk.id} />);
     await screen.findByRole('header', { name: 'Weigh products' });
@@ -295,13 +295,13 @@ describe('Capture', () => {
     expect(screen.getByText('−16.800 under · allowed')).toBeOnTheScreen();
     await press('Save weights · send for approval');
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    expect((await (await ravisStore()).outbox()).map((r) => r.payload.grossKg)).toEqual([19_660]);
+    expect((await (await rohitsStore()).outbox()).map((r) => r.payload.grossKg)).toEqual([19_660]);
     await view.unmount();
   });
 
   /** A loading truck on 0142-A with two plan lines of 10 MT, on this phone; its id and the two line ids. */
   async function twoLineTruck() {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     const mk = await boardTruck('CG 04 MK 2291');
     const kl = await boardTruck('CG 07 KL 3304');
     const a = mk.plan[0]!.orderLineId;
@@ -316,7 +316,7 @@ describe('Capture', () => {
         { orderLineId: b, plannedKg: 10_000 },
       ],
     });
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     const tasks = await wrap(<TasksScreen />);
     await screen.findByLabelText(/^CG 04 TT 1001/);
     await tasks.unmount();
@@ -341,7 +341,7 @@ describe('Capture', () => {
 
     await fireEvent.press(save());
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const [row] = await (await ravisStore()).outbox();
+    const [row] = await (await rohitsStore()).outbox();
     expect(row?.payload).toEqual({
       grossKg: 32_001,
       allocations: [
@@ -367,7 +367,7 @@ describe('Capture', () => {
     await typeWeight('9.5');
     await press('Save weights · send for approval');
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const [row] = await (await ravisStore()).outbox();
+    const [row] = await (await rohitsStore()).outbox();
     expect(row?.payload).toEqual({ grossKg: 21_500, allocations: [{ orderLineId: a, netKg: 9_500 }] });
     await view.unmount();
   });
@@ -399,7 +399,7 @@ describe('Capture', () => {
     expect(screen.getByLabelText('Gross, 36.460 MT')).toBeOnTheScreen();
     await press('Save weights · send for approval');
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const [row] = await (await ravisStore()).outbox();
+    const [row] = await (await rohitsStore()).outbox();
     expect(row?.payload.allocations?.map((x) => x.netKg)).toEqual([20_000, 4_000]);
     await view.unmount();
   });
@@ -415,7 +415,7 @@ describe('Capture', () => {
     expect(screen.getByText('+180 over · allowed')).toBeOnTheScreen();
     await press('Save weights · send for approval');
     expect(await screen.findByText('Saved on this phone')).toBeOnTheScreen();
-    const [row] = await (await ravisStore()).outbox();
+    const [row] = await (await rohitsStore()).outbox();
     expect(row?.payload).toEqual({ grossKg: 36_640, allocations: [{ orderLineId: expect.any(String), netKg: 24_180 }] });
     await view.unmount();
   });
@@ -463,15 +463,15 @@ describe('Sign-out guard (Ruling 11)', () => {
     await fireEvent.changeText(screen.getByLabelText('Type SIGN OUT to confirm'), 'SIGN OUT');
     await fireEvent.press(confirm());
     await waitFor(() => expect(useSession.getState().status).toBe('signedOut'));
-    // The event stays in Ravi's store on this phone.
-    expect((await (await ravisStore()).outbox()).map((r) => r.status)).toEqual(['pending']);
+    // The event stays in Rohit's store on this phone.
+    expect((await (await rohitsStore()).outbox()).map((r) => r.status)).toEqual(['pending']);
   });
 
   it('switching person in Demo tools with an unsent weight shows the same guard', async () => {
     const view = await pendingWeight();
     await view.unmount();
     await wrap(<DemoToolsScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Rajesh Agrawal/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rahul Mehta/ }));
     expect(await screen.findByRole('header', { name: '1 weight not sent yet' })).toBeOnTheScreen();
     expect(useSession.getState().status).toBe('signedIn');
     expect(mock.controls.getState().offline).toBe(true); // nothing switched yet
@@ -482,7 +482,7 @@ describe('Weights held behind a refusal', () => {
   const OWNER_DEVICE = '019a4c00-00ff-7000-8000-0000000000aa';
 
   async function asOwner(method: 'GET' | 'POST', path: string, body?: unknown) {
-    const { accessToken } = await mock.controls.signInAs(ids.users.rajesh, OWNER_DEVICE);
+    const { accessToken } = await mock.controls.signInAs(ids.users.rahul, OWNER_DEVICE);
     const headers: Record<string, string> = { authorization: `Bearer ${accessToken}` };
     if (method === 'POST') {
       headers['idempotency-key'] = eventId();
@@ -504,7 +504,7 @@ describe('Weights held behind a refusal', () => {
   it('a refused gross and one held behind it reach Needs attention, count in the guard, and clear once the owner dismisses them', async () => {
     const view = await wrap(<TasksScreen />);
     await screen.findByLabelText(/^CG 04 MK 2291/);
-    const store = await ravisStore();
+    const store = await rohitsStore();
     const truck = (await store.getTasks()).find((t) => t.vehicleNo === 'CG 04 MK 2291')!;
     const lineId = truck.plan[0]!.orderLineId;
     // 1 kg off the net: refused (ALLOC_MISMATCH); the truck stays loading on the server.

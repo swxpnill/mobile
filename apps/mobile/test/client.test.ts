@@ -29,7 +29,7 @@ function spy(inner: Transport): Transport {
   };
 }
 
-async function signIn(mobile = '9826100012') {
+async function signIn(mobile = '9100000012') {
   const deviceId = await useSession.getState().ensureDeviceId();
   await mock.transport.request({
     method: 'POST',
@@ -67,8 +67,8 @@ describe('api()', () => {
       api('/v1/me', { schema: meSchema }),
       api('/v1/me', { schema: meSchema }),
     ]);
-    expect(a.name).toBe('Rajesh Agrawal');
-    expect(b.id).toBe(SAMPLE_WORLD.ids.users.rajesh);
+    expect(a.name).toBe('Rahul Mehta');
+    expect(b.id).toBe(SAMPLE_WORLD.ids.users.rahul);
     expect(of('/v1/auth/refresh')).toHaveLength(1);
     const newToken = useSession.getState().accessToken;
     expect(newToken).not.toBe(oldToken);
@@ -85,7 +85,7 @@ describe('api()', () => {
       method: 'POST',
       idempotent: true,
       body: {
-        companyId: SAMPLE_WORLD.ids.companies.AIP,
+        companyId: SAMPLE_WORLD.ids.companies.ALP,
         name: 'Mandir Hasaud',
         location: 'Raipur',
       },
@@ -139,7 +139,7 @@ describe('api()', () => {
     await expect(api('/v1/me')).rejects.toBeInstanceOf(NetworkError);
     expect(useSession.getState().status).toBe('signedIn');
     mock.controls.setOffline(false);
-    expect((await api('/v1/me', { schema: meSchema })).name).toBe('Rajesh Agrawal');
+    expect((await api('/v1/me', { schema: meSchema })).name).toBe('Rahul Mehta');
   });
 
   it('sets "waking" after 5 s pending and clears it when the response arrives', async () => {
@@ -188,7 +188,7 @@ describe('session', () => {
     resetSessionForTests(); // app killed: memory gone, SecureStore kept
     await useSession.getState().init();
     expect(useSession.getState().status).toBe('signedIn');
-    expect((await api('/v1/me', { schema: meSchema })).name).toBe('Rajesh Agrawal');
+    expect((await api('/v1/me', { schema: meSchema })).name).toBe('Rahul Mehta');
   });
 
   it('signOut revokes the refresh token on the server and clears it locally', async () => {

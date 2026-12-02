@@ -35,7 +35,7 @@ export function welcomeLine(
   }
 }
 
-/** "Owner · All units", "Supervisor · Aarav · Siltara". */
+/** "Owner · All units", "Supervisor · Alpha · Birchwood". */
 export function roleBadge(
   role: Role,
   plantIds: string[],

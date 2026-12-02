@@ -24,7 +24,7 @@ import { type Authed, newId } from './views.ts';
 
 const NOW = Date.UTC(2026, 10, 3, 4, 30); // 3 Nov 2026, 10:00 IST
 const U = SAMPLE_WORLD.ids.users;
-const PHONE = 'phone-of-ravi-0001';
+const PHONE = 'phone-of-rohit-0001';
 
 function world(): MockState {
   const clock = createFakeClock(NOW);
@@ -80,14 +80,14 @@ const atGate = (truckId: string): SyncEvent => ({
 const linesOf = (s: MockState, t: TruckRec) =>
   new Map(s.orderLines.filter((l) => l.subOrderId === t.subOrderId).map((l) => [l.id, l]));
 
-describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 04 MK 2291)', () => {
+describe('applyEvent: TARE then GROSS on the seeded loading truck (Birchwood, CG 04 MK 2291)', () => {
   it('TON-57: the weights send it for approval; the office approval dispatches it (slip, earning, activity)', () => {
     const s = world();
     const truck = truckBy(s, 'CG 04 MK 2291');
     expect(truck.state).toBe('loading');
     expect(truck.tareKg).toBe(12_460);
     const line = truck.plan[0]!.orderLineId;
-    const ctx = ctxFor(s, U.ravi, truck.tareDeviceId!);
+    const ctx = ctxFor(s, U.rohit, truck.tareDeviceId!);
 
     const t1 = applyEvent(s, ctx, tare(truck.id, 12_460));
     expect(t1).toMatchObject({ status: 'accepted', task: { truckId: truck.id, state: 'loading', tareKg: 12_460 } });
@@ -109,7 +109,7 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
     expect(s.brokerLedger.filter((x) => x.truckId === truck.id)).toEqual([]);
     expect(orderMath(s).lineQty(s.orderLines.find((l) => l.id === line)!).dispatchedKg).toBe(0);
 
-    approveDispatch(s, authedAs(s, U.priya), NOW, truck);
+    approveDispatch(s, authedAs(s, U.pooja), NOW, truck);
     expect(truck).toMatchObject({
       state: 'dispatched',
       tareKg: 12_460,
@@ -118,14 +118,14 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
       weighedAt: g.capturedAtDevice,
       dispatchedAt: toIso(NOW),
     });
-    expect(truck.loadingSlipNo).toMatch(/^LS-AIP-2611-000\d$/);
+    expect(truck.loadingSlipNo).toMatch(/^LS-ALP-2611-000\d$/);
 
     // The corrected tare superseded the seeded one; one live tare, one gross.
     const w = s.weighments.filter((x) => x.truckId === truck.id);
     expect(w.filter((x) => x.kind === 'tare' && x.supersededBy === null)).toHaveLength(1);
     expect(w.filter((x) => x.kind === 'tare' && x.supersededBy !== null)).toHaveLength(1);
     expect(w.filter((x) => x.kind === 'gross')).toMatchObject([
-      { kg: 36_640, enteredBy: U.ravi, deviceId: ctx.deviceId, clientEventId: g.eventId, clockSkewFlag: false },
+      { kg: 36_640, enteredBy: U.rohit, deviceId: ctx.deviceId, clientEventId: g.eventId, clockSkewFlag: false },
     ]);
 
     const order = s.orders.find((o) => o.id === truck.orderId)!;
@@ -139,7 +139,7 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
         amountRupees: expected.earningRupees,
         breakdown: expected.breakdown,
         reversesId: null,
-        createdBy: U.priya,
+        createdBy: U.pooja,
       }),
     ]);
     // Split breakdown with fixed numbers: 24.180 MT at ₹150 commission + ₹300 overprice.
@@ -157,7 +157,7 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
       netKg: 24_180,
       loadingSlipNo: truck.loadingSlipNo,
     });
-    expect(() => approveDispatch(s, authedAs(s, U.priya), NOW, truck)).toThrow(/not awaiting approval/);
+    expect(() => approveDispatch(s, authedAs(s, U.pooja), NOW, truck)).toThrow(/not awaiting approval/);
 
     // The owner's order now counts 24,180 kg dispatched on that line.
     expect(orderMath(s).lineQty(s.orderLines.find((l) => l.id === line)!).dispatchedKg).toBe(24_180);
@@ -167,7 +167,7 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
     const s = world();
     const truck = truckBy(s, 'CG 04 MK 2291');
     const before = JSON.stringify({ t: truck, w: s.weighments, l: s.brokerLedger, n: s.numberSeries });
-    const r = applyEvent(s, ctxFor(s, U.ravi), gross(truck.id, 12_460, [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 0 }]));
+    const r = applyEvent(s, ctxFor(s, U.rohit), gross(truck.id, 12_460, [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 0 }]));
     expect(r).toMatchObject({ status: 'rejected', code: 'INVALID_WEIGHT', message: expect.any(String) });
     expect(JSON.stringify({ t: truck, w: s.weighments, l: s.brokerLedger, n: s.numberSeries })).toBe(before);
   });
@@ -176,13 +176,13 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
     const s = world();
     const truck = truckBy(s, 'CG 07 KL 3304');
     const ev = atGate(truck.id);
-    expect(applyEvent(s, ctxFor(s, U.ravi), ev).status).toBe('accepted');
+    expect(applyEvent(s, ctxFor(s, U.rohit), ev).status).toBe('accepted');
     const bad = gross(truck.id, 30_000, [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 1 }]);
-    const refused = applyEvent(s, ctxFor(s, U.ravi), bad);
+    const refused = applyEvent(s, ctxFor(s, U.rohit), bad);
     expect(refused).toMatchObject({ status: 'rejected', code: 'TARE_REQUIRED' });
     const snapshot = JSON.stringify(s);
-    expect(applyEvent(s, ctxFor(s, U.ravi), ev)).toEqual({ status: 'duplicate', eventId: ev.eventId });
-    expect(applyEvent(s, ctxFor(s, U.ravi), bad)).toEqual({
+    expect(applyEvent(s, ctxFor(s, U.rohit), ev)).toEqual({ status: 'duplicate', eventId: ev.eventId });
+    expect(applyEvent(s, ctxFor(s, U.rohit), bad)).toEqual({
       status: 'rejected',
       eventId: bad.eventId,
       code: 'TARE_REQUIRED',
@@ -196,8 +196,8 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
     const truck = truckBy(s, 'CG 04 MK 2291');
     const ok = gross(truck.id, 36_640, [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 24_180 }]);
     const conflict = tare(truckBy(s, 'CG 04 MK 2291').id, 12_000);
-    expect(applyEvent(s, ctxFor(s, U.ravi, 'phone-x-00000001'), conflict)).toMatchObject({ code: 'TARE_CONFLICT' });
-    expect(applyEvent(s, ctxFor(s, U.ravi), ok).status).toBe('accepted');
+    expect(applyEvent(s, ctxFor(s, U.rohit, 'phone-x-00000001'), conflict)).toMatchObject({ code: 'TARE_CONFLICT' });
+    expect(applyEvent(s, ctxFor(s, U.rohit), ok).status).toBe('accepted');
     expect(s.appliedEvents[conflict.eventId]).toEqual({
       truckId: truck.id,
       status: 'rejected',
@@ -205,7 +205,7 @@ describe('applyEvent: TARE then GROSS on the seeded loading truck (Siltara, CG 0
       message: expect.any(String),
     });
     expect(s.appliedEvents[ok.eventId]).toEqual({ truckId: truck.id, status: 'accepted' });
-    expect(JSON.stringify(s.appliedEvents)).not.toMatch(/Ramesh|Ravi|Shubham|\+91|12460|CG 04/);
+    expect(JSON.stringify(s.appliedEvents)).not.toMatch(/Ramesh|Rohit|Sunrise|\+91|12460|CG 04/);
   });
 });
 
@@ -215,14 +215,14 @@ describe('hard delete', () => {
     const truck = truckBy(s, 'CG 04 MK 2291');
     const other = truckBy(s, 'CG 07 BR 8810'); // order 0141, kept
     const ev = gross(truck.id, 36_640, [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 24_180 }]);
-    expect(applyEvent(s, ctxFor(s, U.ravi), ev).status).toBe('accepted');
+    expect(applyEvent(s, ctxFor(s, U.rohit), ev).status).toBe('accepted');
     const keep = atGate(other.id);
-    expect(applyEvent(s, ctxFor(s, U.sanjay), keep).status).toBe('accepted');
+    expect(applyEvent(s, ctxFor(s, U.sameer), keep).status).toBe('accepted');
 
     const clock = createFakeClock(NOW);
     const store = await createStore({ storage: createMemoryStorage(), storageKey: 'k', clock, seed: () => s });
     const pipeline = createPipeline({ router: buildRouter(ALL_ROUTES), store, clock });
-    const { accessToken } = issueTokensForUser(s, U.rajesh, 'phone-of-rajesh-01', NOW);
+    const { accessToken } = issueTokensForUser(s, U.rahul, 'phone-of-rahul-01', NOW);
     const order = s.orders.find((o) => o.id === truck.orderId)!;
     const res = await pipeline.handle({
       method: 'DELETE',
@@ -241,30 +241,30 @@ describe('hard delete', () => {
 });
 
 describe('applyEvent: the §6.5 table', () => {
-  it('Sanjay (Borai) cannot weigh a Siltara truck; an unknown truck is PLANT_SCOPE too', () => {
+  it('Sameer (Ashwood) cannot weigh a Birchwood truck; an unknown truck is PLANT_SCOPE too', () => {
     const s = world();
     const truck = truckBy(s, 'CG 07 KL 3304');
-    expect(applyEvent(s, ctxFor(s, U.sanjay), atGate(truck.id))).toMatchObject({ status: 'rejected', code: 'PLANT_SCOPE' });
-    expect(applyEvent(s, ctxFor(s, U.ravi), atGate(newId()))).toMatchObject({ status: 'rejected', code: 'PLANT_SCOPE' });
+    expect(applyEvent(s, ctxFor(s, U.sameer), atGate(truck.id))).toMatchObject({ status: 'rejected', code: 'PLANT_SCOPE' });
+    expect(applyEvent(s, ctxFor(s, U.rohit), atGate(newId()))).toMatchObject({ status: 'rejected', code: 'PLANT_SCOPE' });
     // The owner has every plant.
-    expect(applyEvent(s, ctxFor(s, U.rajesh), atGate(truck.id)).status).toBe('accepted');
+    expect(applyEvent(s, ctxFor(s, U.rahul), atGate(truck.id)).status).toBe('accepted');
   });
 
   it('AT_GATE: assigned → at gate; late on at gate, loading or dispatched is a no-op', () => {
     const s = world();
     const assigned = truckBy(s, 'CG 10 GH 4471');
-    const r = applyEvent(s, ctxFor(s, U.ravi), atGate(assigned.id));
+    const r = applyEvent(s, ctxFor(s, U.rohit), atGate(assigned.id));
     expect(r).toMatchObject({ status: 'accepted', task: { state: 'at_gate' } });
     expect(assigned.atGateAt).not.toBeNull();
     expect(assigned.version).toBe(2);
     const loading = truckBy(s, 'CG 04 MK 2291');
     const v = loading.version;
-    expect(applyEvent(s, ctxFor(s, U.ravi), atGate(loading.id))).toMatchObject({ status: 'accepted', task: { state: 'loading' } });
+    expect(applyEvent(s, ctxFor(s, U.rohit), atGate(loading.id))).toMatchObject({ status: 'accepted', task: { state: 'loading' } });
     expect(loading.state).toBe('loading');
     expect(loading.version).toBe(v);
     const done = truckBy(s, 'CG 04 AB 1123');
     const dv = done.version;
-    expect(applyEvent(s, ctxFor(s, U.sanjay), atGate(done.id))).toMatchObject({ status: 'accepted', task: null });
+    expect(applyEvent(s, ctxFor(s, U.sameer), atGate(done.id))).toMatchObject({ status: 'accepted', task: null });
     expect(done).toMatchObject({ state: 'dispatched', version: dv });
   });
 
@@ -272,13 +272,13 @@ describe('applyEvent: the §6.5 table', () => {
     const s = world();
     const truck = truckBy(s, 'CG 07 KL 3304');
     const first = tare(truck.id, 11_980);
-    expect(applyEvent(s, ctxFor(s, U.ravi, 'phone-a-00000001'), first).status).toBe('accepted');
+    expect(applyEvent(s, ctxFor(s, U.rohit, 'phone-a-00000001'), first).status).toBe('accepted');
     expect(truck).toMatchObject({ state: 'loading', tareKg: 11_980, tareDeviceId: 'phone-a-00000001' });
-    const r = applyEvent(s, ctxFor(s, U.rajesh, 'phone-b-00000002'), tare(truck.id, 12_100));
+    const r = applyEvent(s, ctxFor(s, U.rahul, 'phone-b-00000002'), tare(truck.id, 12_100));
     expect(r).toMatchObject({
       status: 'rejected',
       code: 'TARE_CONFLICT',
-      server: { tareKg: 11_980, by: 'Ravi Verma', at: truck.tareAt, state: 'loading' },
+      server: { tareKg: 11_980, by: 'Rohit Singh', at: truck.tareAt, state: 'loading' },
     });
     expect(truck.tareKg).toBe(11_980);
   });
@@ -287,12 +287,12 @@ describe('applyEvent: the §6.5 table', () => {
     const s = world();
     const truck = truckBy(s, 'CG 07 KL 3304');
     const line = truck.plan[0]!.orderLineId;
-    expect(applyEvent(s, ctxFor(s, U.ravi), gross(truck.id, 30_000, [{ orderLineId: line, netKg: 18_000 }]))).toMatchObject({
+    expect(applyEvent(s, ctxFor(s, U.rohit), gross(truck.id, 30_000, [{ orderLineId: line, netKg: 18_000 }]))).toMatchObject({
       status: 'rejected',
       code: 'TARE_REQUIRED',
     });
     truck.state = 'cancelled';
-    expect(applyEvent(s, ctxFor(s, U.ravi), tare(truck.id, 12_000))).toMatchObject({
+    expect(applyEvent(s, ctxFor(s, U.rohit), tare(truck.id, 12_000))).toMatchObject({
       status: 'rejected',
       code: 'TRUCK_CANCELLED',
       server: { state: 'cancelled' },
@@ -303,10 +303,10 @@ describe('applyEvent: the §6.5 table', () => {
     const s = world();
     const truck = truckBy(s, 'CG 04 MK 2291');
     const line = truck.plan[0]!.orderLineId;
-    expect(applyEvent(s, ctxFor(s, U.ravi), gross(truck.id, 36_640, [{ orderLineId: line, netKg: 24_179 }]))).toMatchObject({
+    expect(applyEvent(s, ctxFor(s, U.rohit), gross(truck.id, 36_640, [{ orderLineId: line, netKg: 24_179 }]))).toMatchObject({
       code: 'ALLOC_MISMATCH',
     });
-    expect(applyEvent(s, ctxFor(s, U.ravi), gross(truck.id, 36_640, [{ orderLineId: newId(), netKg: 24_180 }]))).toMatchObject({
+    expect(applyEvent(s, ctxFor(s, U.rohit), gross(truck.id, 36_640, [{ orderLineId: newId(), netKg: 24_180 }]))).toMatchObject({
       code: 'LINE_REMOVED',
     });
     expect(truck.state).toBe('loading');
@@ -316,7 +316,7 @@ describe('applyEvent: the §6.5 table', () => {
     const s = world();
     const truck = truckBy(s, 'CG 07 KL 3304');
     const ev = tare(truck.id, 12_000);
-    applyEvent(s, ctxFor(s, U.ravi, PHONE, 10 * MINUTE), ev);
+    applyEvent(s, ctxFor(s, U.rohit, PHONE, 10 * MINUTE), ev);
     const w = s.weighments.find((x) => x.clientEventId === ev.eventId)!;
     expect(w).toMatchObject({
       capturedAtDevice: ev.capturedAtDevice,
@@ -352,12 +352,12 @@ describe('applyEvent: tolerance close and over-tolerance', () => {
   it('the last truck leaves 400 kg pending: the sub-order closes within tolerance', () => {
     const s = world();
     const { loading, lines, sub } = nearlyDone(s);
-    const r = applyEvent(s, ctxFor(s, U.ravi), gross(loading.id, 36_640, [{ orderLineId: lines[0]!.id, netKg: 24_180 }]));
+    const r = applyEvent(s, ctxFor(s, U.rohit), gross(loading.id, 36_640, [{ orderLineId: lines[0]!.id, netKg: 24_180 }]));
     expect(r.status).toBe('accepted');
     // Weighed is not dispatched: nothing closes until the office approves.
     expect(sub.closeKind).toBeNull();
-    approveDispatch(s, authedAs(s, U.priya), NOW, loading);
-    expect(sub).toMatchObject({ closeKind: 'tolerance', closeReason: 'Within tolerance', closedBy: U.priya, version: 2 });
+    approveDispatch(s, authedAs(s, U.pooja), NOW, loading);
+    expect(sub).toMatchObject({ closeKind: 'tolerance', closeReason: 'Within tolerance', closedBy: U.pooja, version: 2 });
     expect(lines.map((l) => l.closedKg)).toEqual([0, 0, 400]);
     expect(orderMath(s).subOrderStatus(sub)).toBe('completed');
     expect(s.activity.some((e) => e.action === 'order.over_tolerance')).toBe(false);
@@ -367,8 +367,8 @@ describe('applyEvent: tolerance close and over-tolerance', () => {
     const s = world();
     const { loading, lines, sub } = nearlyDone(s);
     s.trucks.find((t) => t.vehicleNo === 'CG 10 GH 4471')!.state = 'assigned';
-    applyEvent(s, ctxFor(s, U.ravi), gross(loading.id, 36_640, [{ orderLineId: lines[0]!.id, netKg: 24_180 }]));
-    approveDispatch(s, authedAs(s, U.priya), NOW, loading);
+    applyEvent(s, ctxFor(s, U.rohit), gross(loading.id, 36_640, [{ orderLineId: lines[0]!.id, netKg: 24_180 }]));
+    approveDispatch(s, authedAs(s, U.pooja), NOW, loading);
     expect(sub.closeKind).toBeNull();
     expect(lines.map((l) => l.closedKg)).toEqual([0, 0, 0]);
   });
@@ -376,9 +376,9 @@ describe('applyEvent: tolerance close and over-tolerance', () => {
   it('more than 1 MT over the order is logged as over tolerance', () => {
     const s = world();
     const { loading, lines, sub } = nearlyDone(s);
-    applyEvent(s, ctxFor(s, U.ravi), gross(loading.id, 38_460, [{ orderLineId: lines[0]!.id, netKg: 26_000 }]));
+    applyEvent(s, ctxFor(s, U.rohit), gross(loading.id, 38_460, [{ orderLineId: lines[0]!.id, netKg: 26_000 }]));
     expect(s.activity.some((e) => e.action === 'order.over_tolerance')).toBe(false);
-    approveDispatch(s, authedAs(s, U.priya), NOW, loading);
+    approveDispatch(s, authedAs(s, U.pooja), NOW, loading);
     expect(s.activity.find((e) => e.action === 'order.over_tolerance')?.meta).toEqual({ subOrderId: sub.id, kg: 2_000 });
   });
 });
@@ -390,19 +390,19 @@ describe('earnings and views', () => {
     const rows = s.brokerLedger.filter((x) => x.truckId === gupta.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.amountRupees).toBe(2_265); // 15.100 MT × ₹150
-    reverseEarning(s, gupta, toIso(NOW), U.rajesh);
-    reverseEarning(s, gupta, toIso(NOW), U.rajesh);
+    reverseEarning(s, gupta, toIso(NOW), U.rahul);
+    reverseEarning(s, gupta, toIso(NOW), U.rahul);
     const after = s.brokerLedger.filter((x) => x.truckId === gupta.id);
     expect(after.map((x) => [x.kind, x.amountRupees, x.reversesId])).toEqual([
       ['earning', 2_265, null],
       ['reversal', -2_265, rows[0]!.id],
     ]);
-    writeEarning(s, gupta, toIso(NOW), U.rajesh);
+    writeEarning(s, gupta, toIso(NOW), U.rahul);
     expect(s.brokerLedger.filter((x) => x.truckId === gupta.id).reduce((n, x) => n + x.amountRupees, 0)).toBe(2_265);
 
-    const patel = truckBy(s, 'CG 04 AB 1123');
-    writeEarning(s, patel, toIso(NOW), U.rajesh);
-    expect(s.brokerLedger.some((x) => x.truckId === patel.id)).toBe(false);
+    const pandey = truckBy(s, 'CG 04 AB 1123');
+    writeEarning(s, pandey, toIso(NOW), U.rahul);
+    expect(s.brokerLedger.some((x) => x.truckId === pandey.id)).toBe(false);
   });
 
   it('rewriteEarning: earning, its exact reversal, a new earning at the rates at dispatch; Σ = new earning', () => {
@@ -416,7 +416,7 @@ describe('earnings and views', () => {
     for (const l of s.orderLines.filter((x) => x.subOrderId === gupta.subOrderId)) l.overpricePerMt = 999;
     gupta.allocations = [{ orderLineId: gupta.allocations[0]!.orderLineId, netKg: 14_000 }];
 
-    rewriteEarning(s, gupta, toIso(NOW), U.rajesh);
+    rewriteEarning(s, gupta, toIso(NOW), U.rahul);
     const rows = s.brokerLedger.filter((x) => x.truckId === gupta.id);
     expect(rows.map((x) => [x.kind, x.amountRupees, x.reversesId])).toEqual([
       ['earning', 2_265, null],
@@ -441,14 +441,14 @@ describe('earnings and views', () => {
     const s = world();
     const truck = truckBy(s, 'CG 04 MK 2291');
     const line = truck.plan[0]!.orderLineId;
-    const ctx = ctxFor(s, U.ravi, truck.tareDeviceId!);
+    const ctx = ctxFor(s, U.rohit, truck.tareDeviceId!);
     applyEvent(s, ctx, gross(truck.id, 36_640, [{ orderLineId: line, netKg: 24_180 }]));
-    approveDispatch(s, authedAs(s, U.priya), NOW, truck);
+    approveDispatch(s, authedAs(s, U.pooja), NOW, truck);
     const order = s.orders.find((o) => o.id === truck.orderId)!;
     order.commissionPerMtSnapshot = 999;
     s.orderLines.find((l) => l.id === line)!.overpricePerMt = 999;
     truck.allocations = [{ orderLineId: line, netKg: 24_000 }];
-    rewriteEarning(s, truck, toIso(NOW), U.rajesh);
+    rewriteEarning(s, truck, toIso(NOW), U.rahul);
     const rows = s.brokerLedger.filter((x) => x.truckId === truck.id);
     expect(rows.map((x) => x.kind)).toEqual(['earning', 'reversal', 'earning']);
     expect(rows[2]!.breakdown).toEqual([{ orderLineId: line, netKg: 24_000, perMt: 450, commissionPerMt: 150, overpricePerMt: 300 }]);
@@ -459,14 +459,14 @@ describe('earnings and views', () => {
 
   it('toTruck carries the earning only on broker orders; toTask carries no money', () => {
     const s = world();
-    const c = orderCtx(s, orderMath(s), authedAs(s, U.rajesh), NOW);
+    const c = orderCtx(s, orderMath(s), authedAs(s, U.rahul), NOW);
     const gupta = truckSchema.parse(toTruck(c, s.trucks.find((t) => t.vehicleNo === 'CG 04 NB 5510')!, { withWeighments: true }));
     expect(gupta).toMatchObject({ earningRupees: 2_265, netKg: 15_100, state: 'dispatched' });
-    expect(gupta.loadingSlipNo).toMatch(/^LS-NAP-\d{4}-0001$/);
+    expect(gupta.loadingSlipNo).toMatch(/^LS-DAP-\d{4}-0001$/);
     expect(gupta.weighments.map((w) => w.kind)).toEqual(['tare', 'gross']);
-    const patel = toTruck(c, truckBy(s, 'CG 04 AB 1123'), { withWeighments: false });
-    expect('earningRupees' in patel).toBe(false);
-    expect(patel.weighments).toEqual([]);
+    const pandey = toTruck(c, truckBy(s, 'CG 04 AB 1123'), { withWeighments: false });
+    expect('earningRupees' in pandey).toBe(false);
+    expect(pandey.weighments).toEqual([]);
 
     const loading = truckBy(s, 'CG 04 MK 2291');
     const full = truckSchema.parse(toTruck(c, loading, { withWeighments: true }));
@@ -474,9 +474,9 @@ describe('earnings and views', () => {
       vehicleNo: 'CG 04 MK 2291',
       transporter: { id: SAMPLE_MASTERS.ids.parties.shreeGanesh, name: 'Shree Ganesh Roadlines' },
       driverName: 'Ramesh Yadav',
-      customerName: 'Shubham Traders',
-      companyCode: 'AIP',
-      plantName: 'Siltara',
+      customerName: 'Sunrise Traders',
+      companyCode: 'ALP',
+      plantName: 'Birchwood',
       subOrderNumber: 'SO-2611-0142-A',
       earningRupees: 0,
     });
@@ -487,11 +487,11 @@ describe('earnings and views', () => {
 });
 
 describe('demo seed trucks', () => {
-  it('Siltara has one assigned, one at gate and one loading truck; Borai one loading and one awaiting approval', () => {
+  it('Birchwood has one assigned, one at gate and one loading truck; Ashwood one loading and one awaiting approval', () => {
     const s = world();
     const byPlant = (p: string) => s.trucks.filter((t) => t.plantId === p && t.state !== 'dispatched').map((t) => t.state).sort();
-    expect(byPlant(SAMPLE_WORLD.ids.plants.siltara)).toEqual(['assigned', 'at_gate', 'loading']);
-    expect(byPlant(SAMPLE_WORLD.ids.plants.borai)).toEqual(['loading', 'weighed']);
+    expect(byPlant(SAMPLE_WORLD.ids.plants.birchwood)).toEqual(['assigned', 'at_gate', 'loading']);
+    expect(byPlant(SAMPLE_WORLD.ids.plants.ashwood)).toEqual(['loading', 'weighed']);
   });
 
   it('every dispatched truck: gross − tare = Σ allocations = its weighments, a slip, and an earning on broker orders', () => {
@@ -504,13 +504,13 @@ describe('demo seed trucks', () => {
       const w = s.weighments.filter((x) => x.truckId === t.id);
       expect(w.find((x) => x.kind === 'tare')?.kg).toBe(t.tareKg);
       expect(w.find((x) => x.kind === 'gross')?.kg).toBe(t.grossKg);
-      expect(t.loadingSlipNo).toMatch(/^LS-(KRM|NAP)-\d{4}-\d{4}$/);
+      expect(t.loadingSlipNo).toMatch(/^LS-(BRM|DAP)-\d{4}-\d{4}$/);
       const order = s.orders.find((o) => o.id === t.orderId)!;
       expect(s.brokerLedger.filter((x) => x.truckId === t.id)).toHaveLength(order.brokerId ? 1 : 0);
     }
-    // Slips continue the series: the next KRM slip is the sixth.
-    const krm = SAMPLE_WORLD.ids.companies.KRM;
-    expect(s.numberSeries.find((r) => r.key === `ls:${krm}`)?.next).toBe(6);
+    // Slips continue the series: the next BRM slip is the sixth.
+    const brm = SAMPLE_WORLD.ids.companies.BRM;
+    expect(s.numberSeries.find((r) => r.key === `ls:${brm}`)?.next).toBe(6);
   });
 });
 

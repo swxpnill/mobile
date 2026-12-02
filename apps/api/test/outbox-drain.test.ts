@@ -46,7 +46,7 @@ const register = async (userId: string, deviceId: string, token: string) => {
   expect(res.status, JSON.stringify(res.body)).toBe(200);
 };
 const assign = async () => {
-  const res = await (await as(U.rajesh)).call('POST', `/v1/sub-orders/${order.subOrders[0]!.id}/trucks`, {
+  const res = await (await as(U.rahul)).call('POST', `/v1/sub-orders/${order.subOrders[0]!.id}/trucks`, {
     body: {
       vehicleNo: 'CG 04 MK 2291',
       transporterId: masters.transporter.id,
@@ -67,16 +67,16 @@ beforeEach(async () => {
   t = await buildTestApp({ clock });
   await t.reset();
   await seed(t.ownerDb, clock);
-  const priya = await as(U.priya);
-  masters = await createMasters(priya);
-  const res = await priya.call('POST', '/v1/orders', { body: canvasOrder(masters) });
+  const pooja = await as(U.pooja);
+  masters = await createMasters(pooja);
+  const res = await pooja.call('POST', '/v1/orders', { body: canvasOrder(masters) });
   expect(res.status).toBe(201);
   order = res.body as Order;
 });
 
 describe('drainOutbox (B4 Task 8)', () => {
-  it('after an assign, Ravi gets the alert as rendered in his unit basis plus a data-only sync; the rows are sent', async () => {
-    await register(U.ravi, DEVICE_A, TOKEN_A);
+  it('after an assign, Rohit gets the alert as rendered in his unit basis plus a data-only sync; the rows are sent', async () => {
+    await register(U.rohit, DEVICE_A, TOKEN_A);
     await assign();
     const push = new FakePushSender();
     const result = await drain(push);
@@ -96,9 +96,9 @@ describe('drainOutbox (B4 Task 8)', () => {
     expect(await drain(push)).toEqual({ sent: 0, failed: 0 });
   });
 
-  it('Review Focus 5: device A moves from the owner to Ravi; only Ravi’s rows reach it', async () => {
-    await register(U.rajesh, DEVICE_A, TOKEN_A);
-    await register(U.ravi, DEVICE_A, TOKEN_A);
+  it('Review Focus 5: device A moves from the owner to Rohit; only Rohit’s rows reach it', async () => {
+    await register(U.rahul, DEVICE_A, TOKEN_A);
+    await register(U.rohit, DEVICE_A, TOKEN_A);
     await assign();
     const push = new FakePushSender();
     await drain(push);
@@ -107,8 +107,8 @@ describe('drainOutbox (B4 Task 8)', () => {
   });
 
   it('Review Focus 3: two drains at once send each row once', async () => {
-    await register(U.ravi, DEVICE_A, TOKEN_A);
-    await register(U.rajesh, 'device-b-0000-0001', 'ExponentPushToken[device-b]');
+    await register(U.rohit, DEVICE_A, TOKEN_A);
+    await register(U.rahul, 'device-b-0000-0001', 'ExponentPushToken[device-b]');
     await assign();
     const push = new FakePushSender();
     const [a, b] = await Promise.all([drain(push), drain(push)]);
@@ -118,13 +118,13 @@ describe('drainOutbox (B4 Task 8)', () => {
   });
 
   it('Review Focus 3: a failing send backs off 60 s, then is failed after 6 attempts', async () => {
-    await register(U.ravi, DEVICE_A, TOKEN_A);
+    await register(U.rohit, DEVICE_A, TOKEN_A);
     await assign();
     const push = new FakePushSender();
     push.mode = 'throw';
     await drain(push);
-    const ravi = async () => (await rows()).filter((r) => r.user_id === U.ravi);
-    for (const r of await ravi()) {
+    const rohit = async () => (await rows()).filter((r) => r.user_id === U.rohit);
+    for (const r of await rohit()) {
       expect(r).toMatchObject({ status: 'pending', attempts: 1, last_error: 'expo is down' });
       expect(new Date(r.next_attempt_at).getTime()).toBe(clock.now() + 60_000);
     }
@@ -132,11 +132,11 @@ describe('drainOutbox (B4 Task 8)', () => {
       clock.advance(60 * 60_000);
       await drain(push);
     }
-    for (const r of await ravi()) expect(r).toMatchObject({ status: 'failed', attempts: 6, last_error: 'expo is down' });
+    for (const r of await rohit()) expect(r).toMatchObject({ status: 'failed', attempts: 6, last_error: 'expo is down' });
   });
 
   it('Review Focus 3: a DeviceNotRegistered ticket drops the device', async () => {
-    await register(U.ravi, DEVICE_A, TOKEN_A);
+    await register(U.rohit, DEVICE_A, TOKEN_A);
     await assign();
     const push = new FakePushSender();
     push.mode = 'dead';
@@ -145,13 +145,13 @@ describe('drainOutbox (B4 Task 8)', () => {
   });
 
   it('nothing is sent before commit: rows written by a transaction that fails never reach the drain', async () => {
-    await register(U.ravi, DEVICE_A, TOKEN_A);
+    await register(U.rohit, DEVICE_A, TOKEN_A);
     await t.ownerDb.$client.query(`update notification_outbox set status = 'sent'`);
     await expect(
       withTenant(t.db, T, async (tx) => {
-        await deliver(tx, { tenantId: T, actorId: U.rajesh, now: clock.now(), afterCommit: null }, {
+        await deliver(tx, { tenantId: T, actorId: U.rahul, now: clock.now(), afterCommit: null }, {
           orderId: null,
-          event: { kind: 'orders.aged', actorId: U.rajesh, plantIds: [] },
+          event: { kind: 'orders.aged', actorId: U.rahul, plantIds: [] },
           dataFor: () => ({ count: 1, days: 10, pendingKg: 1_000 }),
         });
         throw new Error('the write failed');
@@ -167,14 +167,14 @@ describe('drainOutbox (B4 Task 8)', () => {
     const note = async (ago: number) => {
       const id = uuidv7();
       await t.ownerDb.insert(notifications).values({
-        id, tenantId: T, userId: U.rajesh, kind: 'orders.aged', data: { count: 1, days: 10, pendingKg: 1 }, deepLink: '/orders?aged=1', orderId: null, readAt: null, createdAt: at(ago),
+        id, tenantId: T, userId: U.rahul, kind: 'orders.aged', data: { count: 1, days: 10, pendingKg: 1 }, deepLink: '/orders?aged=1', orderId: null, readAt: null, createdAt: at(ago),
       });
       return id;
     };
     const box = async (ago: number, status: 'sent' | 'pending') => {
       const id = uuidv7();
       await t.ownerDb.insert(notificationOutbox).values({
-        id, tenantId: T, channel: 'push', userId: U.rajesh, notificationId: null, orderId: null, payload: { type: 'sync', reason: 'tasks' }, status, attempts: 0, nextAttemptAt: at(ago), createdAt: at(ago),
+        id, tenantId: T, channel: 'push', userId: U.rahul, notificationId: null, orderId: null, payload: { type: 'sync', reason: 'tasks' }, status, attempts: 0, nextAttemptAt: at(ago), createdAt: at(ago),
       });
       return id;
     };

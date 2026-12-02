@@ -90,12 +90,12 @@ describe('Help & tour screen', () => {
 
   it('the tips switch persists, and Show all tips again clears the seen list', async () => {
     await helpAs(MOBILE.owner);
-    onboardingStore.getState().markTipSeen(ids.users.rajesh, 'order.requestVehicle');
+    onboardingStore.getState().markTipSeen(ids.users.rahul, 'order.requestVehicle');
     await fireEvent.press(await screen.findByRole('switch', { name: 'Show tips on new screens' }));
-    expect(onboardingStore.getState().byUser[ids.users.rajesh]?.tipsOn).toBe(false);
+    expect(onboardingStore.getState().byUser[ids.users.rahul]?.tipsOn).toBe(false);
     await fireEvent.press(screen.getByRole('button', { name: 'Show all tips again' }));
-    expect(onboardingStore.getState().byUser[ids.users.rajesh]?.tipsSeen).toEqual([]);
-    expect(onboardingStore.getState().byUser[ids.users.rajesh]?.tipsOn).toBe(true);
+    expect(onboardingStore.getState().byUser[ids.users.rahul]?.tipsSeen).toEqual([]);
+    expect(onboardingStore.getState().byUser[ids.users.rahul]?.tipsOn).toBe(true);
     expect(await screen.findByText('Tips will show again')).toBeOnTheScreen();
   });
 

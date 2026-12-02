@@ -6,7 +6,7 @@ import { ROLE_LABEL, scopeLine } from '../nav/roles';
 import { useTheme } from '../theme/ThemeProvider';
 import { initials, Text } from '../ui';
 
-/** Canvas More header: initials tile, name, "Owner · all 4 units · +91 98261 00012". */
+/** Canvas More header: initials tile, name, "Owner · all 4 units · +91 91000 00012". */
 export function ProfileCard() {
   const { t } = useTheme();
   const { data: me } = useMe();

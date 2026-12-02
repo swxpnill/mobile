@@ -14,7 +14,7 @@ const orders = new Map<Side, Order>();
 const trucksOf = new Map<Side, Truck[]>();
 const m = (s: Side) => masters.get(s)!;
 const o = (s: Side) => orders.get(s)!;
-const aip = (s: Side) => o(s).subOrders[0]!;
+const alp = (s: Side) => o(s).subOrders[0]!;
 const tId = (s: Side, i = 0) => trucksOf.get(s)![i]!.id;
 
 /**
@@ -29,17 +29,17 @@ function expectSame([mock, api]: [Res, Res]): void {
   expect(withoutClocks(normaliseIds(api))).toEqual(withoutClocks(normaliseIds(mock)));
 }
 
-const DEVICE = 'device-ravi-0001';
+const DEVICE = 'device-rohit-0001';
 const at = () => new Date(p.clock.now()).toISOString();
 
 const sync = (events: (s: Side) => object[]) =>
-  p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'ravi', body: { deviceId: DEVICE, events: events(s) } }));
+  p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'rohit', body: { deviceId: DEVICE, events: events(s) } }));
 
 const pull = (cursor?: (s: Side) => string) =>
   p.both(
     'GET',
     (s) => `/v1/supervisor/tasks${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor(s))}`}`,
-    () => ({ as: 'ravi' }),
+    () => ({ as: 'rohit' }),
   );
 
 /** Every event of one truck through to weighed, with the plan's two lines in full. */
@@ -54,7 +54,7 @@ const fullWeigh = (s: Side, truck: number, e: ReturnType<typeof ids>) => [
     capturedAtDevice: at(),
     type: 'GROSS',
     grossKg: 12_000 + 5_000,
-    allocations: [{ orderLineId: aip(s).lines[0]!.id, netKg: 5_000 }],
+    allocations: [{ orderLineId: alp(s).lines[0]!.id, netKg: 5_000 }],
   },
 ];
 
@@ -72,14 +72,14 @@ beforeEach(async () => {
   for (const vehicleNo of ['CG 04 MK 2291', 'CG 04 LT 6619']) {
     p.clock.advance(1_000);
     for (const side of [p.mock, p.api]) {
-      const res = await side.call('POST', `/v1/sub-orders/${aip(side).id}/trucks`, {
+      const res = await side.call('POST', `/v1/sub-orders/${alp(side).id}/trucks`, {
         body: {
           vehicleNo,
           transporterId: m(side).transporter.id,
           driverName: 'Mahesh',
           driverPhone: '9425210877',
           lrNo: '',
-          plan: [{ orderLineId: aip(side).lines[0]!.id, plannedKg: 5_000 }],
+          plan: [{ orderLineId: alp(side).lines[0]!.id, plannedKg: 5_000 }],
         },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -104,8 +104,8 @@ describe('weighment sync equals the mock (B3 Task 7)', () => {
   });
 
   it('a deactivated supervisor is 401 and nothing is applied', async () => {
-    await p.t.ownerDb.$client.query('update users set active = false where id = $1', [SAMPLE_WORLD.ids.users.ravi]);
-    const res = await p.api.call('POST', '/v1/weighments/sync', { as: 'ravi', body: { deviceId: DEVICE, events: fullWeigh(p.api, 0, ids()) } });
+    await p.t.ownerDb.$client.query('update users set active = false where id = $1', [SAMPLE_WORLD.ids.users.rohit]);
+    const res = await p.api.call('POST', '/v1/weighments/sync', { as: 'rohit', body: { deviceId: DEVICE, events: fullWeigh(p.api, 0, ids()) } });
     expect(res.status).toBe(401);
     const w = await p.t.ownerDb.$client.query('select count(*)::int as n from weighments');
     expect(w.rows[0].n).toBe(0);
@@ -153,28 +153,28 @@ describe('the tasks pull equals the mock (B3 Task 7)', () => {
     expect((repeat[1].body as TasksPage).removed).toContain(tId(p.api, 1));
   });
 
-  it('Sanjay (Borai) sees none of the Siltara trucks', async () => {
-    const res = await p.both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'sanjay' }));
+  it('Sameer (Ashwood) sees none of the Birchwood trucks', async () => {
+    const res = await p.both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'sameer' }));
     expectSame(res);
     expect((res[1].body as TasksPage).items).toEqual([]);
   });
 
   it('a bad cursor is 422; plant heads and city staff get 403', async () => {
-    expectSame(await p.both('GET', () => '/v1/supervisor/tasks?cursor=yesterday', () => ({ as: 'ravi' })));
-    expectSame(await p.both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'kiran' })));
-    expectSame(await p.both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'priya' })));
+    expectSame(await p.both('GET', () => '/v1/supervisor/tasks?cursor=yesterday', () => ({ as: 'rohit' })));
+    expectSame(await p.both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'kavya' })));
+    expectSame(await p.both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'pooja' })));
   });
 });
 
 describe('done today equals the mock (B3 Task 7)', () => {
   it('weighed trucks of today, newest first, awaiting approval or dispatched, with the total', async () => {
-    expectSame(await p.both('GET', () => '/v1/supervisor/done-today', () => ({ as: 'ravi' })));
+    expectSame(await p.both('GET', () => '/v1/supervisor/done-today', () => ({ as: 'rohit' })));
     await sync((s) => fullWeigh(s, 0, ids()));
     p.clock.advance(60_000);
     await sync((s) => fullWeigh(s, 1, ids()));
     p.clock.advance(60_000);
     expectSame(await p.both('POST', (s) => `/v1/trucks/${tId(s, 0)}/approve`, () => ({ body: { version: 4 } })));
-    const res = await p.both('GET', () => '/v1/supervisor/done-today', () => ({ as: 'ravi' }));
+    const res = await p.both('GET', () => '/v1/supervisor/done-today', () => ({ as: 'rohit' }));
     expectSame(res);
     const done = res[1].body as DoneToday;
     expect(done.items.map((x) => x.status)).toEqual(['awaiting_approval', 'dispatched']);
@@ -184,7 +184,7 @@ describe('done today equals the mock (B3 Task 7)', () => {
   it('counts by the IST day it was weighed: yesterday’s weighing is gone after midnight', async () => {
     await sync((s) => fullWeigh(s, 0, ids()));
     p.clock.advance(24 * 3_600_000);
-    const res = await p.both('GET', () => '/v1/supervisor/done-today', () => ({ as: 'ravi' }));
+    const res = await p.both('GET', () => '/v1/supervisor/done-today', () => ({ as: 'rohit' }));
     expectSame(res);
     expect((res[1].body as DoneToday).items).toEqual([]);
   });

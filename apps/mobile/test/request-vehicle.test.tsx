@@ -1,4 +1,4 @@
-// Request vehicle (Task 4): the sheet (canvas 40) on the demo seed, signed in as Rajesh.
+// Request vehicle (Task 4): the sheet (canvas 40) on the demo seed, signed in as Rahul.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -85,7 +85,7 @@ beforeEach(async () => {
   setMockApi(mock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   const deviceId = await useSession.getState().ensureDeviceId();
-  await useSession.getState().signIn(await mock.controls.signInAs(ids.users.rajesh, deviceId));
+  await useSession.getState().signIn(await mock.controls.signInAs(ids.users.rahul, deviceId));
   onClose = jest.fn();
   jest.spyOn(Linking, 'canOpenURL').mockResolvedValue(true);
   jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
@@ -97,23 +97,23 @@ afterEach(() => {
 });
 
 describe('RequestVehicleSheet', () => {
-  it('broker order: header, both parties, R.K. Agarwal\'s WhatsApp number preselected, the canvas message', async () => {
+  it('broker order: header, both parties, R.K. Mehra\'s WhatsApp number preselected, the canvas message', async () => {
     const o = await orderNo('SO-2611-0142');
     await sheet(o);
     expect(screen.getByText('Request vehicle')).toBeOnTheScreen();
-    expect(screen.getByText('SO-2611-0142 · Shubham Traders, Nagpur')).toBeOnTheScreen();
-    expect(checked('R.K. Agarwal, Broker')).toBe(true);
-    expect(checked('Shubham Traders, Customer')).toBe(false);
-    expect(checked(/\+91 98261 00501/)).toBe(true);
+    expect(screen.getByText('SO-2611-0142 · Sunrise Traders, Nagpur')).toBeOnTheScreen();
+    expect(checked('R.K. Mehra, Broker')).toBe(true);
+    expect(checked('Sunrise Traders, Customer')).toBe(false);
+    expect(checked(/\+91 91000 00501/)).toBe(true);
     expect(screen.getByText('WhatsApp')).toBeOnTheScreen();
     expect(checked(/^All pending/)).toBe(true);
-    // Everything pending: 24 + 10 + 10 (unplanned of 20) on AIP... as the server counts it, and 30 on KRM.
+    // Everything pending: 24 + 10 + 10 (unplanned of 20) on ALP... as the server counts it, and 30 on BRM.
     const pendingKg = o.subOrders.flatMap((s) => s.lines).reduce((n, l) => n + l.pendingKg, 0);
     const total = `${(pendingKg / 1000).toFixed(3)} MT`;
     expect(screen.getByLabelText(`Total to request, ${total}`)).toBeOnTheScreen();
-    expect(messageText()).toMatch(/^Namaste R\.K\. ji, please arrange a vehicle for order SO-2611-0142 \(Shubham Traders, Nagpur\):\n/);
-    expect(messageText()).toContain('• TMT Fe500D 16 mm · 40 ft — 30.000 MT (Kalinga, Borai)');
-    expect(messageText()).toContain(`Total ${total}. Please share vehicle number and driver phone.\n– Rajesh, Tonnage`);
+    expect(messageText()).toMatch(/^Namaste R\.K\. ji, please arrange a vehicle for order SO-2611-0142 \(Sunrise Traders, Nagpur\):\n/);
+    expect(messageText()).toContain('• TMT Fe500D 16 mm · 40 ft — 30.000 MT (Beta, Ashwood)');
+    expect(messageText()).toContain(`Total ${total}. Please share vehicle number and driver phone.\n– Rahul, Tonnage`);
     expect(screen.getByRole('button', { name: /Send on WhatsApp/ })).toBeEnabled();
   });
 
@@ -121,20 +121,20 @@ describe('RequestVehicleSheet', () => {
     const o = await orderNo('SO-2611-0141');
     await sheet(o);
     expect(screen.queryByRole('radiogroup', { name: 'Party' })).toBeNull();
-    expect(screen.getByText('Patel Infra Projects')).toBeOnTheScreen();
-    expect(checked(/Hitesh Patel/)).toBe(true);
+    expect(screen.getByText('Pandey Infra Projects')).toBeOnTheScreen();
+    expect(checked(/Hitesh Pandey/)).toBe(true);
   });
 
   it('Review Focus 2: the landline is call only: Send on WhatsApp is disabled, Call still works', async () => {
     const o = await orderNo('SO-2611-0142');
     await sheet(o);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Shubham Traders, Customer' }));
-    expect(checked(/Suresh Jain.*98260 12345/)).toBe(true);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Sunrise Traders, Customer' }));
+    expect(checked(/Suresh Kumar.*98260 12345/)).toBe(true);
     await fireEvent.press(screen.getByRole('radio', { name: /71225 51234/ }));
     expect(screen.getByText('+91 71225 51234 · call only')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /Send on WhatsApp/ })).toBeDisabled();
     expect(messageText()).toMatch(/^Namaste Suresh ji,/);
-    await fireEvent.press(screen.getByRole('button', { name: 'Call Suresh Jain' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Call Suresh Kumar' }));
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith('tel:+917122551234'));
     await waitFor(async () => expect(await requestsOf(o.id)).toHaveLength(1));
   });
@@ -144,19 +144,19 @@ describe('RequestVehicleSheet', () => {
     await sheet(o);
     const text = messageText();
     await fireEvent.press(screen.getByRole('button', { name: /Send on WhatsApp/ }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(`https://wa.me/919826100501?text=${encodeURIComponent(text)}`));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(`https://wa.me/919100000501?text=${encodeURIComponent(text)}`));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(await screen.findByText('Request recorded')).toBeOnTheScreen();
     const rows = await requestsOf(o.id);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.meta).toMatchObject({ channel: 'whatsapp', contactName: 'R.K. Agarwal' });
+    expect(rows[0]!.meta).toMatchObject({ channel: 'whatsapp', contactName: 'R.K. Mehra' });
   });
 
   it('Call dials the number and records the call channel', async () => {
     const o = await orderNo('SO-2611-0142');
     await sheet(o);
-    await fireEvent.press(screen.getByRole('button', { name: 'Call R.K. Agarwal' }));
-    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith('tel:+919826100501'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Call R.K. Mehra' }));
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith('tel:+919100000501'));
     await waitFor(async () => expect((await requestsOf(o.id))[0]?.meta).toMatchObject({ channel: 'call' }));
   });
 
@@ -193,28 +193,28 @@ describe('RequestVehicleSheet', () => {
     const o = await orderNo('SO-2611-0142');
     await sheet(o);
     await fireEvent.press(screen.getByRole('radio', { name: /^Pick lines/ }));
-    const krm = screen.getByLabelText('MT for TMT Fe500D · 16 mm · 40 ft');
-    expect(krm.props.value).toBe('30.000');
-    await fireEvent.changeText(krm, '35');
+    const brm = screen.getByLabelText('MT for TMT Fe500D · 16 mm · 40 ft');
+    expect(brm.props.value).toBe('30.000');
+    await fireEvent.changeText(brm, '35');
     expect(screen.getByLabelText('MT for TMT Fe500D · 16 mm · 40 ft').props.value).toBe('30.000');
-    await fireEvent.changeText(krm, '12.5');
+    await fireEvent.changeText(brm, '12.5');
     expect(screen.getByText('30.000 MT pending · asking part')).toBeOnTheScreen();
     for (const field of screen.getAllByLabelText(/^MT for /)) {
       if (field !== screen.getByLabelText('MT for TMT Fe500D · 16 mm · 40 ft')) await fireEvent.changeText(field, '');
     }
     expect(screen.getByLabelText('Total to request, 12.500 MT')).toBeOnTheScreen();
     expect(screen.getAllByRole('checkbox').filter((c) => c.props.accessibilityState?.checked)).toHaveLength(1);
-    expect(messageText()).toContain('— 12.500 MT (Kalinga, Borai)\nTotal 12.500 MT.');
+    expect(messageText()).toContain('— 12.500 MT (Beta, Ashwood)\nTotal 12.500 MT.');
   });
 
   it('One company lists the open sub-orders and asks for just that one', async () => {
     const o = await orderNo('SO-2611-0142');
     await sheet(o);
-    expect(screen.getByRole('radio', { name: /^One company, AIP or KRM/ })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: /^One company, ALP or BRM/ })).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('radio', { name: /^One company/ }));
-    await fireEvent.press(screen.getByRole('radio', { name: /^KRM/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /^BRM/ }));
     expect(screen.getByLabelText('Total to request, 30.000 MT')).toBeOnTheScreen();
-    expect(messageText()).not.toContain('Aarav');
+    expect(messageText()).not.toContain('Alpha');
   });
 
   it('Review Focus 1: an edited message is kept; a later change offers Update message', async () => {
@@ -236,7 +236,7 @@ describe('RequestVehicleSheet', () => {
     await fireEvent.press(screen.getByRole('radio', { name: /^Pick lines/ }));
     expect(screen.getByLabelText('kg for TMT Fe500D · 16 mm · 40 ft').props.value).toBe('30,000');
     expect(screen.getByText('30,000 kg pending')).toBeOnTheScreen();
-    expect(messageText()).toContain('— 30.000 MT (Kalinga, Borai)');
+    expect(messageText()).toContain('— 30.000 MT (Beta, Ashwood)');
   });
 
   it('a prefill restores the number, lines and kg', async () => {
@@ -244,7 +244,7 @@ describe('RequestVehicleSheet', () => {
     const prefill = o.vehicleRequests[0]!;
     await sheet(o, { prefill });
     expect(checked(/^Pick lines/)).toBe(true);
-    expect(checked(/\+91 98261 00501/)).toBe(true);
+    expect(checked(/\+91 91000 00501/)).toBe(true);
     expect(screen.getByLabelText(`Total to request, ${(prefill.totalKg / 1000).toFixed(3)} MT`)).toBeOnTheScreen();
   });
 
@@ -257,7 +257,7 @@ describe('RequestVehicleSheet', () => {
     await sheet(done);
     expect(screen.getByText('Nothing pending on this order')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /Send on WhatsApp/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Call R.K. Agarwal' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Call R.K. Mehra' })).toBeDisabled();
   });
 
   it('a party with no number: "No number saved" with Add a number', async () => {
@@ -269,7 +269,7 @@ describe('RequestVehicleSheet', () => {
       body: { type, name, gstin, city, defaultCommissionPerMt: defaultCommissionPerMt ?? null, paymentTermsText, isSelfTransporter, addresses, contacts: [], version, active },
     });
     await sheet(o);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Shubham Traders, Customer' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Sunrise Traders, Customer' }));
     expect(screen.getByText('No number saved')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Add a number' }));
     expect(mockRouter.push).toHaveBeenCalledWith(`/parties/form?id=${o.customer!.id}`);
@@ -282,17 +282,17 @@ describe('RequestVehicleSheet', () => {
     client.setQueryData(['party', o.broker!.id], await api(`/v1/parties/${o.broker!.id}`, { schema: partySchema }));
     mock.controls.setOffline(true);
     await sheet(o);
-    expect(checked(/\+91 98261 00501/)).toBe(true);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Shubham Traders, Customer' }));
-    expect(screen.getByText("Couldn't load Shubham Traders's numbers")).toBeOnTheScreen();
+    expect(checked(/\+91 91000 00501/)).toBe(true);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Sunrise Traders, Customer' }));
+    expect(screen.getByText("Couldn't load Sunrise Traders's numbers")).toBeOnTheScreen();
     expect(screen.queryByText('No number saved')).toBeNull();
     expect(screen.getByRole('button', { name: /Send on WhatsApp/ })).toBeDisabled();
     mock.controls.setOffline(false);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('radio', { name: /Suresh Jain, Mobile/ })).toBeOnTheScreen();
+    expect(await screen.findByRole('radio', { name: /Suresh Kumar, Mobile/ })).toBeOnTheScreen();
     // The broker's number stays usable after the round trip.
-    await fireEvent.press(screen.getByRole('radio', { name: 'R.K. Agarwal, Broker' }));
-    expect(checked(/\+91 98261 00501/)).toBe(true);
+    await fireEvent.press(screen.getByRole('radio', { name: 'R.K. Mehra, Broker' }));
+    expect(checked(/\+91 91000 00501/)).toBe(true);
   });
 
   it('while the parties load it shows Loading numbers…, never a flash of "No number saved"', async () => {
@@ -301,7 +301,7 @@ describe('RequestVehicleSheet', () => {
     await wrap(<RequestVehicleSheet order={o} visible onClose={onClose} />);
     expect(screen.getByText('Loading numbers…')).toBeOnTheScreen();
     expect(screen.queryByText('No number saved')).toBeNull();
-    expect(await screen.findByRole('radio', { name: /\+91 98261 00501/ })).toBeOnTheScreen();
+    expect(await screen.findByRole('radio', { name: /\+91 91000 00501/ })).toBeOnTheScreen();
     expect(screen.queryByText('Loading numbers…')).toBeNull();
     mock.controls.setLatency(0);
   });
@@ -332,7 +332,7 @@ describe('RequestVehicleSheet', () => {
     const names = () => screen.getAllByText(/ · \d+ mm · \d+ (m|ft)$/);
     expect(names().length).toBeGreaterThan(1);
     for (const n of names()) expect(n.props.numberOfLines).toBe(2);
-    expect(screen.getByLabelText(/^KRM, TMT Fe500D · 16 mm · 40 ft, /)).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^BRM, TMT Fe500D · 16 mm · 40 ft, /)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('radio', { name: /^Pick lines/ }));
     for (const n of names()) expect(n.props.numberOfLines).toBe(2);
     expect(screen.getByRole('checkbox', { name: 'Include TMT Fe500D · 16 mm · 40 ft' })).toBeOnTheScreen();

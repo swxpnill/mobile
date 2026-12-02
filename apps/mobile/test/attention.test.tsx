@@ -44,7 +44,7 @@ jest.mock('expo-router', () => ({
 
 const { ids } = SAMPLE_WORLD;
 const NOW = Date.UTC(2026, 10, 14, 5, 0); // 10:30 in India
-const RAVI_PHONE = randomUUID();
+const ROHIT_PHONE = randomUUID();
 let mock: MockApi;
 let client: QueryClient;
 let nowSpy: jest.SpyInstance;
@@ -77,22 +77,22 @@ async function boardTruck(vehicleNo: string) {
   return api(`/v1/trucks/${truck.id}`, { schema: truckSchema });
 }
 
-/** Ravi's phone (Siltara) pushes its outbox. */
-async function raviSyncs(truckId: string, events: Omit<SyncEvent, 'eventId' | 'truckId' | 'deviceSeq' | 'capturedAtDevice'>[]) {
-  const tokens = await mock.controls.signInAs(ids.users.ravi, RAVI_PHONE);
+/** Rohit's phone (Birchwood) pushes its outbox. */
+async function rohitSyncs(truckId: string, events: Omit<SyncEvent, 'eventId' | 'truckId' | 'deviceSeq' | 'capturedAtDevice'>[]) {
+  const tokens = await mock.controls.signInAs(ids.users.rohit, ROHIT_PHONE);
   const res = await mock.transport.request({
     method: 'POST',
     path: '/v1/weighments/sync',
     headers: { authorization: `Bearer ${tokens.accessToken}`, 'idempotency-key': randomUUID(), 'content-type': 'application/json' },
     body: {
-      deviceId: RAVI_PHONE,
+      deviceId: ROHIT_PHONE,
       events: events.map((e, i) => ({ ...e, eventId: randomUUID(), truckId, deviceSeq: i, capturedAtDevice: new Date(NOW).toISOString() })),
     },
   });
   return syncResponseSchema.parse(res.body).results;
 }
 
-/** CG 10 GH 4471 cancelled while Ravi weighed it offline: his tare and gross both come back refused. */
+/** CG 10 GH 4471 cancelled while Rohit weighed it offline: his tare and gross both come back refused. */
 async function rejectedSync() {
   const gh = await boardTruck('CG 10 GH 4471');
   await api(`/v1/trucks/${gh.id}/cancel`, {
@@ -101,7 +101,7 @@ async function rejectedSync() {
     body: { reason: 'Vehicle did not arrive', note: '', version: gh.version },
   });
   const line = gh.plan[0]!.orderLineId;
-  const results = await raviSyncs(gh.id, [
+  const results = await rohitSyncs(gh.id, [
     { type: 'TARE', tareKg: 12_460 } as never,
     { type: 'GROSS', grossKg: 22_460, allocations: [{ orderLineId: line, netKg: 10_000 }] } as never,
   ]);
@@ -127,7 +127,7 @@ beforeEach(async () => {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe('Needs attention (Ruling 8)', () => {
-  it('Rajesh sees the open count on More; the row opens Needs attention', async () => {
+  it('Rahul sees the open count on More; the row opens Needs attention', async () => {
     await rejectedSync();
     await wrap(<MoreScreen />);
     const row = await screen.findByRole('button', { name: 'Needs attention · 2 open' });
@@ -148,13 +148,13 @@ describe('Needs attention (Ruling 8)', () => {
     const gh = await rejectedSync();
     let view = await wrap(<NeedsAttentionScreen />);
     expect(await screen.findByText('Truck was cancelled before this weight reached the server')).toBeOnTheScreen();
-    expect(screen.getAllByText(/Ravi Verma · Siltara/)).toHaveLength(2);
+    expect(screen.getAllByText(/Rohit Singh · Birchwood/)).toHaveLength(2);
     expect(screen.getByText('Gross 22.460 MT · net 10.000 MT')).toBeOnTheScreen();
     expect(screen.getByText('Tare 12.460 MT')).toBeOnTheScreen();
 
     await press(/^CG 10 GH 4471, tare/);
     expect(await screen.findByText('Puts CG 10 GH 4471 back to loading and sends these weights for approval.')).toBeOnTheScreen();
-    expect(screen.getByText(/2 weights from Ravi's phone go back together/)).toBeOnTheScreen();
+    expect(screen.getByText(/2 weights from Rohit's phone go back together/)).toBeOnTheScreen();
     await press('Restore');
     expect(await screen.findByText('Nothing needs attention')).toBeOnTheScreen();
     await view.unmount();
@@ -179,7 +179,7 @@ describe('Needs attention (Ruling 8)', () => {
         vehicleNo: gh.vehicleNo,
         transporterId: null,
         driverName: 'Ramesh',
-        driverPhone: '98261 00099',
+        driverPhone: '91000 00099',
         lrNo: null,
         plan: [{ orderLineId: other.plan[0]!.orderLineId, plannedKg: 1_000 }],
       },
@@ -218,11 +218,11 @@ describe('Needs attention (Ruling 8)', () => {
     expect(screen.getByRole('button', { name: /^CG 10 GH 4471, tare/ })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('radio', { name: 'All' }));
-    expect(await screen.findByText('Dismissed by Rajesh · Truck went back empty')).toBeOnTheScreen();
+    expect(await screen.findByText('Dismissed by Rahul · Truck went back empty')).toBeOnTheScreen();
   });
 
-  it('Priya (city staff): no More row, and /attention sends her to her first tab', async () => {
-    await signIn(ids.users.priya);
+  it('Pooja (city staff): no More row, and /attention sends her to her first tab', async () => {
+    await signIn(ids.users.pooja);
     let view = await wrap(<MoreScreen />);
     await screen.findByText('Settings');
     expect(screen.queryByRole('button', { name: /^Needs attention/ })).toBeNull();
@@ -241,7 +241,7 @@ describe('The Needs attention badge stays live', () => {
   it('a refusal made elsewhere shows after the More tab gains focus', async () => {
     await wrap(<More />);
     await badge(0);
-    await rejectedSync(); // Ravi's phone, not this one
+    await rejectedSync(); // Rohit's phone, not this one
     await act(async () => mockFocus.current?.());
     expect(await badge(2)).toBeOnTheScreen();
   });
@@ -304,7 +304,7 @@ describe('Correct weight (owner)', () => {
   async function dispatchedMk() {
     const mk = await boardTruck('CG 04 MK 2291');
     const line = mk.plan[0]!.orderLineId;
-    const r = await raviSyncs(mk.id, [{ type: 'GROSS', grossKg: 36_640, allocations: [{ orderLineId: line, netKg: 24_180 }] } as never]);
+    const r = await rohitSyncs(mk.id, [{ type: 'GROSS', grossKg: 36_640, allocations: [{ orderLineId: line, netKg: 24_180 }] } as never]);
     expect(r[0]?.status).toBe('accepted');
     // TON-57: the weights await the office; approving dispatches the truck.
     const weighed = await api(`/v1/trucks/${mk.id}`, { schema: truckSchema });

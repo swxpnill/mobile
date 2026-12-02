@@ -17,10 +17,10 @@ import { resetTourForTests } from '../src/onboarding/tourStore';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 
 export const MOBILE = {
-  owner: '9826100012',
-  city_staff: '9425067890',
-  plant_head: '9826100018',
-  supervisor: '9826100014',
+  owner: '9100000012',
+  city_staff: '9100067890',
+  plant_head: '9100000018',
+  supervisor: '9100000014',
 } as const;
 
 export const ids = SAMPLE_WORLD.ids;

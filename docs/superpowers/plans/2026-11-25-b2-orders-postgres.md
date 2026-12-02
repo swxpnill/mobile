@@ -162,7 +162,7 @@ Behaviour as in `mock-api/src/handlers/products.ts`:
 - the 422 paths.
 
 - [ ] **Step 1: Write the failing tests:**
-  - create a product linked to AIP and KRM → GET shows both companies;
+  - create a product linked to ALP and BRM → GET shows both companies;
   - PATCH with a stale version → 409 STALE;
   - DELETE an unused product → 204, then GET → 404;
   - DELETE a product an order line uses → the mock's refusal code and body (seed an order line through the owner connection).
@@ -219,7 +219,7 @@ Behaviour as in `mock-api/src/handlers/drafts.ts` and `home.ts`:
 
 - [ ] **Step 1: Write the failing tests:**
   - an 8-day-old draft is gone from the list;
-  - Priya cannot read Rajesh's draft (404);
+  - Pooja cannot read Rahul's draft (404);
   - Home equals the mock's Home for the same data, including one dispatched truck inserted today through the owner connection, with "dispatched today" counted by IST date;
   - a plant head's Home shows no money keys.
 - [ ] **Step 2: Run them and confirm they fail.**
@@ -265,17 +265,17 @@ Behaviour as in `mock-api/src/handlers/order-lifecycle.ts`:
 
 **Interfaces:**
 - `policy-matrix.test`: for every role × every M1+M2 route, the status (2xx, 403 or 404) matches `can(role, action)` and the plant scope. The cases are generated from `routeTable(app)` plus `policy.ts`, not written by hand.
-- `money-leak.test`: signs in as Kiran (plant head) and Ravi (supervisor), calls every GET route in `routeTable` with real ids, walks each JSON body, and fails on any key in `MONEY_KEYS`.
+- `money-leak.test`: signs in as Kavya (plant head) and Rohit (supervisor), calls every GET route in `routeTable` with real ids, walks each JSON body, and fails on any key in `MONEY_KEYS`.
 
 - [ ] **Step 1: Write the tests and run them.** `pnpm --filter @tonnage/api exec vitest run test/contract.test.ts test/route-parity.test.ts test/policy-matrix.test.ts test/money-leak.test.ts`. Every M1 and M2 contract case must pass. A failure means fix the API; change a suite only if it contradicts the spec, and then re-run the mock as well.
 - [ ] **Step 2: Run everything.** `pnpm lint && pnpm typecheck && pnpm test`, all green. Push the branch and confirm CI is green, including the drift check.
-- [ ] **Step 3: App smoke test against the local API** (`pnpm dev:db`, `db:migrate`, `db:seed`, `dev:api`, then Metro with `EXPO_PUBLIC_API_MODE=http EXPO_PUBLIC_API_URL=http://127.0.0.1:3000` and `adb reverse tcp:3000 tcp:3000`). As Rajesh:
+- [ ] **Step 3: App smoke test against the local API** (`pnpm dev:db`, `db:migrate`, `db:seed`, `dev:api`, then Metro with `EXPO_PUBLIC_API_MODE=http EXPO_PUBLIC_API_URL=http://127.0.0.1:3000` and `adb reverse tcp:3000 tcp:3000`). As Rahul:
   - open Customers & brokers and a party;
   - create an order with the wizard;
   - open it, edit a rate, short close a line;
   - check Home's figures move.
 
-  Then sign in as Kiran and confirm no ₹ appears. Record what you saw in the PR description.
+  Then sign in as Kavya and confirm no ₹ appears. Record what you saw in the PR description.
 - [ ] **Step 4: Commit.** `test(api): M2 contract, permission matrix and money leak green against the real API`
 
 ---

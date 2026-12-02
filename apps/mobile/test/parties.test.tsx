@@ -69,7 +69,7 @@ beforeEach(async () => {
   setTransport(null);
   setMockApi(mock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -83,11 +83,11 @@ describe('PartiesScreen', () => {
     expect(await screen.findByText('Shared across all 4 companies')).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Customers 4' })).toBeChecked();
     expect(screen.getByText('Customers & brokers')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: /^Shubham Traders, Nagpur · 2 people · 3 numbers, 84\.000 MT pending$/ })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Sunrise Traders, Nagpur · 2 people · 3 numbers, 84\.000 MT pending$/ })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Gupta Hardware.*no pending$/ })).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('radio', { name: 'Brokers 2' }));
     expect(await screen.findByText('Mittal Brokers')).toBeOnTheScreen();
-    expect(screen.queryByText('Shubham Traders')).toBeNull();
+    expect(screen.queryByText('Sunrise Traders')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add broker' })).toBeOnTheScreen();
   });
 
@@ -96,7 +96,7 @@ describe('PartiesScreen', () => {
     expect(await screen.findByText('Customers & brokers')).toBeOnTheScreen();
     expect(screen.queryByRole('radio', { name: /^Transporters/ })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('Search parties'), 'Raipur');
-    expect(await screen.findByText('R.K. Agarwal')).toBeOnTheScreen();
+    expect(await screen.findByText('R.K. Mehra')).toBeOnTheScreen();
     expect(screen.queryByText('Shree Ganesh Roadlines')).toBeNull();
   });
 
@@ -105,21 +105,21 @@ describe('PartiesScreen', () => {
     expect(await screen.findByText('Shree Ganesh Roadlines')).toBeOnTheScreen();
     expect(screen.getByText('Golden Transport')).toBeOnTheScreen();
     expect(screen.queryByRole('radiogroup', { name: 'Party type' })).toBeNull();
-    expect(screen.queryByText('Shubham Traders')).toBeNull();
+    expect(screen.queryByText('Sunrise Traders')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add transporter' })).toBeOnTheScreen();
   });
 
   it('search by a phone number as typed finds the party in either tab', async () => {
     await wrap(<PartiesScreen initialType="broker" />);
-    await screen.findByText('R.K. Agarwal');
+    await screen.findByText('R.K. Mehra');
     await fireEvent.changeText(screen.getByLabelText('Search parties'), '98260 12345');
-    expect(await screen.findByText('Shubham Traders')).toBeOnTheScreen();
+    expect(await screen.findByText('Sunrise Traders')).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'Customers 1' })).toBeChecked();
   });
 
   it('a search with no match says so', async () => {
     await wrap(<PartiesScreen initialType="customer" />);
-    await screen.findByText('Shubham Traders');
+    await screen.findByText('Sunrise Traders');
     await fireEvent.changeText(screen.getByLabelText('Search parties'), 'zzz');
     expect(await screen.findByText('No parties match “zzz”')).toBeOnTheScreen();
   });
@@ -128,8 +128,8 @@ describe('PartiesScreen', () => {
 describe('PartyDetailScreen', () => {
   it('contacts with every number: call and WhatsApp buttons, addresses, open orders and pending', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    await wrap(<PartyDetailScreen id={P.shubham} />);
-    expect(await screen.findByText('Suresh Jain')).toBeOnTheScreen();
+    await wrap(<PartyDetailScreen id={P.sunrise} />);
+    expect(await screen.findByText('Suresh Kumar')).toBeOnTheScreen();
     expect(screen.getByText('84.000 MT')).toBeOnTheScreen();
     expect(screen.getByText('Plot 14, Wardhaman Nagar, Nagpur 440008')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Call +91 98260 12345' }));
@@ -143,17 +143,17 @@ describe('PartyDetailScreen', () => {
 
   it('a transporter shows its contacts only (trips arrive with dispatch)', async () => {
     await wrap(<PartyDetailScreen id={P.shreeGanesh} />);
-    expect(await screen.findByText('Manoj Sahu')).toBeOnTheScreen();
+    expect(await screen.findByText('Manoj Nair')).toBeOnTheScreen();
     expect(screen.queryByText('Open orders')).toBeNull();
   });
 });
 
 describe('PartyFormScreen', () => {
   async function fillBroker() {
-    await fireEvent.changeText(await screen.findByLabelText('Business name'), 'Sharma Steel Brokers');
+    await fireEvent.changeText(await screen.findByLabelText('Business name'), 'Saxena Steel Brokers');
     await fireEvent.changeText(screen.getByLabelText('City'), 'Raipur');
     await fireEvent.changeText(screen.getByLabelText('Default commission'), '150');
-    await fireEvent.changeText(screen.getByLabelText('Contact name'), 'Vinod Sharma');
+    await fireEvent.changeText(screen.getByLabelText('Contact name'), 'Vinod Kapoor');
     await fireEvent.changeText(screen.getByLabelText('Phone number'), '98271 55012');
   }
 
@@ -163,7 +163,7 @@ describe('PartyFormScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Save party' }));
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
     const brokers = (await allParties()).filter((p) => p.type === 'broker');
-    const created = brokers.find((b) => b.name === 'Sharma Steel Brokers');
+    const created = brokers.find((b) => b.name === 'Saxena Steel Brokers');
     expect(created).toMatchObject({ defaultCommissionPerMt: 150, people: 1, numbers: 1 });
     const full = await api(`/v1/parties/${created!.id}`, { schema: partySchema });
     expect(full.contacts[0]?.numbers[0]).toMatchObject({ number: '+919827155012', whatsapp: true });
@@ -177,17 +177,17 @@ describe('PartyFormScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Default commission'), '0.15');
     await fireEvent.press(screen.getByRole('button', { name: 'Save party' }));
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
-    expect((await allParties()).find((b) => b.name === 'Sharma Steel Brokers')?.defaultCommissionPerMt).toBe(150);
+    expect((await allParties()).find((b) => b.name === 'Saxena Steel Brokers')?.defaultCommissionPerMt).toBe(150);
   });
 
   it('GSTIN is checked as it is typed, and one already used names the other party', async () => {
     await wrap(<PartyFormScreen type="broker" />);
     await fillBroker();
-    await fireEvent.changeText(screen.getByLabelText('GSTIN'), '27aakfs1234l1z5');
+    await fireEvent.changeText(screen.getByLabelText('GSTIN'), '27aaafs1005s1z5');
     // Invented sample GSTIN: right shape and state, wrong check digit → a warning, never a block.
     expect(await screen.findByText(/Maharashtra · check digit doesn’t match/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Save party' }));
-    expect(await screen.findByText('Already used by Shubham Traders')).toBeOnTheScreen();
+    expect(await screen.findByText('Already used by Sunrise Traders')).toBeOnTheScreen();
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 

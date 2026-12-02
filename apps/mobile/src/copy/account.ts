@@ -8,7 +8,7 @@ import type { Role } from '@tonnage/shared';
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-/** "+91 98261 00012" is passed in already formatted (`formatMobile`). */
+/** "+91 91000 00012" is passed in already formatted (`formatMobile`). */
 export const ACCOUNT_COPY = {
   signInNotes: [
     'Own a steel business? Sign up and create it.',

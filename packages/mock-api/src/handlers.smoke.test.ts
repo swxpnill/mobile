@@ -65,7 +65,7 @@ const as = async (userId: string) => (await api.controls.signInAs(userId, DEV)).
 
 describe('auth', () => {
   it('request-code is identical for known and unknown numbers', async () => {
-    const a = await call('POST', '/v1/auth/request-code', { body: { mobile: '9826100012' } });
+    const a = await call('POST', '/v1/auth/request-code', { body: { mobile: '9100000012' } });
     const b = await call('POST', '/v1/auth/request-code', { body: { mobile: '9999999999' } });
     expect(a).toEqual(b);
     expect(a.body).toEqual({ resendAfterSeconds: 30 });
@@ -74,21 +74,21 @@ describe('auth', () => {
     ).toBe(422);
   });
 
-  it('verify → session → join → /me (Deepak becomes active only by joining)', async () => {
-    const v = await verifyAs('+91 98261 00017');
-    expect(v.session.invitations.map((i) => i.id)).toEqual([ids.users.deepak]);
-    const before = await call('GET', '/v1/users', { token: await as(ids.users.rajesh) });
-    expect(before.body.find((u: { id: string }) => u.id === ids.users.deepak).status).toBe('invited');
+  it('verify → session → join → /me (Dinesh becomes active only by joining)', async () => {
+    const v = await verifyAs('+91 91000 00017');
+    expect(v.session.invitations.map((i) => i.id)).toEqual([ids.users.dinesh]);
+    const before = await call('GET', '/v1/users', { token: await as(ids.users.rahul) });
+    expect(before.body.find((u: { id: string }) => u.id === ids.users.dinesh).status).toBe('invited');
     clock.advance(31_000); // past the resend window for a second code
-    const pair = await signIn('+91 98261 00017');
+    const pair = await signIn('+91 91000 00017');
     const me = await call('GET', '/v1/me', { token: pair.accessToken });
-    expect(meSchema.parse(me.body).name).toBe('Deepak Sahu');
-    const users = await call('GET', '/v1/users', { token: await as(ids.users.rajesh) });
-    expect(users.body.find((u: { id: string }) => u.id === ids.users.deepak).status).toBe('active');
+    expect(meSchema.parse(me.body).name).toBe('Dinesh Nair');
+    const users = await call('GET', '/v1/users', { token: await as(ids.users.rahul) });
+    expect(users.body.find((u: { id: string }) => u.id === ids.users.dinesh).status).toBe('active');
   });
 
   it('wrong code, lockout, expiry, resend, consumed', async () => {
-    const mobile = '9826100012';
+    const mobile = '9100000012';
     await call('POST', '/v1/auth/request-code', { body: { mobile } });
     const wrong = { mobile, code: '000000', deviceId: DEV };
     for (let i = 0; i < 4; i++) {
@@ -120,23 +120,23 @@ describe('auth', () => {
   });
 
   it('deactivated user signs in with no business; a second business is entered by choice', async () => {
-    const owner = await as(ids.users.rajesh);
+    const owner = await as(ids.users.rahul);
     expect(
-      (await call('POST', `/v1/users/${ids.users.amit}/deactivate`, { token: owner })).status,
+      (await call('POST', `/v1/users/${ids.users.anil}/deactivate`, { token: owner })).status,
     ).toBe(200);
-    expect((await verifyAs('9425067890')).session.tenants).toEqual([]);
+    expect((await verifyAs('9100067890')).session.tenants).toEqual([]);
 
     const t = await api.fixtures.createTenant('Bansal Metals');
     const other = await signIn(t.ownerMobile);
     const invited = await call('POST', '/v1/users', {
       token: other.accessToken,
       key: true,
-      body: { name: 'Rajesh A', mobile: '9826100012', role: 'city_staff', plantIds: [] },
+      body: { name: 'Rahul A', mobile: '9100000012', role: 'city_staff', plantIds: [] },
     });
     expect(invited.status).toBe(201);
     clock.advance(MIN);
-    const v = await verifyAs('9826100012');
-    expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Agrawal Group']);
+    const v = await verifyAs('9100000012');
+    expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Acme Group']);
     expect(v.session.invitations.map((i) => i.tenantName)).toEqual(['Bansal Metals']);
     expect((await call('POST', `/v1/invitations/${invited.body.id}/accept`, { token: v.accessToken })).status).toBe(200);
     const ok = await call('POST', '/v1/session/tenant', { token: v.accessToken, body: { tenantId: t.tenantId } });
@@ -146,7 +146,7 @@ describe('auth', () => {
   });
 
   it('refresh: rotation, grace, reuse revokes the phone, device binding, access expiry', async () => {
-    const p1 = await signIn('9826100012');
+    const p1 = await signIn('9100000012');
     const refresh = (refreshToken: string, deviceId = DEV) =>
       call('POST', '/v1/auth/refresh', { body: { refreshToken, deviceId, tenantId: ids.tenant } });
     expect((await refresh(p1.refreshToken, DEV2)).status).toBe(401);
@@ -160,7 +160,7 @@ describe('auth', () => {
     expect([reuse.status, reuse.body.code]).toEqual([401, 'UNAUTHENTICATED']);
     expect((await refresh(r1.body.refreshToken)).status).toBe(401); // newer token revoked too
 
-    const p2 = await signIn('9826100013');
+    const p2 = await signIn('9100000013');
     clock.advance(15 * MIN);
     expect((await call('GET', '/v1/me', { token: p2.accessToken })).status).toBe(401);
     const r2 = await refresh(p2.refreshToken);
@@ -173,7 +173,7 @@ describe('auth', () => {
     ).toBe(204);
     expect((await refresh(r2.body.refreshToken)).status).toBe(401);
     clock.advance(61 * 24 * 60 * MIN);
-    const p3 = await signIn('9826100014');
+    const p3 = await signIn('9100000014');
     clock.advance(60 * 24 * 60 * MIN);
     expect((await refresh(p3.refreshToken)).status).toBe(401); // 60-day expiry
   });
@@ -184,19 +184,19 @@ describe('pipeline', () => {
     const none = await call('GET', '/v1/me');
     expect(none.status).toBe(401);
     expect(Object.keys(none.body).sort()).toEqual(['code', 'message']);
-    expect((await call('GET', '/v1/users', { token: await as(ids.users.ravi) })).body.code).toBe(
+    expect((await call('GET', '/v1/users', { token: await as(ids.users.rohit) })).body.code).toBe(
       'FORBIDDEN',
     );
-    const priya = await as(ids.users.priya);
-    await call('POST', `/v1/users/${ids.users.priya}/deactivate`, {
-      token: await as(ids.users.rajesh),
+    const pooja = await as(ids.users.pooja);
+    await call('POST', `/v1/users/${ids.users.pooja}/deactivate`, {
+      token: await as(ids.users.rahul),
     });
-    expect((await call('GET', '/v1/me', { token: priya })).status).toBe(401);
+    expect((await call('GET', '/v1/me', { token: pooja })).status).toBe(401);
   });
 
   it('idempotency: replay, missing key, key reused on another route', async () => {
-    const owner = await as(ids.users.rajesh);
-    const body = { companyId: ids.companies.VSL, name: 'Urla II', location: 'Raipur' };
+    const owner = await as(ids.users.rahul);
+    const body = { companyId: ids.companies.GSL, name: 'Driftwood II', location: 'Raipur' };
     const a = await call('POST', '/v1/plants', { token: owner, key: 'same', body });
     const b = await call('POST', '/v1/plants', { token: owner, key: 'same', body });
     expect(a.status).toBe(201);
@@ -204,7 +204,7 @@ describe('pipeline', () => {
     expect(b.body).toEqual(a.body);
     expect(b.headers['idempotent-replay']).toBe('true');
     expect(a.headers['idempotent-replay']).toBeUndefined();
-    const list = await call('GET', `/v1/plants?companyId=${ids.companies.VSL}`, { token: owner });
+    const list = await call('GET', `/v1/plants?companyId=${ids.companies.GSL}`, { token: owner });
     expect(list.body).toHaveLength(2);
     const noKey = await call('POST', '/v1/plants', { token: owner, body });
     expect([noKey.status, noKey.body.code]).toEqual([400, 'IDEMPOTENCY_KEY_REQUIRED']);
@@ -218,7 +218,7 @@ describe('pipeline', () => {
 
   it('422 details are { path, message }[]', async () => {
     const res = await call('PATCH', '/v1/me/preferences', {
-      token: await as(ids.users.ravi),
+      token: await as(ids.users.rohit),
       body: { unitBasis: 'lb' },
     });
     expect(res.status).toBe(422);
@@ -229,62 +229,62 @@ describe('pipeline', () => {
 
 describe('org', () => {
   it('company scope by role', async () => {
-    const owner = await call('GET', '/v1/companies', { token: await as(ids.users.rajesh) });
+    const owner = await call('GET', '/v1/companies', { token: await as(ids.users.rahul) });
     expect(owner.body.map((c: unknown) => companySchema.parse(c).code)).toEqual([
-      'AIP',
-      'VSL',
-      'KRM',
-      'NAP',
+      'ALP',
+      'GSL',
+      'BRM',
+      'DAP',
     ]);
-    for (const u of [ids.users.ravi, ids.users.kiran]) {
+    for (const u of [ids.users.rohit, ids.users.kavya]) {
       const res = await call('GET', '/v1/companies', { token: await as(u) });
-      expect(res.body.map((c: { code: string }) => c.code)).toEqual(['AIP']);
+      expect(res.body.map((c: { code: string }) => c.code)).toEqual(['ALP']);
     }
-    const ravi = await as(ids.users.ravi);
-    expect((await call('GET', `/v1/companies/${ids.companies.KRM}`, { token: ravi })).status).toBe(
+    const rohit = await as(ids.users.rohit);
+    expect((await call('GET', `/v1/companies/${ids.companies.BRM}`, { token: rohit })).status).toBe(
       404,
     );
-    expect((await call('GET', `/v1/companies/${ids.companies.AIP}`, { token: ravi })).status).toBe(
+    expect((await call('GET', `/v1/companies/${ids.companies.ALP}`, { token: rohit })).status).toBe(
       200,
     );
     expect(
-      (await call('GET', `/v1/plants?companyId=${ids.companies.KRM}`, { token: ravi })).body,
+      (await call('GET', `/v1/plants?companyId=${ids.companies.BRM}`, { token: rohit })).body,
     ).toEqual([]);
-    expect((await call('GET', `/v1/plants/${ids.plants.borai}`, { token: ravi })).status).toBe(404);
-    const own = await call('GET', `/v1/plants/${ids.plants.siltara}`, { token: ravi });
-    expect(plantSchema.parse(own.body).name).toBe('Siltara');
-    expect((await call('GET', '/v1/plants?companyId=bad', { token: ravi })).status).toBe(422);
+    expect((await call('GET', `/v1/plants/${ids.plants.ashwood}`, { token: rohit })).status).toBe(404);
+    const own = await call('GET', `/v1/plants/${ids.plants.birchwood}`, { token: rohit });
+    expect(plantSchema.parse(own.body).name).toBe('Birchwood');
+    expect((await call('GET', '/v1/plants?companyId=bad', { token: rohit })).status).toBe(422);
   });
 
   it('create/patch companies: duplicate code, STALE, version bump, 403, cross-tenant 404', async () => {
-    const owner = await as(ids.users.rajesh);
+    const owner = await as(ids.users.rahul);
     const dup = await call('POST', '/v1/companies', {
       token: owner,
       key: true,
-      body: { code: 'AIP', name: 'Dup', gstin: null, orderPrefix: 'SO-D' },
+      body: { code: 'ALP', name: 'Dup', gstin: null, orderPrefix: 'SO-D' },
     });
     expect([dup.status, dup.body.code, dup.body.details[0].path]).toEqual([
       422,
       'VALIDATION',
       ['code'],
     ]);
-    const stalePatch = await call('PATCH', `/v1/companies/${ids.companies.AIP}`, {
+    const stalePatch = await call('PATCH', `/v1/companies/${ids.companies.ALP}`, {
       token: owner,
       body: { name: 'X', version: 7 },
     });
     expect([stalePatch.status, stalePatch.body.code]).toEqual([409, 'STALE']);
-    const ok = await call('PATCH', `/v1/companies/${ids.companies.NAP}`, {
+    const ok = await call('PATCH', `/v1/companies/${ids.companies.DAP}`, {
       token: owner,
       body: { active: false, version: 1 },
     });
     expect(ok.body).toMatchObject({ active: false, version: 2 });
-    const codeClash = await call('PATCH', `/v1/companies/${ids.companies.NAP}`, {
+    const codeClash = await call('PATCH', `/v1/companies/${ids.companies.DAP}`, {
       token: owner,
-      body: { code: 'VSL', version: 2 },
+      body: { code: 'GSL', version: 2 },
     });
     expect(codeClash.body.details[0].path).toEqual(['code']);
     const city = await call('POST', '/v1/companies', {
-      token: await as(ids.users.priya),
+      token: await as(ids.users.pooja),
       key: true,
       body: { code: 'QQ', name: 'Q', gstin: null, orderPrefix: 'SO-Q' },
     });
@@ -309,14 +309,14 @@ describe('org', () => {
   });
 
   it('patch plant and activity log', async () => {
-    const owner = await as(ids.users.rajesh);
-    const res = await call('PATCH', `/v1/plants/${ids.plants.urla}`, {
+    const owner = await as(ids.users.rahul);
+    const res = await call('PATCH', `/v1/plants/${ids.plants.driftwood}`, {
       token: owner,
       body: { location: 'Raipur East', version: 1 },
     });
     expect(res.body).toMatchObject({ location: 'Raipur East', version: 2 });
     expect(
-      (await call('PATCH', `/v1/plants/${ids.plants.urla}`, { token: owner, body: { version: 1 } }))
+      (await call('PATCH', `/v1/plants/${ids.plants.driftwood}`, { token: owner, body: { version: 1 } }))
         .status,
     ).toBe(409);
   });
@@ -327,19 +327,19 @@ describe('users', () => {
     call('POST', '/v1/users', { token, key: true, body });
 
   it('invite rules', async () => {
-    const owner = await as(ids.users.rajesh);
+    const owner = await as(ids.users.rahul);
     const ok = await invite(owner, {
       name: 'New Sup',
-      mobile: '9826100050',
+      mobile: '9100000050',
       role: 'supervisor',
-      plantIds: [ids.plants.urla],
+      plantIds: [ids.plants.driftwood],
     });
     expect(ok.status).toBe(201);
     expect(userSchema.parse(ok.body).status).toBe('invited');
-    for (const plantIds of [[], [ids.plants.urla, ids.plants.tilda]]) {
+    for (const plantIds of [[], [ids.plants.driftwood, ids.plants.cedarwood]]) {
       const bad = await invite(owner, {
         name: 'S',
-        mobile: '9826100051',
+        mobile: '9100000051',
         role: 'supervisor',
         plantIds,
       });
@@ -347,36 +347,36 @@ describe('users', () => {
     }
     const ph = await invite(owner, {
       name: 'PH',
-      mobile: '9826100052',
+      mobile: '9100000052',
       role: 'plant_head',
-      plantIds: [ids.plants.urla, ids.plants.tilda],
+      plantIds: [ids.plants.driftwood, ids.plants.cedarwood],
     });
     expect(ph.status).toBe(201);
     const cs = await invite(owner, {
       name: 'CS',
-      mobile: '9826100053',
+      mobile: '9100000053',
       role: 'city_staff',
-      plantIds: [ids.plants.urla],
+      plantIds: [ids.plants.driftwood],
     });
     expect(cs.body.code).toBe('PLANT_RULE');
     const exists = await invite(owner, {
-      name: 'Priya',
-      mobile: '09826100013',
+      name: 'Pooja',
+      mobile: '09100000013',
       role: 'city_staff',
       plantIds: [],
     });
     expect([exists.status, exists.body.code]).toEqual([409, 'MOBILE_EXISTS']);
     const norm = await invite(owner, {
       name: 'N',
-      mobile: '+91 98261 00099',
+      mobile: '+91 91000 00099',
       role: 'city_staff',
       plantIds: [],
     });
-    expect(norm.body.mobile).toBe('+919826100099');
+    expect(norm.body.mobile).toBe('+919100000099');
     const t = await api.fixtures.createTenant('Other');
     const foreign = await invite(owner, {
       name: 'F',
-      mobile: '9826100054',
+      mobile: '9100000054',
       role: 'supervisor',
       plantIds: [t.plantId],
     });
@@ -384,29 +384,29 @@ describe('users', () => {
   });
 
   it('role change clears plants; last owner protection', async () => {
-    const owner = await as(ids.users.rajesh);
-    const ravi = await call('PATCH', `/v1/users/${ids.users.ravi}`, {
+    const owner = await as(ids.users.rahul);
+    const rohit = await call('PATCH', `/v1/users/${ids.users.rohit}`, {
       token: owner,
       body: { role: 'city_staff', plantIds: [], version: 1 },
     });
-    expect(ravi.body).toMatchObject({ role: 'city_staff', plantIds: [], version: 2 });
-    const raviCompanies = await call('GET', '/v1/companies', { token: await as(ids.users.ravi) });
-    expect(raviCompanies.body).toHaveLength(4);
+    expect(rohit.body).toMatchObject({ role: 'city_staff', plantIds: [], version: 2 });
+    const rohitCompanies = await call('GET', '/v1/companies', { token: await as(ids.users.rohit) });
+    expect(rohitCompanies.body).toHaveLength(4);
 
-    const self = await call('POST', `/v1/users/${ids.users.rajesh}/deactivate`, { token: owner });
+    const self = await call('POST', `/v1/users/${ids.users.rahul}/deactivate`, { token: owner });
     expect([self.status, self.body.code]).toEqual([409, 'LAST_OWNER']);
-    const demote = await call('PATCH', `/v1/users/${ids.users.rajesh}`, {
+    const demote = await call('PATCH', `/v1/users/${ids.users.rahul}`, {
       token: owner,
       body: { role: 'city_staff', version: 1 },
     });
     expect(demote.body.code).toBe('LAST_OWNER');
     await invite(owner, {
       name: 'Second Owner',
-      mobile: '9826100060',
+      mobile: '9100000060',
       role: 'owner',
       plantIds: [],
     });
-    const demoted = await call('PATCH', `/v1/users/${ids.users.rajesh}`, {
+    const demoted = await call('PATCH', `/v1/users/${ids.users.rahul}`, {
       token: owner,
       body: { role: 'city_staff', version: 1 },
     });
@@ -414,15 +414,15 @@ describe('users', () => {
   });
 
   it('deactivate revokes refresh; reactivate', async () => {
-    const owner = await as(ids.users.rajesh);
-    const priya = await signIn('9826100013');
-    const d = await call('POST', `/v1/users/${ids.users.priya}/deactivate`, { token: owner });
+    const owner = await as(ids.users.rahul);
+    const pooja = await signIn('9100000013');
+    const d = await call('POST', `/v1/users/${ids.users.pooja}/deactivate`, { token: owner });
     expect(d.body).toMatchObject({ active: false, status: 'inactive' });
     const r = await call('POST', '/v1/auth/refresh', {
-      body: { refreshToken: priya.refreshToken, deviceId: DEV },
+      body: { refreshToken: pooja.refreshToken, deviceId: DEV },
     });
     expect(r.status).toBe(401);
-    const re = await call('POST', `/v1/users/${ids.users.priya}/reactivate`, { token: owner });
+    const re = await call('POST', `/v1/users/${ids.users.pooja}/reactivate`, { token: owner });
     expect(re.body).toMatchObject({ active: true, status: 'active' });
     expect((await call('POST', `/v1/users/${RANDOM_ID}/reactivate`, { token: owner })).status).toBe(
       404,
@@ -432,13 +432,13 @@ describe('users', () => {
 
 describe('me, meta, settings, redaction', () => {
   it('preferences persist across sign-in', async () => {
-    const p = await signIn('9826100014');
+    const p = await signIn('9100000014');
     const patched = await call('PATCH', '/v1/me/preferences', {
       token: p.accessToken,
       body: { unitBasis: 'kg' },
     });
     expect(meSchema.parse(patched.body).preferences.unitBasis).toBe('kg');
-    const again = await as(ids.users.ravi);
+    const again = await as(ids.users.rohit);
     expect((await call('GET', '/v1/me', { token: again })).body.preferences).toEqual({
       unitBasis: 'kg',
     });
@@ -454,7 +454,7 @@ describe('me, meta, settings, redaction', () => {
   });
 
   it('settings', async () => {
-    const owner = await as(ids.users.rajesh);
+    const owner = await as(ids.users.rahul);
     expect((await call('GET', '/v1/settings', { token: owner })).body).toEqual(
       DEFAULT_TENANT_SETTINGS,
     );
@@ -464,7 +464,7 @@ describe('me, meta, settings, redaction', () => {
     });
     expect(p.body.completionToleranceKg).toBe(500);
     expect(
-      (await call('GET', '/v1/settings', { token: await as(ids.users.ravi) })).body
+      (await call('GET', '/v1/settings', { token: await as(ids.users.rohit) })).body
         .completionToleranceKg,
     ).toBe(500);
     expect(
@@ -473,7 +473,7 @@ describe('me, meta, settings, redaction', () => {
     ).toBe(422);
     expect((await call('PATCH', '/v1/settings', { token: owner, body: [] })).status).toBe(422);
     expect(
-      (await call('PATCH', '/v1/settings', { token: await as(ids.users.priya), body: {} })).status,
+      (await call('PATCH', '/v1/settings', { token: await as(ids.users.pooja), body: {} })).status,
     ).toBe(403);
     const t = await api.fixtures.createTenant('Fresh');
     const fresh = await signIn(t.ownerMobile);

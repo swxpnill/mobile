@@ -70,7 +70,7 @@ export function RequestVehicleSheet(props: Props) {
 }
 
 const firstWord = (s: string) => s.trim().split(/\s+/)[0] ?? s;
-/** "+91 98261 00501" for a mobile, "+91 712 255 1234" for a landline. */
+/** "+91 91000 00501" for a mobile, "+91 712 255 1234" for a landline. */
 const shownNumber = (n: string) => {
   const mobile = normalizeIndianMobile(n);
   if (mobile) return formatMobile(mobile);
@@ -83,7 +83,7 @@ export const splitProduct = (name: string) => {
   return { product, size: size.join(' · ') };
 };
 const partyLabel = (p: { name: string; city: string }) => (p.city ? `${p.name}, ${p.city}` : p.name);
-/** "AIP", "AIP or KRM", "AIP, KRM or VSL". */
+/** "ALP", "ALP or BRM", "ALP, BRM or GSL". */
 const orList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
 
 /** The party's first WhatsApp number, else its first number, else none saved. */

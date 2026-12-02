@@ -28,7 +28,7 @@ import {
 import { CANVAS_ORDER, createOrder } from './orders.contract.ts';
 
 const P = SAMPLE_MASTERS.ids.parties;
-const BROKER = P.rkAgarwal;
+const BROKER = P.rkMehra;
 
 const payBody = (over: Record<string, unknown>, now: number) => ({
   paidRupees: 10_000,
@@ -47,12 +47,12 @@ const ledger = async (t: ContractTarget, token: string, query = '', id = BROKER)
 const paths = (body: unknown) =>
   validationDetailsSchema.parse((body as { details: unknown }).details).map((d) => d.path);
 
-/** Two single-line orders for R.K. Agarwal, each with one dispatched truck (24,180 kg, 30,120 kg). */
+/** Two single-line orders for R.K. Mehra, each with one dispatched truck (24,180 kg, 30,120 kg). */
 export async function twoOrders(t: ContractTarget) {
-  const owner = await tokenFor(t, PEOPLE.rajesh);
+  const owner = await tokenFor(t, PEOPLE.rahul);
   const lines = CANVAS_ORDER.subOrders[0]!.lines;
   const make = async (line: (typeof lines)[number], netKg: number, vehicleNo: string) => {
-    const body = { ...CANVAS_ORDER, subOrders: [{ companyId: COMPANY.AIP, lines: [line] }] };
+    const body = { ...CANVAS_ORDER, subOrders: [{ companyId: COMPANY.ALP, lines: [line] }] };
     const order = expectOk(await createOrder(t, owner, body), orderSchema, 201);
     const sub = order.subOrders[0]!;
     const orderLine = sub.lines[0]!;
@@ -262,7 +262,7 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const { owner } = await twoOrders(t);
       const paid = expectOk(await pay(t, owner), paymentResultSchema, 201);
-      for (const who of [PEOPLE.kiran, PEOPLE.ravi]) {
+      for (const who of [PEOPLE.kavya, PEOPLE.rohit]) {
         const token = await tokenFor(t, who);
         expectError(await call(t, 'GET', '/v1/brokers/dues', { token }), 403, 'FORBIDDEN');
         expectError(await call(t, 'GET', `/v1/brokers/${BROKER}/ledger`, { token }), 403, 'FORBIDDEN');
@@ -274,13 +274,13 @@ export function register(factory: TargetFactory): void {
         expectError(await pay(t, token), 403, 'FORBIDDEN');
         expectError(await reverse(t, token, paid.entry.id), 403, 'FORBIDDEN');
       }
-      const priya = await tokenFor(t, PEOPLE.priya);
-      expect((await ledger(t, priya)).summary.dueRupees).toBe(4_899);
-      const p2 = expectOk(await pay(t, priya, { paidRupees: 100, tdsRupees: 0 }), paymentResultSchema, 201);
-      expectOk(await reverse(t, priya, p2.entry.id), paymentResultSchema, 201);
+      const pooja = await tokenFor(t, PEOPLE.pooja);
+      expect((await ledger(t, pooja)).summary.dueRupees).toBe(4_899);
+      const p2 = expectOk(await pay(t, pooja, { paidRupees: 100, tdsRupees: 0 }), paymentResultSchema, 201);
+      expectOk(await reverse(t, pooja, p2.entry.id), paymentResultSchema, 201);
 
-      expectError(await pay(t, owner, {}, newKey(), P.shubham), 404, 'NOT_FOUND');
-      expectError(await call(t, 'GET', `/v1/brokers/${P.shubham}/ledger`, { token: owner }), 404, 'NOT_FOUND');
+      expectError(await pay(t, owner, {}, newKey(), P.sunrise), 404, 'NOT_FOUND');
+      expectError(await call(t, 'GET', `/v1/brokers/${P.sunrise}/ledger`, { token: owner }), 404, 'NOT_FOUND');
       expectError(await call(t, 'GET', `/v1/brokers/${RANDOM_ID}/ledger`, { token: owner }), 404, 'NOT_FOUND');
       const other = await t.fixtures.createTenant('Other Group');
       const theirs = await tokenFor(t, { mobile: other.ownerMobile });

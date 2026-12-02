@@ -44,7 +44,7 @@ export const GSTIN_STATES: Readonly<Record<string, string>> = {
 const FORMAT = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/** Upper case, no spaces: what people type ("27aakfs 1234l1z5") becomes the stored form. */
+/** Upper case, no spaces: what people type ("27aaafs 1005s1z5") becomes the stored form. */
 export function normalizeGstin(v: string): string {
   return v.replace(/\s+/g, '').toUpperCase();
 }

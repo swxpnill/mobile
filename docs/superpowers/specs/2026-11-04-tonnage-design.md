@@ -339,7 +339,7 @@ TanStack Query for server data; query keys include the unit filter (`companyId |
 10. **Needs attention** (owner): list of rejected weighments with restore / dismiss.
 
 ### 8.4 UI system
-- Tokens copied from the canvas: light and Graphite dark palettes (`bg, card, ctl, act, bd, bd2, tx, tx2, tx3, inv, br/brt/brs, vi/vis, ok/okt/oks, wnt/wns, dgt/dgs`), unit tag colours (AIP/VSL/KRM/NAP → per-company colour slot). Inter 400/500/600, tabular numerals; Large text ×1.15.
+- Tokens copied from the canvas: light and Graphite dark palettes (`bg, card, ctl, act, bd, bd2, tx, tx2, tx3, inv, br/brt/brs, vi/vis, ok/okt/oks, wnt/wns, dgt/dgs`), unit tag colours (ALP/GSL/BRM/DAP → per-company colour slot). Inter 400/500/600, tabular numerals; Large text ×1.15.
 - Components: `Screen`, `Header`, `TabBar`, `Group`/`Row`, `Badge(kind)`, `UnitTag`, `Chip`, `ProgressBar`, `Button(primary|secondary|danger)`, `Sheet`, `Keypad`, `SegmentedControl`, `OtpInput`, `MoneyText`, `QtyText`, `EmptyState`.
 - Formatters (shared): quantity and rate follow the user's unit basis (§5.6) — MT always 3 decimals, kg whole numbers with Indian grouping; ₹ Indian grouping (₹1,46,000) and short (₹38.64 L, ₹1.46 Cr); IST relative dates.
 - Tablet (≥ 768 dp): Orders and Dispatch use the split view; other screens responsive single column.
@@ -359,7 +359,7 @@ Push (Expo) for: new order for my plant, truck assigned, dispatched, aged orders
 - Migrations: drizzle-kit generated, reviewed, forward-only; destructive changes via expand → contract.
 - Backups: provider history + nightly `pg_dump` via GitHub Actions cron to private storage, 30-day retention. Data region decision required before go-live.
 - App updates: EAS Update for JS; `/meta.minSupportedVersion` forces store update for breaking changes. Minimum Android 9.
-- Seed script with the canvas sample world (Aarav AIP, Vrinda VSL, Kalinga KRM, Nandan NAP; Shubham Traders; R.K. Agarwal; Shree Ganesh Roadlines) for demos and E2E.
+- Seed script with the canvas sample world (Alpha ALP, Gamma GSL, Beta BRM, Delta DAP; Sunrise Traders; R.K. Mehra; Shree Ganesh Roadlines) for demos and E2E.
 
 ## 10. Testing
 

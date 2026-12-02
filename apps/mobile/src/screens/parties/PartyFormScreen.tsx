@@ -393,7 +393,7 @@ function AddRow({ label, onPress }: { label: string; onPress(): void }) {
 }
 
 function gstinHint(check: ReturnType<typeof checkGstin> | null, typed: string): string {
-  if (typed.trim() === '') return '15 characters, e.g. 27AAKFS1234L1Z5. Leave empty if not registered.';
+  if (typed.trim() === '') return '15 characters, e.g. 27AAAFS1005S1Z5. Leave empty if not registered.';
   if (!check) return `${typed.replace(/\s/g, '').length} of 15 characters`;
   if (!check.ok) return check.reason === 'state' ? 'Unknown state code' : 'Not a GSTIN shape';
   return check.checksumOk ? `Valid · ${check.state}` : `${check.state} · check digit doesn’t match — double-check`;

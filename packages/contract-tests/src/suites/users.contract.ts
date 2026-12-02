@@ -37,13 +37,13 @@ export function register(factory: TargetFactory): void {
     describe('invite and the plant rule', () => {
       it('invite supervisor with 1 plant → 201 status invited; 0 or 2 plants → 422 PLANT_RULE', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         const ok = expectOk(
           await invite(t, owner, {
-            name: 'Naveen Sahu',
-            mobile: '9826100050',
+            name: 'Naveen Nair',
+            mobile: '9100000050',
             role: 'supervisor',
-            plantIds: [PLANT.urla],
+            plantIds: [PLANT.driftwood],
           }),
           userSchema,
           201,
@@ -51,14 +51,14 @@ export function register(factory: TargetFactory): void {
         expect(ok).toMatchObject({
           status: 'invited',
           active: true,
-          plantIds: [PLANT.urla],
+          plantIds: [PLANT.driftwood],
           version: 1,
         });
-        for (const plantIds of [[], [PLANT.urla, PLANT.tilda]]) {
+        for (const plantIds of [[], [PLANT.driftwood, PLANT.cedarwood]]) {
           expectError(
             await invite(t, owner, {
               name: 'S',
-              mobile: '9826100051',
+              mobile: '9100000051',
               role: 'supervisor',
               plantIds,
             }),
@@ -70,13 +70,13 @@ export function register(factory: TargetFactory): void {
 
       it('plant_head 2 plants ok, 0 plants → PLANT_RULE; city_staff or owner with a plant → 422 PLANT_RULE', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectOk(
           await invite(t, owner, {
             name: 'PH',
-            mobile: '9826100052',
+            mobile: '9100000052',
             role: 'plant_head',
-            plantIds: [PLANT.urla, PLANT.tilda],
+            plantIds: [PLANT.driftwood, PLANT.cedarwood],
           }),
           userSchema,
           201,
@@ -84,7 +84,7 @@ export function register(factory: TargetFactory): void {
         expectError(
           await invite(t, owner, {
             name: 'PH0',
-            mobile: '9826100055',
+            mobile: '9100000055',
             role: 'plant_head',
             plantIds: [],
           }),
@@ -95,9 +95,9 @@ export function register(factory: TargetFactory): void {
           expectError(
             await invite(t, owner, {
               name: 'X',
-              mobile: '9826100053',
+              mobile: '9100000053',
               role,
-              plantIds: [PLANT.urla],
+              plantIds: [PLANT.driftwood],
             }),
             422,
             'PLANT_RULE',
@@ -105,13 +105,13 @@ export function register(factory: TargetFactory): void {
         }
       });
 
-      it('Review Focus 2: invite "09826100013" (Priya exists) → 409 MOBILE_EXISTS; "+91 98261 00099" stored as "+919826100099"', async () => {
+      it('Review Focus 2: invite "09100000013" (Pooja exists) → 409 MOBILE_EXISTS; "+91 91000 00099" stored as "+919100000099"', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
-        for (const mobile of ['09826100013', '9826100013', '+91 98261 00013', '919826100013']) {
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        for (const mobile of ['09100000013', '9100000013', '+91 91000 00013', '919100000013']) {
           expectError(
             await invite(t, owner, {
-              name: 'Priya again',
+              name: 'Pooja again',
               mobile,
               role: 'city_staff',
               plantIds: [],
@@ -123,27 +123,27 @@ export function register(factory: TargetFactory): void {
         const created = expectOk(
           await invite(t, owner, {
             name: 'Neha',
-            mobile: '+91 98261 00099',
+            mobile: '+91 91000 00099',
             role: 'city_staff',
             plantIds: [],
           }),
           userSchema,
           201,
         );
-        expect(created.mobile).toBe('+919826100099');
+        expect(created.mobile).toBe('+919100000099');
       });
 
       it('Review Focus 2: every typed shape of a number signs in as the same user; bad numbers rejected', async () => {
         const t = target();
-        for (const mobile of ['+91 98261 00012', '9826100012', '09826100012', '919826100012']) {
+        for (const mobile of ['+91 91000 00012', '9100000012', '09100000012', '919100000012']) {
           const pair = await signIn(t, mobile);
           const me = expectOk(
             await call(t, 'GET', '/v1/me', { token: pair.accessToken }),
             meSchema,
           );
-          expect(me).toMatchObject({ id: PEOPLE.rajesh.id, mobile: '+919826100012' });
+          expect(me).toMatchObject({ id: PEOPLE.rahul.id, mobile: '+919100000012' });
         }
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         for (const mobile of ['12345', '5826012345']) {
           const err = expectError(
             await invite(t, owner, { name: 'Bad', mobile, role: 'city_staff', plantIds: [] }),
@@ -157,11 +157,11 @@ export function register(factory: TargetFactory): void {
       it('plantIds from another tenant → 404', async () => {
         const t = target();
         const other = await t.fixtures.createTenant('Other Group');
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectError(
           await invite(t, owner, {
             name: 'F',
-            mobile: '9826100054',
+            mobile: '9100000054',
             role: 'supervisor',
             plantIds: [other.plantId],
           }),
@@ -172,12 +172,12 @@ export function register(factory: TargetFactory): void {
 
       it('city_staff cannot list or invite users → 403', async () => {
         const t = target();
-        const priya = await tokenFor(t, PEOPLE.priya);
-        expectError(await call(t, 'GET', '/v1/users', { token: priya }), 403, 'FORBIDDEN');
+        const pooja = await tokenFor(t, PEOPLE.pooja);
+        expectError(await call(t, 'GET', '/v1/users', { token: pooja }), 403, 'FORBIDDEN');
         expectError(
-          await invite(t, priya, {
+          await invite(t, pooja, {
             name: 'X',
-            mobile: '9826100056',
+            mobile: '9100000056',
             role: 'city_staff',
             plantIds: [],
           }),
@@ -188,12 +188,12 @@ export function register(factory: TargetFactory): void {
     });
 
     describe('roles and status', () => {
-      it('change Ravi supervisor → city_staff with plantIds [] → plants cleared, he now sees all companies', async () => {
+      it('change Rohit supervisor → city_staff with plantIds [] → plants cleared, he now sees all companies', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
-        const before = await userById(t, owner, PEOPLE.ravi.id);
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const before = await userById(t, owner, PEOPLE.rohit.id);
         const after = expectOk(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.ravi.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rohit.id}`, {
             token: owner,
             body: { role: 'city_staff', plantIds: [], version: before.version },
           }),
@@ -205,7 +205,7 @@ export function register(factory: TargetFactory): void {
           version: before.version + 1,
         });
         const list = expectOk(
-          await call(t, 'GET', '/v1/companies', { token: await tokenFor(t, PEOPLE.ravi) }),
+          await call(t, 'GET', '/v1/companies', { token: await tokenFor(t, PEOPLE.rohit) }),
           z.array(companySchema),
         );
         expect(list).toHaveLength(4);
@@ -213,9 +213,9 @@ export function register(factory: TargetFactory): void {
 
       it('role change that breaks the plant rule → 422 PLANT_RULE (supervisor → plant_head with no plants)', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectError(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.ravi.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rohit.id}`, {
             token: owner,
             body: { role: 'plant_head', plantIds: [], version: 1 },
           }),
@@ -226,9 +226,9 @@ export function register(factory: TargetFactory): void {
 
       it('PATCH user with a stale version → 409 STALE', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectError(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.ravi.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rohit.id}`, {
             token: owner,
             body: { name: 'R', version: 9 },
           }),
@@ -237,16 +237,16 @@ export function register(factory: TargetFactory): void {
         );
       });
 
-      it('Review Focus 1: Rajesh deactivates himself → 409 LAST_OWNER; demote → 409 LAST_OWNER; with a second owner, allowed', async () => {
+      it('Review Focus 1: Rahul deactivates himself → 409 LAST_OWNER; demote → 409 LAST_OWNER; with a second owner, allowed', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectError(
-          await call(t, 'POST', `/v1/users/${PEOPLE.rajesh.id}/deactivate`, { token: owner }),
+          await call(t, 'POST', `/v1/users/${PEOPLE.rahul.id}/deactivate`, { token: owner }),
           409,
           'LAST_OWNER',
         );
         expectError(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.rajesh.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rahul.id}`, {
             token: owner,
             body: { role: 'city_staff', version: 1 },
           }),
@@ -256,8 +256,8 @@ export function register(factory: TargetFactory): void {
 
         const second = expectOk(
           await invite(t, owner, {
-            name: 'Sunita Agrawal',
-            mobile: '9826100060',
+            name: 'Sunita Mehta',
+            mobile: '9100000060',
             role: 'owner',
             plantIds: [],
           }),
@@ -265,7 +265,7 @@ export function register(factory: TargetFactory): void {
           201,
         );
         const demoted = expectOk(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.rajesh.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rahul.id}`, {
             token: owner,
             body: { role: 'city_staff', version: 1 },
           }),
@@ -282,13 +282,13 @@ export function register(factory: TargetFactory): void {
         );
       });
 
-      it('Review Focus 1: a deactivated second owner does not count — Rajesh is still the last active owner', async () => {
+      it('Review Focus 1: a deactivated second owner does not count — Rahul is still the last active owner', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         const second = expectOk(
           await invite(t, owner, {
-            name: 'Sunita Agrawal',
-            mobile: '9826100060',
+            name: 'Sunita Mehta',
+            mobile: '9100000060',
             role: 'owner',
             plantIds: [],
           }),
@@ -300,7 +300,7 @@ export function register(factory: TargetFactory): void {
           userSchema,
         );
         expectError(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.rajesh.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rahul.id}`, {
             token: owner,
             body: { role: 'city_staff', version: 1 },
           }),
@@ -308,19 +308,19 @@ export function register(factory: TargetFactory): void {
           'LAST_OWNER',
         );
         expectError(
-          await call(t, 'POST', `/v1/users/${PEOPLE.rajesh.id}/deactivate`, { token: owner }),
+          await call(t, 'POST', `/v1/users/${PEOPLE.rahul.id}/deactivate`, { token: owner }),
           409,
           'LAST_OWNER',
         );
       });
 
-      it('a role change applies to tokens already issued: demoted Rajesh’s old token → 403 on admin routes', async () => {
+      it('a role change applies to tokens already issued: demoted Rahul’s old token → 403 on admin routes', async () => {
         const t = target();
-        const rajesh = await tokenFor(t, PEOPLE.rajesh);
+        const rahul = await tokenFor(t, PEOPLE.rahul);
         expectOk(
-          await invite(t, rajesh, {
-            name: 'Sunita Agrawal',
-            mobile: '9826100060',
+          await invite(t, rahul, {
+            name: 'Sunita Mehta',
+            mobile: '9100000060',
             role: 'owner',
             plantIds: [],
           }),
@@ -328,80 +328,80 @@ export function register(factory: TargetFactory): void {
           201,
         );
         expectOk(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.rajesh.id}`, {
-            token: rajesh,
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rahul.id}`, {
+            token: rahul,
             body: { role: 'city_staff', version: 1 },
           }),
           userSchema,
         );
-        expectError(await call(t, 'GET', '/v1/users', { token: rajesh }), 403, 'FORBIDDEN');
-        const me = expectOk(await call(t, 'GET', '/v1/me', { token: rajesh }), meSchema);
+        expectError(await call(t, 'GET', '/v1/users', { token: rahul }), 403, 'FORBIDDEN');
+        const me = expectOk(await call(t, 'GET', '/v1/me', { token: rahul }), meSchema);
         expect(me.role).toBe('city_staff');
       });
 
-      it('a plant change applies to tokens already issued: Ravi moved to Borai sees KRM, not AIP', async () => {
+      it('a plant change applies to tokens already issued: Rohit moved to Ashwood sees BRM, not ALP', async () => {
         const t = target();
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const before = expectOk(
-          await call(t, 'GET', '/v1/companies', { token: ravi }),
+          await call(t, 'GET', '/v1/companies', { token: rohit }),
           z.array(companySchema),
         );
-        expect(before.map((c) => c.code)).toEqual(['AIP']);
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        expect(before.map((c) => c.code)).toEqual(['ALP']);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectOk(
-          await call(t, 'PATCH', `/v1/users/${PEOPLE.ravi.id}`, {
+          await call(t, 'PATCH', `/v1/users/${PEOPLE.rohit.id}`, {
             token: owner,
-            body: { plantIds: [PLANT.borai], version: 1 },
+            body: { plantIds: [PLANT.ashwood], version: 1 },
           }),
           userSchema,
         );
         const list = expectOk(
-          await call(t, 'GET', '/v1/companies', { token: ravi }),
+          await call(t, 'GET', '/v1/companies', { token: rohit }),
           z.array(companySchema),
         );
-        expect(list.map((c) => c.code)).toEqual(['KRM']);
+        expect(list.map((c) => c.code)).toEqual(['BRM']);
         expectError(
-          await call(t, 'GET', `/v1/plants/${PLANT.siltara}`, { token: ravi }),
+          await call(t, 'GET', `/v1/plants/${PLANT.birchwood}`, { token: rohit }),
           404,
           'NOT_FOUND',
         );
       });
 
-      it('Deepak status invited; signing in alone keeps it invited; accepting → active', async () => {
+      it('Dinesh status invited; signing in alone keeps it invited; accepting → active', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
-        expect((await userById(t, owner, PEOPLE.deepak.id)).status).toBe('invited');
-        const deepak = await personSignIn(t, PEOPLE.deepak.mobile);
-        expect((await userById(t, owner, PEOPLE.deepak.id)).status).toBe('invited');
-        expect(deepak.session.invitations.map((i) => i.id)).toEqual([PEOPLE.deepak.id]);
-        await call(t, 'POST', `/v1/invitations/${PEOPLE.deepak.id}/accept`, { token: deepak.accessToken });
-        expect((await userById(t, owner, PEOPLE.deepak.id)).status).toBe('active');
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('invited');
+        const dinesh = await personSignIn(t, PEOPLE.dinesh.mobile);
+        expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('invited');
+        expect(dinesh.session.invitations.map((i) => i.id)).toEqual([PEOPLE.dinesh.id]);
+        await call(t, 'POST', `/v1/invitations/${PEOPLE.dinesh.id}/accept`, { token: dinesh.accessToken });
+        expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('active');
       });
 
       it('deactivate → inactive and refresh revoked; reactivate → active and can sign in again', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
-        const priya = await signIn(t, PEOPLE.priya.mobile);
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const pooja = await signIn(t, PEOPLE.pooja.mobile);
         const off = expectOk(
-          await call(t, 'POST', `/v1/users/${PEOPLE.priya.id}/deactivate`, { token: owner }),
+          await call(t, 'POST', `/v1/users/${PEOPLE.pooja.id}/deactivate`, { token: owner }),
           userSchema,
         );
         expect(off).toMatchObject({ active: false, status: 'inactive' });
         expectError(
           await call(t, 'POST', '/v1/auth/refresh', {
-            body: { refreshToken: priya.refreshToken, deviceId: DEVICE_A },
+            body: { refreshToken: pooja.refreshToken, deviceId: DEVICE_A },
           }),
           401,
           'UNAUTHENTICATED',
         );
         const on = expectOk(
-          await call(t, 'POST', `/v1/users/${PEOPLE.priya.id}/reactivate`, { token: owner }),
+          await call(t, 'POST', `/v1/users/${PEOPLE.pooja.id}/reactivate`, { token: owner }),
           userSchema,
         );
         expect(on).toMatchObject({ active: true, status: 'active' });
         expectOk(
           await call(t, 'GET', '/v1/me', {
-            token: (await signIn(t, PEOPLE.priya.mobile)).accessToken,
+            token: (await signIn(t, PEOPLE.pooja.mobile)).accessToken,
           }),
           meSchema,
         );
@@ -410,7 +410,7 @@ export function register(factory: TargetFactory): void {
       it('deactivate or reactivate an unknown or foreign user → 404', async () => {
         const t = target();
         const other = await t.fixtures.createTenant('Other Group');
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectError(
           await call(t, 'POST', `/v1/users/${RANDOM_ID}/deactivate`, { token: owner }),
           404,

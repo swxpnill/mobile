@@ -5,7 +5,7 @@ import { seed } from '../src/db/seed.ts';
 import * as digest from '../src/services/notify/digest.ts';
 import { TEST_NOW, bearerFor, buildTestApp, closeTestApps, type TestApp } from './helpers.ts';
 import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
-import { createMasters, krmOrder } from './support/masters.ts';
+import { createMasters, brmOrder } from './support/masters.ts';
 import { apiSide } from './support/parity.ts';
 
 afterEach(() => {
@@ -38,9 +38,9 @@ function toIst(days: number, hh: number, mm: number): void {
 }
 
 async function bookOrder(): Promise<void> {
-  const headers = await bearerFor(t, T, U.rajesh);
+  const headers = await bearerFor(t, T, U.rahul);
   const side = apiSide(t, () => headers);
-  const res = await side.call('POST', '/v1/orders', { body: krmOrder(await createMasters(side)) });
+  const res = await side.call('POST', '/v1/orders', { body: brmOrder(await createMasters(side)) });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
 }
 
@@ -59,25 +59,25 @@ describe('the aged-orders digest (B4 Task 4)', () => {
   it('none at 08:59 IST; one at 09:00 for owner and city staff only; still one three hours later', async () => {
     await bookOrder();
     toIst(12, 8, 59);
-    expect(await aged(U.rajesh)).toEqual([]);
+    expect(await aged(U.rahul)).toEqual([]);
 
     clock.advance(MINUTE);
-    const mine = await aged(U.rajesh);
+    const mine = await aged(U.rahul);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.data).toMatchObject({ count: 1, days: 10 });
     expect(mine[0]!.deepLink).toBe('/orders?aged=1');
-    expect(await aged(U.priya)).toHaveLength(1);
-    expect(await aged(U.kiran)).toEqual([]);
-    expect(await digestRows()).toEqual([U.rajesh, U.priya, U.amit].sort());
+    expect(await aged(U.pooja)).toHaveLength(1);
+    expect(await aged(U.kavya)).toEqual([]);
+    expect(await digestRows()).toEqual([U.rahul, U.pooja, U.anil].sort());
 
     clock.advance(3 * 60 * MINUTE);
-    expect(await aged(U.rajesh)).toHaveLength(1);
+    expect(await aged(U.rahul)).toHaveLength(1);
     expect(await digestRows()).toHaveLength(3);
   });
 
   it('no aged order: the day is claimed and nothing is written', async () => {
     toIst(1, 9, 30);
-    expect(await aged(U.rajesh)).toEqual([]);
+    expect(await aged(U.rahul)).toEqual([]);
     const claims = await t.ownerDb.$client.query(`select tenant_id, ist_date::text as day from digest_runs`);
     expect(claims.rows).toEqual([{ tenant_id: T, day: istDateOf(clock.now()) }]);
     expect(await digestRows()).toEqual([]);
@@ -112,7 +112,7 @@ describe('the aged-orders digest (B4 Task 4)', () => {
     await bookOrder();
     toIst(12, 9, 0);
     const spy = vi.spyOn(digest, 'maybeRunDigest').mockRejectedValue(new Error('digest down'));
-    const res = await t.app.inject({ method: 'GET', url: '/v1/notifications', headers: await bearerFor(t, T, U.rajesh) });
+    const res = await t.app.inject({ method: 'GET', url: '/v1/notifications', headers: await bearerFor(t, T, U.rahul) });
     expect(res.statusCode, res.body).toBe(200);
     expect(spy).toHaveBeenCalled();
     expect(await digestRows()).toEqual([]);

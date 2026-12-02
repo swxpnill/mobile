@@ -132,10 +132,10 @@ afterEach(() => client.clear());
 // ── Invite ───────────────────────────────────────────────────────────────────────────────────────
 
 describe('Invite user', () => {
-  beforeEach(() => signInAs('9826100012'));
+  beforeEach(() => signInAs('9100000012'));
 
   async function fillNameAndMobile(mobile = '99261 44508') {
-    await fireEvent.changeText(screen.getByLabelText('Full name'), 'Deepak Kumar');
+    await fireEvent.changeText(screen.getByLabelText('Full name'), 'Dinesh Kumar');
     await fireEvent.changeText(screen.getByLabelText('Mobile number'), mobile);
   }
 
@@ -146,25 +146,25 @@ describe('Invite user', () => {
     await fireEvent.press(screen.getByRole('radio', { name: /Loading supervisor/ }));
     expect(await screen.findByText('Plant access')).toBeOnTheScreen();
     // Radios (single choice), one per active plant, with the supervisor count.
-    const tilda = await screen.findByRole('radio', { name: /Nandan Alloys · Tilda/ });
-    expect(screen.getAllByRole('radio', { name: /· (Siltara|Urla|Borai|Tilda)/ })).toHaveLength(4);
+    const cedarwood = await screen.findByRole('radio', { name: /Delta Alloys · Cedarwood/ });
+    expect(screen.getAllByRole('radio', { name: /· (Birchwood|Driftwood|Ashwood|Cedarwood)/ })).toHaveLength(4);
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.getByRole('button', { name: 'Send invite' })).toBeDisabled();
 
-    await fireEvent.press(tilda);
+    await fireEvent.press(cedarwood);
     expect(screen.getByRole('button', { name: 'Send invite' })).toBeEnabled();
     // Picking another plant replaces the first: still exactly one.
-    await fireEvent.press(screen.getByRole('radio', { name: /Kalinga Rolling · Borai/ }));
-    expect(screen.getByRole('radio', { name: /Nandan Alloys · Tilda/ })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: /Beta Rolling · Ashwood/ }));
+    expect(screen.getByRole('radio', { name: /Delta Alloys · Cedarwood/ })).not.toBeChecked();
   });
 
-  it('preview shows "✓ See trucks assigned to Nandan · Tilda" after picking Tilda', async () => {
+  it('preview shows "✓ See trucks assigned to Delta · Cedarwood" after picking Cedarwood', async () => {
     await wrap(<InviteScreen />);
     await fillNameAndMobile();
     await fireEvent.press(screen.getByRole('radio', { name: /Loading supervisor/ }));
-    await fireEvent.press(await screen.findByRole('radio', { name: /Nandan Alloys · Tilda/ }));
-    expect(screen.getByText('Deepak will be able to')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Can: See trucks assigned to Nandan · Tilda')).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('radio', { name: /Delta Alloys · Cedarwood/ }));
+    expect(screen.getByText('Dinesh will be able to')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Can: See trucks assigned to Delta · Cedarwood')).toBeOnTheScreen();
     expect(
       screen.getByLabelText('Cannot: See rates, order values or broker money'),
     ).toBeOnTheScreen();
@@ -176,16 +176,16 @@ describe('Invite user', () => {
     await fireEvent.press(screen.getByRole('radio', { name: /Plant head/ }));
     const boxes = await screen.findAllByRole('checkbox');
     expect(boxes).toHaveLength(4);
-    await fireEvent.press(screen.getByRole('checkbox', { name: /Aarav Ispat · Siltara/ }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: /Nandan Alloys · Tilda/ }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /Alpha Ispat · Birchwood/ }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /Delta Alloys · Cedarwood/ }));
     expect(
-      screen.getByLabelText('Can: See orders and dispatch of Aarav · Siltara and Nandan · Tilda'),
+      screen.getByLabelText('Can: See orders and dispatch of Alpha · Birchwood and Delta · Cedarwood'),
     ).toBeOnTheScreen();
   });
 
   it('MOBILE_EXISTS renders under the mobile field', async () => {
     await wrap(<InviteScreen />);
-    await fillNameAndMobile('98261 00013'); // Priya's number
+    await fillNameAndMobile('91000 00013'); // Pooja's number
     await fireEvent.press(screen.getByRole('radio', { name: /City staff/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Send invite' }));
     expect(await screen.findByText('This number already has an account')).toBeOnTheScreen();
@@ -208,9 +208,9 @@ describe('Invite user', () => {
     const users = (await asOtherPhone({ method: 'GET', path: '/v1/users' })).body as {
       name: string;
     }[];
-    expect(users.filter((u) => u.name === 'Deepak Kumar')).toHaveLength(1);
+    expect(users.filter((u) => u.name === 'Dinesh Kumar')).toHaveLength(1);
     expect(
-      await screen.findByText('Deepak Kumar can now sign in with +91 99261 44508'),
+      await screen.findByText('Dinesh Kumar can now sign in with +91 99261 44508'),
     ).toBeOnTheScreen();
   });
 });
@@ -218,15 +218,15 @@ describe('Invite user', () => {
 // ── Users list and detail ────────────────────────────────────────────────────────────────────────
 
 describe('Users & roles', () => {
-  beforeEach(() => signInAs('9826100012'));
+  beforeEach(() => signInAs('9100000012'));
 
   it('lists people with scope line and role badge, invited shown; Roles tab explains each role', async () => {
     await wrap(<UsersScreen />);
-    const ravi = await screen.findByRole('button', { name: /Ravi Verma/ });
-    expect(within(ravi).getByText('Aarav · Siltara only · +91 98261 00014')).toBeOnTheScreen();
-    expect(within(ravi).getByText('Supervisor')).toBeOnTheScreen(); // short badge in the list
-    const rajesh = screen.getByRole('button', { name: /Rajesh Agrawal/ });
-    expect(within(rajesh).getByText(/All units · \+91/)).toBeOnTheScreen();
+    const rohit = await screen.findByRole('button', { name: /Rohit Singh/ });
+    expect(within(rohit).getByText('Alpha · Birchwood only · +91 91000 00014')).toBeOnTheScreen();
+    expect(within(rohit).getByText('Supervisor')).toBeOnTheScreen(); // short badge in the list
+    const rahul = screen.getByRole('button', { name: /Rahul Mehta/ });
+    expect(within(rahul).getByText(/All units · \+91/)).toBeOnTheScreen();
     expect(screen.getAllByText('Invited').length).toBeGreaterThan(0);
 
     await fireEvent.press(screen.getByRole('radio', { name: /^Roles/ }));
@@ -235,51 +235,51 @@ describe('Users & roles', () => {
   });
 
   it('detail: change a supervisor to plant head with two plants', async () => {
-    await wrap(<UserDetailScreen id={ids.users.ravi} />);
+    await wrap(<UserDetailScreen id={ids.users.rohit} />);
     await fireEvent.press(await screen.findByRole('radio', { name: /Plant head/ }));
-    await fireEvent.press(await screen.findByRole('checkbox', { name: /Nandan Alloys · Tilda/ }));
+    await fireEvent.press(await screen.findByRole('checkbox', { name: /Delta Alloys · Cedarwood/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(writes(`/v1/users/${ids.users.ravi}`, 'PATCH')).toHaveLength(1));
-    expect(writes(`/v1/users/${ids.users.ravi}`, 'PATCH')[0]!.body).toEqual({
+    await waitFor(() => expect(writes(`/v1/users/${ids.users.rohit}`, 'PATCH')).toHaveLength(1));
+    expect(writes(`/v1/users/${ids.users.rohit}`, 'PATCH')[0]!.body).toEqual({
       role: 'plant_head',
-      plantIds: [ids.plants.siltara, ids.plants.tilda],
+      plantIds: [ids.plants.birchwood, ids.plants.cedarwood],
       version: 1,
     });
     expect(await screen.findByText('Saved')).toBeOnTheScreen();
   });
 
   it('detail: STALE reloads the latest and says so', async () => {
-    await wrap(<UserDetailScreen id={ids.users.ravi} />);
+    await wrap(<UserDetailScreen id={ids.users.rohit} />);
     await screen.findByRole('radio', { name: /Plant head/ });
-    // Another owner phone changes Ravi meanwhile.
+    // Another owner phone changes Rohit meanwhile.
     await asOtherPhone({
       method: 'PATCH',
-      path: `/v1/users/${ids.users.ravi}`,
-      body: { plantIds: [ids.plants.urla], version: 1 },
+      path: `/v1/users/${ids.users.rohit}`,
+      body: { plantIds: [ids.plants.driftwood], version: 1 },
     });
     await fireEvent.press(screen.getByRole('radio', { name: /Plant head/ }));
-    await fireEvent.press(await screen.findByRole('checkbox', { name: /Nandan Alloys · Tilda/ }));
+    await fireEvent.press(await screen.findByRole('checkbox', { name: /Delta Alloys · Cedarwood/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(
       await screen.findByText('Someone else changed this. Showing the latest.'),
     ).toBeOnTheScreen();
-    // The form now shows the other phone's change (Urla), as a supervisor again.
+    // The form now shows the other phone's change (Driftwood), as a supervisor again.
     await waitFor(() =>
-      expect(screen.getByRole('radio', { name: /Vrinda Steels · Urla/ })).toBeChecked(),
+      expect(screen.getByRole('radio', { name: /Gamma Steels · Driftwood/ })).toBeChecked(),
     );
   });
 
   it('detail: deactivate asks first, then shows Inactive and Reactivate', async () => {
-    await wrap(<UserDetailScreen id={ids.users.ravi} />);
+    await wrap(<UserDetailScreen id={ids.users.rohit} />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Deactivate' }));
     // Confirmation step in the screen (no system dialog).
-    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, deactivate Ravi' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, deactivate Rohit' }));
     expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeOnTheScreen();
     expect(screen.getByText('Inactive')).toBeOnTheScreen();
   });
 
   it('detail: your own account cannot be deactivated or have its role changed here', async () => {
-    await wrap(<UserDetailScreen id={ids.users.rajesh} />);
+    await wrap(<UserDetailScreen id={ids.users.rahul} />);
     expect(await screen.findByText(/This is you/)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
     expect(screen.getByRole('radio', { name: /City staff/ })).toBeDisabled();
@@ -289,16 +289,16 @@ describe('Users & roles', () => {
 // ── Companies ────────────────────────────────────────────────────────────────────────────────────
 
 describe('Companies & units', () => {
-  beforeEach(() => signInAs('9826100012'));
+  beforeEach(() => signInAs('9100000012'));
 
   it('lists each company with code, Active, plants and GSTIN, order prefix and staff', async () => {
     await wrap(<CompaniesScreen />);
-    const aip = await screen.findByRole('button', { name: /Aarav Ispat Pvt Ltd/ });
-    expect(within(aip).getByText('Siltara, Raipur · GSTIN 22AAJCA4410K1ZQ')).toBeOnTheScreen();
-    expect(within(aip).getByText('Active')).toBeOnTheScreen();
-    expect(within(aip).getByText('SO-AIP')).toBeOnTheScreen();
-    await fireEvent.press(aip);
-    expect(mockRouter.push).toHaveBeenCalledWith(`/companies/${ids.companies.AIP}`);
+    const alp = await screen.findByRole('button', { name: /Alpha Ispat Pvt Ltd/ });
+    expect(within(alp).getByText('Birchwood, Raipur · GSTIN 22AAACA1001A1ZQ')).toBeOnTheScreen();
+    expect(within(alp).getByText('Active')).toBeOnTheScreen();
+    expect(within(alp).getByText('SO-ALP')).toBeOnTheScreen();
+    await fireEvent.press(alp);
+    expect(mockRouter.push).toHaveBeenCalledWith(`/companies/${ids.companies.ALP}`);
   });
 
   it('invalid GSTIN shows "Enter a valid 15-character GSTIN" and nothing is sent', async () => {
@@ -328,7 +328,7 @@ describe('Companies & units', () => {
 
   it('duplicate code shows the server message under Code', async () => {
     await wrap(<CompanyFormScreen id="new" />);
-    await fireEvent.changeText(screen.getByLabelText('Code'), 'AIP');
+    await fireEvent.changeText(screen.getByLabelText('Code'), 'ALP');
     await fireEvent.changeText(screen.getByLabelText('Company name'), 'Another');
     await fireEvent.press(screen.getByRole('button', { name: 'Add company' }));
     expect(
@@ -337,31 +337,31 @@ describe('Companies & units', () => {
   });
 
   it('edit: STALE shows the toast and the latest values', async () => {
-    await wrap(<CompanyFormScreen id={ids.companies.KRM} />);
+    await wrap(<CompanyFormScreen id={ids.companies.BRM} />);
     const name = await screen.findByLabelText('Company name');
-    await waitFor(() => expect(name.props.value).toBe('Kalinga Rolling Mills'));
+    await waitFor(() => expect(name.props.value).toBe('Beta Rolling Mills'));
     await asOtherPhone({
       method: 'PATCH',
-      path: `/v1/companies/${ids.companies.KRM}`,
-      body: { name: 'Kalinga Rolling Mills Ltd', version: 1 },
+      path: `/v1/companies/${ids.companies.BRM}`,
+      body: { name: 'Beta Rolling Mills Ltd', version: 1 },
     });
-    await fireEvent.changeText(name, 'Kalinga Steel');
+    await fireEvent.changeText(name, 'Beta Steel');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(
       await screen.findByText('Someone else changed this. Showing the latest.'),
     ).toBeOnTheScreen();
     await waitFor(() =>
-      expect(screen.getByLabelText('Company name').props.value).toBe('Kalinga Rolling Mills Ltd'),
+      expect(screen.getByLabelText('Company name').props.value).toBe('Beta Rolling Mills Ltd'),
     );
   });
 
   it('edit: lists the company plants and adds one', async () => {
-    await wrap(<CompanyFormScreen id={ids.companies.KRM} />);
-    expect(await screen.findByRole('button', { name: /Borai, Durg/ })).toBeOnTheScreen();
+    await wrap(<CompanyFormScreen id={ids.companies.BRM} />);
+    expect(await screen.findByRole('button', { name: /Ashwood, Durg/ })).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Add plant' }));
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/companies/plant',
-      params: { companyId: ids.companies.KRM },
+      params: { companyId: ids.companies.BRM },
     });
   });
 });
@@ -370,7 +370,7 @@ describe('Companies & units', () => {
 
 describe('Settings', () => {
   it('tolerance shows "1.000" with MT and "1,000" with kg; entering 0.5 in MT saves 500 kg', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     await wrap(<SettingsScreen />);
     const field = await screen.findByLabelText('Completion tolerance (MT)');
     await waitFor(() => expect(field.props.value).toBe('1.000'));
@@ -387,7 +387,7 @@ describe('Settings', () => {
   });
 
   it('tolerance field rejects 4 decimals in MT without saving', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     await wrap(<SettingsScreen />);
     const field = await screen.findByLabelText('Completion tolerance (MT)');
     await waitFor(() => expect(field.props.value).toBe('1.000'));
@@ -398,7 +398,7 @@ describe('Settings', () => {
   });
 
   it('city staff does not see Orders & dispatch; everyone sees Appearance and Units', async () => {
-    await signInAs('9826100013');
+    await signInAs('9100000013');
     await wrap(<SettingsScreen />);
     expect(await screen.findByText('Appearance')).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'MT / ₹ per MT' })).toBeOnTheScreen();
@@ -411,7 +411,7 @@ describe('Settings', () => {
 // ── Review fixes (Task 9 review) ─────────────────────────────────────────────────────────────────
 
 describe('Task 9 review fixes', () => {
-  beforeEach(() => signInAs('9826100012'));
+  beforeEach(() => signInAs('9100000012'));
 
   /** A background refetch (app back in foreground, 30 s stale time) that the screen renders. */
   const refetchAndSettle = (key: string[]) =>
@@ -424,18 +424,18 @@ describe('Task 9 review fixes', () => {
     asOtherPhone({ method: 'PATCH', path, body });
 
   async function fillInvite(mobile = '99261 44508') {
-    await fireEvent.changeText(screen.getByLabelText('Full name'), 'Deepak Kumar');
+    await fireEvent.changeText(screen.getByLabelText('Full name'), 'Dinesh Kumar');
     await fireEvent.changeText(screen.getByLabelText('Mobile number'), mobile);
     await fireEvent.press(screen.getByRole('radio', { name: /City staff/ }));
   }
 
   it('C1 company: a background refetch mid-edit does not turn STALE into a silent overwrite', async () => {
-    await wrap(<CompanyFormScreen id={ids.companies.KRM} />);
+    await wrap(<CompanyFormScreen id={ids.companies.BRM} />);
     const name = await screen.findByLabelText('Company name');
-    await waitFor(() => expect(name.props.value).toBe('Kalinga Rolling Mills'));
-    await fireEvent.changeText(name, 'Kalinga Steel');
-    await otherPhoneChange(`/v1/companies/${ids.companies.KRM}`, {
-      orderPrefix: 'KRM-',
+    await waitFor(() => expect(name.props.value).toBe('Beta Rolling Mills'));
+    await fireEvent.changeText(name, 'Beta Steel');
+    await otherPhoneChange(`/v1/companies/${ids.companies.BRM}`, {
+      orderPrefix: 'BRM-',
       version: 1,
     });
     await refetchAndSettle(['companies']);
@@ -443,32 +443,32 @@ describe('Task 9 review fixes', () => {
     expect(
       await screen.findByText('Someone else changed this. Showing the latest.'),
     ).toBeOnTheScreen();
-    const krm = (await asOtherPhone({ method: 'GET', path: `/v1/companies/${ids.companies.KRM}` }))
+    const brm = (await asOtherPhone({ method: 'GET', path: `/v1/companies/${ids.companies.BRM}` }))
       .body as { orderPrefix: string; name: string };
-    expect(krm).toMatchObject({ orderPrefix: 'KRM-', name: 'Kalinga Rolling Mills' });
+    expect(brm).toMatchObject({ orderPrefix: 'BRM-', name: 'Beta Rolling Mills' });
   });
 
   it('C1 plant: after a refetch, saving never sends the old location back', async () => {
-    await wrap(<PlantFormScreen companyId={ids.companies.KRM} id={ids.plants.borai} />);
+    await wrap(<PlantFormScreen companyId={ids.companies.BRM} id={ids.plants.ashwood} />);
     const loc = await screen.findByLabelText('Town or city');
     await waitFor(() => expect(loc.props.value).toBe('Durg'));
-    await fireEvent.changeText(screen.getByLabelText('Plant name'), 'Borai 2');
-    await otherPhoneChange(`/v1/plants/${ids.plants.borai}`, { location: 'Bhilai', version: 1 });
+    await fireEvent.changeText(screen.getByLabelText('Plant name'), 'Ashwood 2');
+    await otherPhoneChange(`/v1/plants/${ids.plants.ashwood}`, { location: 'Bhilai', version: 1 });
     await refetchAndSettle(['plants']);
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(
       await screen.findByText('Someone else changed this. Showing the latest.'),
     ).toBeOnTheScreen();
-    const borai = (await asOtherPhone({ method: 'GET', path: `/v1/plants/${ids.plants.borai}` }))
+    const ashwood = (await asOtherPhone({ method: 'GET', path: `/v1/plants/${ids.plants.ashwood}` }))
       .body as { location: string; name: string };
-    expect(borai).toMatchObject({ location: 'Bhilai', name: 'Borai' });
+    expect(ashwood).toMatchObject({ location: 'Bhilai', name: 'Ashwood' });
   });
 
   it('C1 user: a draft held across a refetch gets STALE, not a revert of the other change', async () => {
-    await wrap(<UserDetailScreen id={ids.users.kiran} />);
-    await fireEvent.press(await screen.findByRole('checkbox', { name: /Nandan Alloys · Tilda/ }));
-    await otherPhoneChange(`/v1/users/${ids.users.kiran}`, {
-      plantIds: [ids.plants.siltara, ids.plants.urla],
+    await wrap(<UserDetailScreen id={ids.users.kavya} />);
+    await fireEvent.press(await screen.findByRole('checkbox', { name: /Delta Alloys · Cedarwood/ }));
+    await otherPhoneChange(`/v1/users/${ids.users.kavya}`, {
+      plantIds: [ids.plants.birchwood, ids.plants.driftwood],
       version: 1,
     });
     await refetchAndSettle(['users']);
@@ -480,9 +480,9 @@ describe('Task 9 review fixes', () => {
       id: string;
       plantIds: string[];
     }[];
-    expect(users.find((u) => u.id === ids.users.kiran)!.plantIds).toEqual([
-      ids.plants.siltara,
-      ids.plants.urla,
+    expect(users.find((u) => u.id === ids.users.kavya)!.plantIds).toEqual([
+      ids.plants.birchwood,
+      ids.plants.driftwood,
     ]);
   });
 
@@ -496,7 +496,7 @@ describe('Task 9 review fixes', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Send invite' }));
     expect(
       await screen.findByText(
-        'Your first try went through as Deepak Kumar, +91 99261 44508. Check the details.',
+        'Your first try went through as Dinesh Kumar, +91 99261 44508. Check the details.',
       ),
     ).toBeOnTheScreen();
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/users\/[0-9a-f-]+$/));

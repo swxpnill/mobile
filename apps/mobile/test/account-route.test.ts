@@ -1,7 +1,7 @@
 import type { Session } from '@tonnage/shared';
 import { nextAccountRoute } from '../src/nav/accountRoute';
 
-const person = { id: '019a4c00-0000-7000-8000-0000000000c1', mobile: '+919826100012', name: 'Rajesh Agrawal' };
+const person = { id: '019a4c00-0000-7000-8000-0000000000c1', mobile: '+919100000012', name: 'Rahul Mehta' };
 const membership = (tenantId: string, tenantName: string) => ({
   tenantId,
   tenantName,
@@ -27,20 +27,20 @@ const session = (s: Partial<Session>): Session => ({ person, tenants: [], invita
 
 describe('nextAccountRoute', () => {
   it('a pending invitation comes first, even with businesses', () => {
-    expect(nextAccountRoute(session({ tenants: [membership(A, 'Agrawal Group')], invitations: [invitation] }))).toEqual({
+    expect(nextAccountRoute(session({ tenants: [membership(A, 'Acme Group')], invitations: [invitation] }))).toEqual({
       kind: 'route',
       href: '/invitations',
     });
   });
 
   it('several businesses → Choose business, whatever was used last', () => {
-    const s = session({ tenants: [membership(A, 'Agrawal Group'), membership(B, 'Bansal Metals')] });
+    const s = session({ tenants: [membership(A, 'Acme Group'), membership(B, 'Bansal Metals')] });
     expect(nextAccountRoute(s)).toEqual({ kind: 'route', href: '/choose-business' });
     expect(nextAccountRoute(s, A)).toEqual({ kind: 'route', href: '/choose-business' });
   });
 
   it('exactly one business → straight into it', () => {
-    expect(nextAccountRoute(session({ tenants: [membership(A, 'Agrawal Group')] }))).toEqual({ kind: 'tenant', tenantId: A });
+    expect(nextAccountRoute(session({ tenants: [membership(A, 'Acme Group')] }))).toEqual({ kind: 'tenant', tenantId: A });
   });
 
   it('nothing yet → New here', () => {

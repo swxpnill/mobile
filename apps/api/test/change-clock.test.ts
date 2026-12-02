@@ -14,7 +14,7 @@ describe('tenant change clock (B3 Ruling 3)', () => {
   beforeEach(async () => {
     t = await buildTestApp();
     await t.reset();
-    tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
+    tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
   });
 
   it('starts empty, and two bumps in one millisecond are strictly increasing', async () => {

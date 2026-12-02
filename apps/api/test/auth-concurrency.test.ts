@@ -17,7 +17,7 @@ import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
 
 afterEach(closeTestApps);
 
-const RAJESH = '+919826100012';
+const RAHUL = '+919100000012';
 const DEVICE = '019a4c00-0000-7000-8000-00000000d001';
 const DEVICE_B = '019a4c00-0000-7000-8000-00000000d002';
 
@@ -31,8 +31,8 @@ beforeEach(async () => {
   clock = createFakeClock(TEST_NOW);
   t = await buildTestApp({ clock });
   await t.reset();
-  tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAJESH, name: 'Rajesh Agrawal' });
+  tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAHUL, name: 'Rahul Mehta' });
 });
 
 const post = (path: string, payload: object) =>
@@ -63,14 +63,14 @@ async function raceBehindRowLock<T>(
 
 describe('auth under concurrency', () => {
   it('Review Focus 1: two concurrent refreshes of one token → both 200 with the identical pair; no tokens revoked', async () => {
-    await post('request-code', { mobile: RAJESH });
+    await post('request-code', { mobile: RAHUL });
     const p1 = tokenPairSchema.parse(
-      (await post('verify', { mobile: RAJESH, code: '123456', deviceId: DEVICE })).json(),
+      (await post('verify', { mobile: RAHUL, code: '123456', deviceId: DEVICE })).json(),
     );
 
     const [a, b] = await raceBehindRowLock(
       'select 1 from refresh_tokens where person_id = (select id from people where mobile = $1) for update',
-      [RAJESH],
+      [RAHUL],
       () => [
         post('refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE }),
         post('refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE }),
@@ -87,11 +87,11 @@ describe('auth under concurrency', () => {
   });
 
   it('Review Focus 3: five wrong codes in parallel → locked; 123456 then 429 OTP_LOCKED', async () => {
-    await post('request-code', { mobile: RAJESH });
+    await post('request-code', { mobile: RAHUL });
     const wrong = await raceBehindRowLock(
       'select 1 from otp_challenges where mobile = $1 for update',
-      [RAJESH],
-      () => Array.from({ length: 5 }, () => post('verify', { mobile: RAJESH, code: '000000', deviceId: DEVICE })),
+      [RAHUL],
+      () => Array.from({ length: 5 }, () => post('verify', { mobile: RAHUL, code: '000000', deviceId: DEVICE })),
     );
     const codes = wrong.map((r) => `${r.statusCode} ${r.json<{ code: string }>().code}`).sort();
     expect(codes).toEqual([
@@ -101,21 +101,21 @@ describe('auth under concurrency', () => {
       '401 OTP_INVALID',
       '429 OTP_LOCKED',
     ]);
-    const [row] = await t.ownerDb.select().from(otpChallenges).where(eq(otpChallenges.mobile, RAJESH));
+    const [row] = await t.ownerDb.select().from(otpChallenges).where(eq(otpChallenges.mobile, RAHUL));
     expect(row?.failures).toBe(5);
     expect(row?.lockedUntil).not.toBeNull();
 
-    const right = await post('verify', { mobile: RAJESH, code: '123456', deviceId: DEVICE });
+    const right = await post('verify', { mobile: RAHUL, code: '123456', deviceId: DEVICE });
     expect(right.statusCode).toBe(429);
     expect(right.json()).toEqual({ code: 'OTP_LOCKED', message: ERROR_MESSAGES.OTP_LOCKED });
   });
 
   it('revoke-all (deactivating the last business) cannot miss a token another phone is rotating', async () => {
-    const PRIYA = '+919826100013';
-    const priyaId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: PRIYA, name: 'Priya Sharma', role: 'city_staff' });
+    const POOJA = '+919100000013';
+    const poojaId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: POOJA, name: 'Pooja Kapoor', role: 'city_staff' });
     const signInOn = async (deviceId: string) => {
-      expect((await post('request-code', { mobile: PRIYA, deviceId })).statusCode).toBe(200);
-      const res = await post('verify', { mobile: PRIYA, code: '123456', deviceId });
+      expect((await post('request-code', { mobile: POOJA, deviceId })).statusCode).toBe(200);
+      const res = await post('verify', { mobile: POOJA, code: '123456', deviceId });
       return tokenPairSchema.parse(res.json());
     };
     await signInOn(DEVICE);
@@ -123,13 +123,13 @@ describe('auth under concurrency', () => {
     const tablet = await signInOn(DEVICE_B);
     const owner = await bearerFor(t, tenantId, ownerId);
 
-    // Stage 1: the tablet's rotation waits on Priya's person row. Stage 2: her deactivation (her only
+    // Stage 1: the tablet's rotation waits on Pooja's person row. Stage 2: her deactivation (her only
     // business, so every refresh token of hers goes) queues on the same row.
     const [rotation, deactivate] = await raceBehindRowLock(
       'select 1 from people where mobile = $1 for update',
-      [PRIYA],
+      [POOJA],
       () => [post('refresh', { refreshToken: tablet.refreshToken, deviceId: DEVICE_B, tenantId })],
-      () => [t.app.inject({ method: 'POST', url: `/v1/users/${priyaId}/deactivate`, headers: owner })],
+      () => [t.app.inject({ method: 'POST', url: `/v1/users/${poojaId}/deactivate`, headers: owner })],
     );
     expect(deactivate?.statusCode).toBe(200);
     expect([200, 401]).toContain(rotation?.statusCode);

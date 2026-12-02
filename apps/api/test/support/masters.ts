@@ -6,8 +6,8 @@ export const COMPANY = SAMPLE_WORLD.ids.companies;
 
 /** The masters an order test books against, by name; ids differ per side. */
 export interface Masters {
-  shubham: Party;
-  patel: Party;
+  sunrise: Party;
+  pandey: Party;
   broker: Party;
   transporter: Party;
   tmt12: Product;
@@ -58,17 +58,17 @@ export async function createMasters(side: Side): Promise<Masters> {
   const party = (body: object) => post<Party>('/v1/parties', body);
   const prod = (body: object) => post<Product>('/v1/products', body);
   return {
-    shubham: await party(customer('Shubham Test Traders', 'Nagpur', ['Hingna MIDC site', 'Butibori yard'])),
-    patel: await party(customer('Patel Test Steel', 'Raipur', ['Urla yard'])),
+    sunrise: await party(customer('Sunrise Test Traders', 'Nagpur', ['Hingna MIDC site', 'Butibori yard'])),
+    pandey: await party(customer('Pandey Test Steel', 'Raipur', ['Driftwood yard'])),
     broker: await party({
       type: 'broker',
-      name: 'Test Agarwal Brokers',
+      name: 'Test Mehra Brokers',
       gstin: null,
       city: 'Raipur',
       defaultCommissionPerMt: 150,
       paymentTermsText: '',
       isSelfTransporter: false,
-      contacts: [contact('Test Agarwal', '98271 55012')],
+      contacts: [contact('Test Mehra', '98271 55012')],
       addresses: [],
     }),
     transporter: await party({
@@ -82,9 +82,9 @@ export async function createMasters(side: Side): Promise<Masters> {
       contacts: [contact('Test Roadways desk', '98271 55013')],
       addresses: [],
     }),
-    tmt12: await prod(product('TMT', 'Fe550D', '12 mm', [COMPANY.AIP, COMPANY.KRM])),
-    tmt16: await prod(product('TMT', 'Fe550D', '16 mm', [COMPANY.AIP, COMPANY.KRM])),
-    billet: await prod(product('MS Billet', '', '125 × 125', [COMPANY.NAP])),
+    tmt12: await prod(product('TMT', 'Fe550D', '12 mm', [COMPANY.ALP, COMPANY.BRM])),
+    tmt16: await prod(product('TMT', 'Fe550D', '16 mm', [COMPANY.ALP, COMPANY.BRM])),
+    billet: await prod(product('MS Billet', '', '125 × 125', [COMPANY.DAP])),
   };
 }
 
@@ -103,20 +103,20 @@ const line = (productId: string, o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-/** The contract's canvas order on these masters: AIP 3 lines + KRM 1 line (a rate override). */
+/** The contract's canvas order on these masters: ALP 3 lines + BRM 1 line (a rate override). */
 export const canvasOrder = (m: Masters) => ({
   draftId: null,
   type: 'customer_broker',
-  customerId: m.shubham.id,
+  customerId: m.sunrise.id,
   brokerId: m.broker.id,
   commissionPerMt: 150,
-  billToId: addressId(m.shubham, 'Bill to'),
-  shipToId: addressId(m.shubham, 'Hingna MIDC site'),
+  billToId: addressId(m.sunrise, 'Bill to'),
+  shipToId: addressId(m.sunrise, 'Hingna MIDC site'),
   pricingMethod: 'basic_conversion',
   basicRate: 44_500,
   subOrders: [
     {
-      companyId: COMPANY.AIP,
+      companyId: COMPANY.ALP,
       lines: [
         line(m.tmt12.id),
         line(m.tmt12.id, { length: { value: 6, unit: 'm' }, orderedKg: 10_000, overpricePerMt: 0 }),
@@ -124,30 +124,30 @@ export const canvasOrder = (m: Masters) => ({
       ],
     },
     {
-      companyId: COMPANY.KRM,
+      companyId: COMPANY.BRM,
       lines: [line(m.tmt16.id, { length: { value: 40, unit: 'ft' }, orderedKg: 30_000, typedRate: 45_600 })],
     },
   ],
   notify: { customer: true, broker: true },
 });
 
-/** A direct-priced customer order on KRM only. */
-export const krmOrder = (m: Masters) => ({
+/** A direct-priced customer order on BRM only. */
+export const brmOrder = (m: Masters) => ({
   draftId: null,
   type: 'customer',
-  customerId: m.patel.id,
+  customerId: m.pandey.id,
   brokerId: null,
   commissionPerMt: null,
-  billToId: addressId(m.patel, 'Bill to'),
-  shipToId: addressId(m.patel, 'Urla yard'),
+  billToId: addressId(m.pandey, 'Bill to'),
+  shipToId: addressId(m.pandey, 'Driftwood yard'),
   pricingMethod: 'direct',
   basicRate: null,
-  subOrders: [{ companyId: COMPANY.KRM, lines: [line(m.tmt12.id, { typedRate: 46_000, overpricePerMt: 0 })] }],
+  subOrders: [{ companyId: COMPANY.BRM, lines: [line(m.tmt12.id, { typedRate: 46_000, overpricePerMt: 0 })] }],
   notify: { customer: true, broker: false },
 });
 
-/** A broker-only order on NAP (billets, no length in mm). */
-export const napBrokerOrder = (m: Masters) => ({
+/** A broker-only order on DAP (billets, no length in mm). */
+export const dapBrokerOrder = (m: Masters) => ({
   draftId: null,
   type: 'broker_only',
   customerId: null,
@@ -157,7 +157,7 @@ export const napBrokerOrder = (m: Masters) => ({
   shipToId: null,
   pricingMethod: 'direct',
   basicRate: null,
-  subOrders: [{ companyId: COMPANY.NAP, lines: [line(m.billet.id, { orderedKg: 45_500, typedRate: 41_000, overpricePerMt: 150 })] }],
+  subOrders: [{ companyId: COMPANY.DAP, lines: [line(m.billet.id, { orderedKg: 45_500, typedRate: 41_000, overpricePerMt: 150 })] }],
   notify: { customer: false, broker: true },
 });
 

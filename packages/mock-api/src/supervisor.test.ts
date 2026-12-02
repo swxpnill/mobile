@@ -11,7 +11,7 @@ import { newId } from './views.ts';
 
 const NOW = Date.UTC(2026, 10, 3, 4, 30); // 3 Nov 2026, 10:00 IST
 const U = SAMPLE_WORLD.ids.users;
-const PHONE = 'phone-of-ravi-0001';
+const PHONE = 'phone-of-rohit-0001';
 
 async function setup() {
   const clock = createFakeClock(NOW);
@@ -53,19 +53,19 @@ const base = (truckId: string, deviceSeq: number) => ({
 describe('weighment sync: rejections for Needs attention', () => {
   it('one open rejection per rejected event, blocked ones included; a replay adds none', async () => {
     const { store, sync, truck } = await setup();
-    const t = truck('CG 07 KL 3304'); // Siltara, at gate
+    const t = truck('CG 07 KL 3304'); // Birchwood, at gate
     t.state = 'cancelled';
     const line = t.plan[0]!.orderLineId;
     const events: SyncEvent[] = [
       { ...base(t.id, 1), type: 'TARE', tareKg: 12_000 },
       { ...base(t.id, 2), type: 'GROSS', grossKg: 22_000, allocations: [{ orderLineId: line, netKg: 10_000 }] },
     ];
-    const results = await sync(U.ravi, events);
+    const results = await sync(U.rohit, events);
     expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['TRUCK_CANCELLED', 'INVALID_STATE']);
 
     const rows = () => store.state.rejections.filter((r) => r.truckId === t.id);
     expect(rows()).toMatchObject([
-      { clientEventId: events[0]!.eventId, code: 'TRUCK_CANCELLED', serverState: 'cancelled', status: 'open', userId: U.ravi, deviceId: PHONE, event: events[0] },
+      { clientEventId: events[0]!.eventId, code: 'TRUCK_CANCELLED', serverState: 'cancelled', status: 'open', userId: U.rohit, deviceId: PHONE, event: events[0] },
       { clientEventId: events[1]!.eventId, code: 'INVALID_STATE', serverState: 'cancelled', status: 'open', event: events[1] },
     ]);
     expect(store.state.appliedEvents[events[1]!.eventId]).toEqual({
@@ -76,7 +76,7 @@ describe('weighment sync: rejections for Needs attention', () => {
     });
 
     // Replayed: refused again the same way, no second row.
-    const again = await sync(U.ravi, events);
+    const again = await sync(U.rohit, events);
     expect(again.map((r) => (r.status === 'rejected' ? [r.code, r.message, r.server] : r.status))).toEqual(
       results.map((r) => (r.status === 'rejected' ? [r.code, r.message, undefined] : r.status)),
     );
@@ -85,27 +85,27 @@ describe('weighment sync: rejections for Needs attention', () => {
 
   it('PLANT_SCOPE on another plant’s truck is kept; an unknown truck id leaves no row', async () => {
     const { store, sync, truck } = await setup();
-    const siltara = truck('CG 10 GH 4471');
+    const birchwood = truck('CG 10 GH 4471');
     const before = store.state.rejections.length;
-    const results = await sync(U.sanjay, [
-      { ...base(siltara.id, 1), type: 'AT_GATE' },
-      { ...base(siltara.id, 2), type: 'TARE', tareKg: 12_000 },
+    const results = await sync(U.sameer, [
+      { ...base(birchwood.id, 1), type: 'AT_GATE' },
+      { ...base(birchwood.id, 2), type: 'TARE', tareKg: 12_000 },
       { ...base(newId(), 3), type: 'AT_GATE' },
     ]);
     expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['PLANT_SCOPE', 'INVALID_STATE', 'PLANT_SCOPE']);
-    // The blocked event does not tell Sanjay what state a Siltara truck is in.
+    // The blocked event does not tell Sameer what state a Birchwood truck is in.
     expect(results[1]).not.toHaveProperty('server');
     expect(store.state.rejections.slice(before)).toMatchObject([
-      { truckId: siltara.id, code: 'PLANT_SCOPE', serverState: 'assigned' },
-      { truckId: siltara.id, code: 'INVALID_STATE', serverState: 'assigned' },
+      { truckId: birchwood.id, code: 'PLANT_SCOPE', serverState: 'assigned' },
+      { truckId: birchwood.id, code: 'INVALID_STATE', serverState: 'assigned' },
     ]);
-    expect(siltara.state).toBe('assigned');
+    expect(birchwood.state).toBe('assigned');
   });
 
   it('accepted events leave no rejection', async () => {
     const { store, sync, truck } = await setup();
     const t = truck('CG 10 GH 4471');
-    expect((await sync(U.ravi, [{ ...base(t.id, 1), type: 'AT_GATE' }]))[0]!.status).toBe('accepted');
+    expect((await sync(U.rohit, [{ ...base(t.id, 1), type: 'AT_GATE' }]))[0]!.status).toBe('accepted');
     expect(store.state.rejections).toEqual([]);
   });
 });

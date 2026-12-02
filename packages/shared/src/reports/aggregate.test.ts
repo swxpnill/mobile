@@ -11,16 +11,16 @@ function line(over: Partial<TruckLineFact> = {}): TruckLineFact {
     dispatchedAt: '2026-11-05T06:00:00Z',
     companyId: 'c1',
     companyCode: 'AIS',
-    companyName: 'Agrawal Ispat',
+    companyName: 'Mehta Ispat',
     plantId: 'p1',
-    plantName: 'Siltara',
+    plantName: 'Birchwood',
     orderId: 'o1',
     orderNumber: 'SO-2611-0001',
     subOrderNumber: 'SO-2611-0001-A',
     customerId: 'cu1',
     customerName: 'Shree Traders',
     brokerId: 'b1',
-    brokerName: 'Mohan',
+    brokerName: 'Manav',
     vehicleNo: 'CG04AB1234',
     loadingSlipNo: 'LS-AIS-2611-0001',
     productId: 'pr1',
@@ -124,11 +124,11 @@ describe('broker-wise', () => {
       row('b', 'earning', 4_518, 30_120, '2026-11-02', [el(30_120, 150, 0)]),
       row('p', 'payment', paymentAmount(10_000, 500), 0, '2026-11-03', []),
     ];
-    const r = brokerWise(facts({ brokers: [{ brokerId: 'b1', brokerName: 'Mohan', rows }] }), F);
+    const r = brokerWise(facts({ brokers: [{ brokerId: 'b1', brokerName: 'Manav', rows }] }), F);
     expect(r.rows).toEqual([
       {
         brokerId: 'b1',
-        brokerName: 'Mohan',
+        brokerName: 'Manav',
         netKg: 54_300,
         commissionRupees: 8_145,
         overpriceRupees: 7_254,

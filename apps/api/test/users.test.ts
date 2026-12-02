@@ -49,14 +49,14 @@ async function addPlant(tenantId: string, companyId: string, name: string): Prom
 
 async function seed(): Promise<World> {
   await t.reset();
-  const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  const company = await ownerInsertCompany(t.ownerDb, tenantId, 'AIP');
-  const plantA = await addPlant(tenantId, company, 'Siltara');
-  const plantB = await addPlant(tenantId, company, 'Borai');
-  const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919826100012', name: 'Rajesh', role: 'owner' });
-  const owner2Id = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919826100020', name: 'Sunita', role: 'owner' });
-  const staffId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919826100013', name: 'Priya', role: 'city_staff' });
-  const supervisorId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919826100014', name: 'Ravi', role: 'supervisor' });
+  const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  const company = await ownerInsertCompany(t.ownerDb, tenantId, 'ALP');
+  const plantA = await addPlant(tenantId, company, 'Birchwood');
+  const plantB = await addPlant(tenantId, company, 'Ashwood');
+  const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919100000012', name: 'Rahul', role: 'owner' });
+  const owner2Id = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919100000020', name: 'Sunita', role: 'owner' });
+  const staffId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919100000013', name: 'Pooja', role: 'city_staff' });
+  const supervisorId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '+919100000014', name: 'Rohit', role: 'supervisor' });
   const at = new Date(TEST_NOW);
   await t.ownerDb.insert(userPlants).values({ tenantId, userId: supervisorId, plantId: plantA, createdAt: at, updatedAt: at });
   // Everyone seeded so far has signed in, so they are "active", not "invited".
@@ -64,7 +64,7 @@ async function seed(): Promise<World> {
   const other = await ownerInsertTenant(t.ownerDb, 'Other Group');
   const otherCompany = await ownerInsertCompany(t.ownerDb, other, 'TNT');
   const otherTenantPlant = await addPlant(other, otherCompany, 'Elsewhere');
-  const otherTenantUser = await ownerInsertUser(t.ownerDb, other, { mobile: '+919826100099', name: 'Foreign', role: 'owner' });
+  const otherTenantUser = await ownerInsertUser(t.ownerDb, other, { mobile: '+919100000099', name: 'Foreign', role: 'owner' });
   return {
     tenantId,
     plantA,
@@ -99,11 +99,11 @@ const plantsOf = async (userId: string) =>
 describe('invite', () => {
   it('201 with status invited, version 1, invited_at from the clock; logged; idempotent', async () => {
     const key = uuidv7();
-    const body = { name: 'Naveen', mobile: '98261 00050', role: 'supervisor', plantIds: [w.plantB] };
+    const body = { name: 'Naveen', mobile: '91000 00050', role: 'supervisor', plantIds: [w.plantB] };
     const res = await post('/v1/users', w.owner, body, key);
     expect(res.statusCode).toBe(201);
     const user = userSchema.parse(res.json());
-    expect(user).toMatchObject({ mobile: '+919826100050', status: 'invited', active: true, plantIds: [w.plantB], version: 1 });
+    expect(user).toMatchObject({ mobile: '+919100000050', status: 'invited', active: true, plantIds: [w.plantB], version: 1 });
     const [row] = await t.ownerDb.select().from(users).where(eq(users.id, user.id));
     expect(row?.invitedAt.getTime()).toBe(TEST_NOW);
     expect(row?.lastSeenAt).toBeNull();
@@ -116,26 +116,26 @@ describe('invite', () => {
   });
 
   it('PLANT_RULE with { role, min, max }; duplicate plant ids count once; unbounded max is null', async () => {
-    const supervisor = (plantIds: string[]) => ({ name: 'S', mobile: '9826100051', role: 'supervisor', plantIds });
+    const supervisor = (plantIds: string[]) => ({ name: 'S', mobile: '9100000051', role: 'supervisor', plantIds });
     const none = await invite(w.owner, supervisor([]));
     expect(none.statusCode).toBe(422);
     expect(none.json()).toMatchObject({ code: 'PLANT_RULE', details: { role: 'supervisor', min: 1, max: 1 } });
     expect((await invite(w.owner, supervisor([w.plantA, w.plantB]))).json().code).toBe('PLANT_RULE');
     // [a, a] is one plant: allowed for a supervisor.
     expect((await invite(w.owner, supervisor([w.plantA, w.plantA]))).statusCode).toBe(201);
-    const head = await invite(w.owner, { name: 'H', mobile: '9826100052', role: 'plant_head', plantIds: [] });
+    const head = await invite(w.owner, { name: 'H', mobile: '9100000052', role: 'plant_head', plantIds: [] });
     expect(head.json()).toMatchObject({ code: 'PLANT_RULE', details: { role: 'plant_head', min: 1, max: null } });
-    const city = await invite(w.owner, { name: 'C', mobile: '9826100053', role: 'city_staff', plantIds: [w.plantA] });
+    const city = await invite(w.owner, { name: 'C', mobile: '9100000053', role: 'city_staff', plantIds: [w.plantA] });
     expect(city.json()).toMatchObject({ code: 'PLANT_RULE', details: { role: 'city_staff', min: 0, max: 0 } });
   });
 
   it('a plant of another tenant → 404', async () => {
-    const res = await invite(w.owner, { name: 'F', mobile: '9826100054', role: 'supervisor', plantIds: [w.otherTenantPlant] });
+    const res = await invite(w.owner, { name: 'F', mobile: '9100000054', role: 'supervisor', plantIds: [w.otherTenantPlant] });
     expect(res.statusCode).toBe(404);
   });
 
   it('a mobile already in the tenant (any typed shape) → 409 MOBILE_EXISTS', async () => {
-    for (const mobile of ['09826100013', '9826100013', '+91 98261 00013']) {
+    for (const mobile of ['09100000013', '9100000013', '+91 91000 00013']) {
       const res = await invite(w.owner, { name: 'P', mobile, role: 'city_staff', plantIds: [] });
       expect(res.statusCode).toBe(409);
       expect(res.json().code).toBe('MOBILE_EXISTS');
@@ -145,7 +145,7 @@ describe('invite', () => {
   it('only users.manage: city staff and supervisors → 403 on list and invite', async () => {
     for (const who of [w.staff, w.supervisor]) {
       expect((await get('/v1/users', who)).statusCode).toBe(403);
-      expect((await invite(who, { name: 'X', mobile: '9826100056', role: 'city_staff', plantIds: [] })).statusCode).toBe(403);
+      expect((await invite(who, { name: 'X', mobile: '9100000056', role: 'city_staff', plantIds: [] })).statusCode).toBe(403);
     }
   });
 
@@ -156,10 +156,10 @@ describe('invite', () => {
     await withLockHolder(t.ownerDb, async (holder, track) => {
       await holder.query(
         `insert into users (id, tenant_id, name, mobile, role, invited_at, created_at, updated_at)
-         values ($1, $2, 'Holder', '+919826100077', 'city_staff', now(), now(), now())`,
+         values ($1, $2, 'Holder', '+919100000077', 'city_staff', now(), now(), now())`,
         [uuidv7(), w.tenantId],
       );
-      const body = { name: 'Race', mobile: '9826100077', role: 'city_staff', plantIds: [] };
+      const body = { name: 'Race', mobile: '9100000077', role: 'city_staff', plantIds: [] };
       const inFlight = [track(invite(w.owner, body)), track(invite(w.owner, body))];
       await waitForLockWaiters(t.ownerDb, 2);
       await holder.query('rollback');
@@ -169,7 +169,7 @@ describe('invite', () => {
       const rows = await t.ownerDb
         .select()
         .from(users)
-        .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919826100077')));
+        .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919100000077')));
       expect(rows).toHaveLength(1);
     });
   });
@@ -178,16 +178,16 @@ describe('invite', () => {
 describe('list and update', () => {
   it('lists the tenant users only, with statuses and plants', async () => {
     const at = new Date(TEST_NOW);
-    const deepakId = uuidv7();
+    const dineshId = uuidv7();
     await t.ownerDb
       .insert(users)
-      .values({ id: deepakId, tenantId: w.tenantId, name: 'Deepak', mobile: '+919826100017', role: 'city_staff', invitedAt: at, createdAt: at, updatedAt: at });
+      .values({ id: dineshId, tenantId: w.tenantId, name: 'Dinesh', mobile: '+919100000017', role: 'city_staff', invitedAt: at, createdAt: at, updatedAt: at });
     const res = await get('/v1/users', w.owner);
     expect(res.statusCode).toBe(200);
     const list = (res.json() as unknown[]).map((u) => userSchema.parse(u));
     expect(list).toHaveLength(5);
     expect(list.map((u) => u.id)).not.toContain(w.otherTenantUser);
-    expect(list.find((u) => u.id === deepakId)?.status).toBe('invited');
+    expect(list.find((u) => u.id === dineshId)?.status).toBe('invited');
     expect(list.find((u) => u.id === w.supervisorId)).toMatchObject({ status: 'active', plantIds: [w.plantA] });
   });
 
@@ -209,8 +209,8 @@ describe('list and update', () => {
   });
 
   it('replaces plants, renames, bumps version; stale version → 409 STALE; foreign or malformed id → 404', async () => {
-    const ok = await patch(`/v1/users/${w.supervisorId}`, w.owner, { name: 'Ravi K', plantIds: [w.plantB], version: 1 });
-    expect(userSchema.parse(ok.json())).toMatchObject({ name: 'Ravi K', plantIds: [w.plantB], version: 2 });
+    const ok = await patch(`/v1/users/${w.supervisorId}`, w.owner, { name: 'Rohit K', plantIds: [w.plantB], version: 1 });
+    expect(userSchema.parse(ok.json())).toMatchObject({ name: 'Rohit K', plantIds: [w.plantB], version: 2 });
     expect(await plantsOf(w.supervisorId)).toEqual([w.plantB]);
     const stale = await patch(`/v1/users/${w.supervisorId}`, w.owner, { name: 'X', version: 1 });
     expect(stale.statusCode).toBe(409);
@@ -325,12 +325,12 @@ describe('/v1/me', () => {
     const res = await get('/v1/me', w.supervisor);
     expect(meSchema.parse(res.json())).toEqual({
       id: w.supervisorId,
-      name: 'Ravi',
-      mobile: '+919826100014',
+      name: 'Rohit',
+      mobile: '+919100000014',
       role: 'supervisor',
       plantIds: [w.plantA],
       preferences: { unitBasis: 'mt' },
-      tenant: { id: w.tenantId, name: 'Agrawal Group' },
+      tenant: { id: w.tenantId, name: 'Acme Group' },
     });
     const patched = await patch('/v1/me/preferences', w.supervisor, { unitBasis: 'kg' });
     expect(meSchema.parse(patched.json()).preferences).toEqual({ unitBasis: 'kg' });

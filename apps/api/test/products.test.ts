@@ -23,9 +23,9 @@ let tenantId: string;
 let ownerId: string;
 let owner: Record<string, string>;
 let otherOwner: Record<string, string>;
-let aip: string;
-let krm: string;
-let nap: string;
+let alp: string;
+let brm: string;
+let dap: string;
 let foreignCompany: string;
 
 async function personOf(
@@ -40,11 +40,11 @@ async function personOf(
 beforeEach(async () => {
   t = await buildTestApp();
   await t.reset();
-  tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  ({ id: ownerId, h: owner } = await personOf(tenantId, '9826100012', 'owner'));
-  aip = await ownerInsertCompany(t.ownerDb, tenantId, 'AIP');
-  krm = await ownerInsertCompany(t.ownerDb, tenantId, 'KRM');
-  nap = await ownerInsertCompany(t.ownerDb, tenantId, 'NAP');
+  tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  ({ id: ownerId, h: owner } = await personOf(tenantId, '9100000012', 'owner'));
+  alp = await ownerInsertCompany(t.ownerDb, tenantId, 'ALP');
+  brm = await ownerInsertCompany(t.ownerDb, tenantId, 'BRM');
+  dap = await ownerInsertCompany(t.ownerDb, tenantId, 'DAP');
   const other = await ownerInsertTenant(t.ownerDb, 'Other Group');
   otherOwner = (await personOf(other, '9000000001', 'owner')).h;
   foreignCompany = await ownerInsertCompany(t.ownerDb, other, 'OTH');
@@ -67,7 +67,7 @@ const tmt12 = () => ({
     { value: 6, unit: 'm' },
     { value: 12, unit: 'm' },
   ],
-  companyIds: [aip, krm],
+  companyIds: [alp, brm],
 });
 
 async function create(body: object, headers = owner): Promise<Product> {
@@ -91,8 +91,8 @@ const countRows = async (sql: string, params: unknown[] = []) =>
   (await t.ownerDb.$client.query<{ n: number }>(sql, params)).rows[0]?.n;
 
 describe('products', () => {
-  it('create linked to AIP and KRM → GET shows both companies, in the order sent', async () => {
-    const created = await create({ ...tmt12(), companyIds: [krm, aip] });
+  it('create linked to ALP and BRM → GET shows both companies, in the order sent', async () => {
+    const created = await create({ ...tmt12(), companyIds: [brm, alp] });
     expect(created).toEqual({
       id: expect.any(String),
       category: 'TMT',
@@ -105,7 +105,7 @@ describe('products', () => {
         { value: 6, unit: 'm' },
         { value: 12, unit: 'm' },
       ],
-      companyIds: [krm, aip],
+      companyIds: [brm, alp],
       active: true,
       version: 1,
     });
@@ -121,12 +121,12 @@ describe('products', () => {
   });
 
   it('repeated company ids are stored once', async () => {
-    const p = await create({ ...tmt12(), companyIds: [aip, krm, aip] });
-    expect(p.companyIds).toEqual([aip, krm]);
+    const p = await create({ ...tmt12(), companyIds: [alp, brm, alp] });
+    expect(p.companyIds).toEqual([alp, brm]);
   });
 
   it('422 at companyIds for none, a company of another tenant, or an unknown id', async () => {
-    for (const companyIds of [[], [foreignCompany], [aip, uuidv7()]]) {
+    for (const companyIds of [[], [foreignCompany], [alp, uuidv7()]]) {
       const res = await post(owner, { ...tmt12(), companyIds });
       expect(res.statusCode, JSON.stringify(companyIds)).toBe(422);
       expect(res.json().code).toBe('VALIDATION');
@@ -170,15 +170,15 @@ describe('products', () => {
   });
 
   it('list: filters by category, company, active and name; sorted by category, grade, size (numeric)', async () => {
-    await create({ ...tmt12(), sizeLabel: '16 mm', companyIds: [aip] });
-    await create({ ...tmt12(), sizeLabel: '8 mm', companyIds: [nap] });
+    await create({ ...tmt12(), sizeLabel: '16 mm', companyIds: [alp] });
+    await create({ ...tmt12(), sizeLabel: '8 mm', companyIds: [dap] });
     await create({ ...tmt12(), sizeLabel: '12 mm' });
     const billet = await create({
       ...tmt12(),
       category: 'MS Billet',
       grade: '',
       sizeLabel: '100 × 100',
-      companyIds: [krm],
+      companyIds: [brm],
     });
     await patch(billet.id, owner, { ...editBody(billet), active: false });
     const names = async (qs = '') =>
@@ -190,7 +190,7 @@ describe('products', () => {
       'TMT Fe500D · 16 mm',
     ]);
     expect(await names('?category=tmt')).toEqual(['TMT Fe500D · 8 mm', 'TMT Fe500D · 12 mm', 'TMT Fe500D · 16 mm']);
-    expect(await names(`?companyId=${nap}`)).toEqual(['TMT Fe500D · 8 mm']);
+    expect(await names(`?companyId=${dap}`)).toEqual(['TMT Fe500D · 8 mm']);
     expect(await names('?active=false')).toEqual(['MS Billet · 100 × 100']);
     expect(await names('?active=true&q=%2012')).toEqual(['TMT Fe500D · 12 mm']);
     expect(await names('?q=fe500d')).toHaveLength(3);
@@ -203,7 +203,7 @@ describe('products', () => {
       ...editBody(p),
       conversionPerMt: 1_600,
       standardLengths: [],
-      companyIds: [nap, aip],
+      companyIds: [dap, alp],
       active: false,
     });
     expect(res.statusCode, res.body).toBe(200);
@@ -211,7 +211,7 @@ describe('products', () => {
       ...p,
       conversionPerMt: 1_600,
       standardLengths: [],
-      companyIds: [nap, aip],
+      companyIds: [dap, alp],
       active: false,
       version: 2,
     });
@@ -280,15 +280,15 @@ describe('products', () => {
   });
 
   it('productInUse: false for an unused product, true once an order line uses it', async () => {
-    const id = await ownerInsertProduct(t.ownerDb, tenantId, ownerId, [aip]);
+    const id = await ownerInsertProduct(t.ownerDb, tenantId, ownerId, [alp]);
     expect(await withTenant(t.db, tenantId, (tx) => productInUse(tx, id))).toBe(false);
-    await ownerInsertOrderLine(t.ownerDb.$client, { tenantId, createdBy: ownerId, companyId: aip, productId: id });
+    await ownerInsertOrderLine(t.ownerDb.$client, { tenantId, createdBy: ownerId, companyId: alp, productId: id });
     expect(await withTenant(t.db, tenantId, (tx) => productInUse(tx, id))).toBe(true);
   });
 
   it('DELETE a product an order line uses → 409 PRODUCT_IN_USE; the product and its links are unchanged', async () => {
     const p = await create(tmt12());
-    await ownerInsertOrderLine(t.ownerDb.$client, { tenantId, createdBy: ownerId, companyId: aip, productId: p.id });
+    await ownerInsertOrderLine(t.ownerDb.$client, { tenantId, createdBy: ownerId, companyId: alp, productId: p.id });
     const res = await del(p.id, owner);
     expect(res.statusCode).toBe(409);
     expect(res.json()).toEqual({ code: 'PRODUCT_IN_USE', message: expect.any(String) });
@@ -303,7 +303,7 @@ describe('products', () => {
     // The line's insert holds a key-share lock on the product row until it commits, so the
     // DELETE (whose in-use check saw nothing yet) queues on it and then meets the foreign key.
     await withLockHolder(t.ownerDb, async (client, track) => {
-      await ownerInsertOrderLine(client, { tenantId, createdBy: ownerId, companyId: aip, productId: p.id });
+      await ownerInsertOrderLine(client, { tenantId, createdBy: ownerId, companyId: alp, productId: p.id });
       const pending = track(del(p.id, owner));
       await waitForLockWaiters(t.ownerDb, 1);
       await client.query('commit');
@@ -329,11 +329,11 @@ describe('products', () => {
 
   it('city staff may manage products; plant head and supervisor → 403 on every route', async () => {
     const p = await create(tmt12());
-    const staff = (await personOf(tenantId, '9826100013', 'city_staff')).h;
+    const staff = (await personOf(tenantId, '9100000013', 'city_staff')).h;
     expect((await get('/v1/products', staff)).statusCode).toBe(200);
     for (const [mobile, role] of [
-      ['9826100018', 'plant_head'],
-      ['9826100014', 'supervisor'],
+      ['9100000018', 'plant_head'],
+      ['9100000014', 'supervisor'],
     ] as const) {
       const h = (await personOf(tenantId, mobile, role)).h;
       expect((await get('/v1/products', h)).statusCode).toBe(403);
@@ -357,12 +357,12 @@ describe('products', () => {
   });
 
   it('loadProducts returns each product with its companies in order; unknown ids are absent', async () => {
-    const a = await ownerInsertProduct(t.ownerDb, tenantId, ownerId, [nap, aip], { sizeLabel: '8 mm' });
-    const b = await ownerInsertProduct(t.ownerDb, tenantId, ownerId, [krm], { sizeLabel: '16 mm' });
+    const a = await ownerInsertProduct(t.ownerDb, tenantId, ownerId, [dap, alp], { sizeLabel: '8 mm' });
+    const b = await ownerInsertProduct(t.ownerDb, tenantId, ownerId, [brm], { sizeLabel: '16 mm' });
     const found = await withTenant(t.db, tenantId, (tx) => loadProducts(tx, [b, a, uuidv7(), 'not-a-uuid']));
     expect([...found.keys()].sort()).toEqual([a, b].sort());
-    expect(found.get(a)?.companyIds).toEqual([nap, aip]);
-    expect(found.get(b)?.companyIds).toEqual([krm]);
+    expect(found.get(a)?.companyIds).toEqual([dap, alp]);
+    expect(found.get(b)?.companyIds).toEqual([brm]);
     expect(found.get(a)?.sizeLabel).toBe('8 mm');
     expect(await withTenant(t.db, tenantId, (tx) => loadProducts(tx, []))).toEqual(new Map());
   });

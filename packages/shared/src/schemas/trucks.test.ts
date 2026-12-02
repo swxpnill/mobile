@@ -13,7 +13,7 @@ const base = {
   vehicleNo: 'CG04MK2291',
   transporterId: null,
   driverName: 'Ramu',
-  driverPhone: '98261 00012',
+  driverPhone: '91000 00012',
   lrNo: null,
   plan: [{ orderLineId: id(1), plannedKg: 10000 }],
 };
@@ -26,7 +26,7 @@ describe('trucks schemas', () => {
     expect(vehicleNoSchema.safeParse('CG-04').success).toBe(false);
   });
   it('driverPhone normalises', () => {
-    expect(driverPhoneSchema.parse('98261 00012')).toBe('+919826100012');
+    expect(driverPhoneSchema.parse('91000 00012')).toBe('+919100000012');
   });
   it('assign body refuses duplicate order lines and empty plan', () => {
     expect(assignTruckBodySchema.safeParse(base).success).toBe(true);

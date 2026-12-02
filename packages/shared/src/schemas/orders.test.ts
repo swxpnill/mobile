@@ -20,7 +20,7 @@ const line = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-/** The canvas order: Shubham Traders via R.K. Agarwal, AIP 3 lines + KRM 1 line. */
+/** The canvas order: Sunrise Traders via R.K. Mehra, ALP 3 lines + BRM 1 line. */
 export const canvasOrder = {
   draftId: null,
   type: 'customer_broker',
@@ -33,7 +33,7 @@ export const canvasOrder = {
   basicRate: 44_500,
   subOrders: [
     {
-      companyId: c.AIP,
+      companyId: c.ALP,
       lines: [
         line(),
         line({ length: { value: 6, unit: 'm' }, orderedKg: 10_000, overpricePerMt: 0 }),
@@ -41,7 +41,7 @@ export const canvasOrder = {
       ],
     },
     {
-      companyId: c.KRM,
+      companyId: c.BRM,
       lines: [line({ productId: id(2), length: { value: 40, unit: 'ft' }, orderedKg: 30_000, typedRate: 45_600 })],
     },
   ],
@@ -102,7 +102,7 @@ describe('createOrderBodySchema', () => {
   it('two sub-orders for one company → subOrders[1].companyId', () => {
     const r = createOrderBodySchema.safeParse({
       ...canvasOrder,
-      subOrders: [canvasOrder.subOrders[0], { ...canvasOrder.subOrders[1], companyId: c.AIP }],
+      subOrders: [canvasOrder.subOrders[0], { ...canvasOrder.subOrders[1], companyId: c.ALP }],
     });
     expect(paths(r)).toContainEqual(['subOrders', 1, 'companyId']);
   });
@@ -112,7 +112,7 @@ describe('createOrderBodySchema', () => {
       paths(
         createOrderBodySchema.safeParse({
           ...canvasOrder,
-          subOrders: [{ companyId: c.AIP, lines: [line(l)] }],
+          subOrders: [{ companyId: c.ALP, lines: [line(l)] }],
         }),
       );
     expect(bad({ length: { value: 101, unit: 'm' } })).toContainEqual(['subOrders', 0, 'lines', 0, 'length', 'value']);
@@ -124,7 +124,7 @@ describe('createOrderBodySchema', () => {
   it('an order needs at least one company and each company at least one line', () => {
     expect(paths(createOrderBodySchema.safeParse({ ...canvasOrder, subOrders: [] }))).toContainEqual(['subOrders']);
     expect(
-      paths(createOrderBodySchema.safeParse({ ...canvasOrder, subOrders: [{ companyId: c.AIP, lines: [] }] })),
+      paths(createOrderBodySchema.safeParse({ ...canvasOrder, subOrders: [{ companyId: c.ALP, lines: [] }] })),
     ).toContainEqual(['subOrders', 0, 'lines']);
   });
 });
@@ -162,10 +162,10 @@ describe('orderSummarySchema', () => {
       number: 'SO-2611-0141',
       status: 'partly_dispatched',
       type: 'customer',
-      customerName: 'Patel Infra Projects',
+      customerName: 'Pandey Infra Projects',
       customerCity: 'Indore',
       brokerName: null,
-      companyCodes: ['KRM'],
+      companyCodes: ['BRM'],
       productsLabel: 'TMT 16, 20, 25 mm',
       totals: { orderedKg: 120_000, dispatchedKg: 72_400, closedKg: 0, reservedKg: 0, pendingKg: 47_600, overKg: 0 },
       estimatedValue: 5_580_000,

@@ -153,14 +153,14 @@ const OWNER: [string, () => Promise<ReactElement>][] = [
 
 describe('owner screens', () => {
   it.each(OWNER)('%s', async (_name, ui) => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     await wrap(await ui());
     await waitFor(() => expect(screen.queryAllByLabelText('Loading')).toHaveLength(0), { timeout: 5000 });
     expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);
   });
 
   it('Create new sheet', async () => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     await wrap(<CreateSheet visible onClose={jest.fn()} />);
     await screen.findByText('Create new');
     expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);
@@ -173,7 +173,7 @@ describe('supervisor and sign-in screens', () => {
     // (test/supervisor.test.tsx); Profile is the supervisor screen that stands alone.
     ['Profile', () => <ProfileScreen />],
   ] as const)('%s', async (_name, ui) => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     await wrap(ui());
     await waitFor(() => expect(screen.queryAllByLabelText('Loading')).toHaveLength(0), { timeout: 5000 });
     expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);

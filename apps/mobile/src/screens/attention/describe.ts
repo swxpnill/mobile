@@ -71,7 +71,7 @@ export function restoreExplanation(
 
 const first = (name: string) => name.split(/\s+/)[0] ?? name;
 
-/** "Restored by Rajesh", "Dismissed by Rajesh · Truck went back empty"; null while open. */
+/** "Restored by Rahul", "Dismissed by Rahul · Truck went back empty"; null while open. */
 export function resolutionLine(r: Rejection): string | null {
   if (r.status === 'open') return null;
   const by = r.resolvedBy ? ` by ${first(r.resolvedBy.name)}` : '';

@@ -25,7 +25,7 @@ export interface DemoUser {
   name: string;
   mobile: string;
   role: Role;
-  /** "Aarav Ispat Pvt Ltd · Siltara" for plant roles; empty for all-unit roles. */
+  /** "Alpha Ispat Pvt Ltd · Birchwood" for plant roles; empty for all-unit roles. */
   plants: string[];
   active: boolean;
 }

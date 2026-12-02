@@ -23,7 +23,7 @@ async function setup() {
       action: 'broker.pay',
       transactional: true,
       async handler(ctx) {
-        notifyPayment(ctx.state, authed(ctx), ctx.now, { brokerId: BROKER, brokerName: 'R.K. Agarwal', paidRupees: 10_000, dueRupees: 5_000, mode: 'neft' });
+        notifyPayment(ctx.state, authed(ctx), ctx.now, { brokerId: BROKER, brokerName: 'R.K. Mehra', paidRupees: 10_000, dueRupees: 5_000, mode: 'neft' });
         if (fail) throw new ApiError(409, 'STALE');
         return { status: 201, body: { ok: true } };
       },
@@ -40,8 +40,8 @@ async function setup() {
 describe('notification outbox (§5.7)', () => {
   it('a write that rolls back leaves no notification and pushes nothing (Review Focus 1)', async () => {
     const { store, got, call } = await setup();
-    await call(U.rajesh, 'POST', '/v1/notifications/push-token', { deviceId: 'phone-of-rajesh', token: 'mock:phone-of-rajesh' });
-    const res = await call(U.priya, 'POST', '/v1/test/pay-then-fail');
+    await call(U.rahul, 'POST', '/v1/notifications/push-token', { deviceId: 'phone-of-rahul', token: 'mock:phone-of-rahul' });
+    const res = await call(U.pooja, 'POST', '/v1/test/pay-then-fail');
     expect(res.status).toBe(409);
     await tick();
     expect(store.state.notifications).toEqual([]);
@@ -51,40 +51,40 @@ describe('notification outbox (§5.7)', () => {
 
   it('a committed write pushes after the response, once per device, and empties the outbox', async () => {
     const { store, got, call } = await setup();
-    await call(U.rajesh, 'POST', '/v1/notifications/push-token', { deviceId: 'phone-of-rajesh', token: 'mock:phone-of-rajesh' });
-    const res = await call(U.priya, 'POST', '/v1/test/pay');
+    await call(U.rahul, 'POST', '/v1/notifications/push-token', { deviceId: 'phone-of-rahul', token: 'mock:phone-of-rahul' });
+    const res = await call(U.pooja, 'POST', '/v1/test/pay');
     expect(res.status).toBe(201);
     expect(got).toEqual([]); // not before the caller has its answer
     await tick();
-    expect(got).toHaveLength(1); // Amit (city staff) has a row but no device
-    expect(got[0]!.token).toBe('mock:phone-of-rajesh');
+    expect(got).toHaveLength(1); // Anil (city staff) has a row but no device
+    expect(got[0]!.token).toBe('mock:phone-of-rahul');
     expect(got[0]!.message).toMatchObject({ type: 'alert', notification: { kind: 'broker.payment_recorded', data: { paidRupees: 10_000 } } });
-    expect(store.state.notifications.map((n) => n.userId).sort()).toEqual([U.amit, U.rajesh].sort());
+    expect(store.state.notifications.map((n) => n.userId).sort()).toEqual([U.anil, U.rahul].sort());
     expect(store.state.pushOutbox).toEqual([]);
   });
 
   it('one token per phone: a person switch moves it, and the old person’s pushes stop', async () => {
     const { got, call } = await setup();
-    await call(U.rajesh, 'POST', '/v1/notifications/push-token', { deviceId: 'shared-phone', token: 'mock:shared-phone' });
-    await call(U.amit, 'POST', '/v1/notifications/push-token', { deviceId: 'shared-phone', token: 'mock:shared-phone' });
-    await call(U.priya, 'POST', '/v1/test/pay');
+    await call(U.rahul, 'POST', '/v1/notifications/push-token', { deviceId: 'shared-phone', token: 'mock:shared-phone' });
+    await call(U.anil, 'POST', '/v1/notifications/push-token', { deviceId: 'shared-phone', token: 'mock:shared-phone' });
+    await call(U.pooja, 'POST', '/v1/test/pay');
     await tick();
-    // Rajesh and Amit both get a row; only Amit now holds the phone.
+    // Rahul and Anil both get a row; only Anil now holds the phone.
     expect(got).toHaveLength(1);
     expect(got[0]!.message.type === 'alert' && got[0]!.message.notification.kind).toBe('broker.payment_recorded');
-    await call(U.amit, 'DELETE', '/v1/notifications/push-token/shared-phone');
-    await call(U.priya, 'POST', '/v1/test/pay');
+    await call(U.anil, 'DELETE', '/v1/notifications/push-token/shared-phone');
+    await call(U.pooja, 'POST', '/v1/test/pay');
     await tick();
     expect(got).toHaveLength(1);
   });
 });
 
 describe('demo seed', () => {
-  it('Rajesh has a lived-in list: valid rows, recent ones unread, never his own actions', async () => {
+  it('Rahul has a lived-in list: valid rows, recent ones unread, never his own actions', async () => {
     const { createMockApi } = await import('./index.ts');
     const { notificationPageSchema } = await import('@tonnage/shared');
     const mock = await createMockApi({ clock: createFakeClock(Date.UTC(2026, 10, 19, 6, 0)), seedOrders: true });
-    const { accessToken } = await mock.controls.signInAs(U.rajesh, 'seed-phone');
+    const { accessToken } = await mock.controls.signInAs(U.rahul, 'seed-phone');
     const res = await mock.transport.request({ method: 'GET', path: '/v1/notifications', headers: { authorization: `Bearer ${accessToken}` } });
     const page = notificationPageSchema.parse(res.body);
     expect(page.items.length).toBeGreaterThan(3);
@@ -100,22 +100,22 @@ describe('sign-out drops the phone', () => {
     const { createMockApi } = await import('./index.ts');
     const { SAMPLE_MASTERS } = await import('@tonnage/shared');
     const mock = await createMockApi({ clock: createFakeClock(Date.UTC(2026, 10, 3, 4, 30)) });
-    const rajesh = await mock.controls.signInAs(U.rajesh, 'phone-0001');
+    const rahul = await mock.controls.signInAs(U.rahul, 'phone-0001');
     await mock.transport.request({
       method: 'POST',
       path: '/v1/notifications/push-token',
-      headers: { authorization: `Bearer ${rajesh.accessToken}` },
+      headers: { authorization: `Bearer ${rahul.accessToken}` },
       body: { deviceId: 'phone-0001', token: 'mock:phone-0001' },
     });
     const got: PushMessage[] = [];
     mock.controls.onPush((m) => got.push(m));
-    const priya = await mock.controls.signInAs(U.priya, 'phone-0002');
+    const pooja = await mock.controls.signInAs(U.pooja, 'phone-0002');
     let key = 0;
     const pay = async () => {
       const res = await mock.transport.request({
         method: 'POST',
-        path: `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkAgarwal}/payments`,
-        headers: { authorization: `Bearer ${priya.accessToken}`, 'idempotency-key': `k${++key}` },
+        path: `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkMehra}/payments`,
+        headers: { authorization: `Bearer ${pooja.accessToken}`, 'idempotency-key': `k${++key}` },
         body: { paidRupees: 1_000, tdsRupees: 0, mode: 'cash', utr: null, paidOn: '2026-11-03' },
       });
       expect(res.status).toBe(201);
@@ -123,7 +123,7 @@ describe('sign-out drops the phone', () => {
     };
     await pay();
     expect(got.map((m) => m.token)).toEqual(['mock:phone-0001']);
-    await mock.transport.request({ method: 'POST', path: '/v1/auth/sign-out', headers: {}, body: { refreshToken: rajesh.refreshToken } });
+    await mock.transport.request({ method: 'POST', path: '/v1/auth/sign-out', headers: {}, body: { refreshToken: rahul.refreshToken } });
     await pay();
     expect(got).toHaveLength(1);
   });
@@ -145,22 +145,22 @@ describe('truck arrived (TON-57 Ruling 21)', () => {
         headers: { authorization: `Bearer ${accessToken}`, 'idempotency-key': `k-${Math.random()}`, 'content-type': 'application/json' },
       });
     };
-    for (const u of [U.rajesh, U.kiran]) {
+    for (const u of [U.rahul, U.kavya]) {
       await req(u, 'POST', '/v1/notifications/push-token', { deviceId: `phone-of-${u}`, token: `mock:${u}` });
     }
-    const tasks = (await req(U.ravi, 'GET', '/v1/supervisor/tasks')).body as { items: { truckId: string; state: string; vehicleNo: string }[] };
+    const tasks = (await req(U.rohit, 'GET', '/v1/supervisor/tasks')).body as { items: { truckId: string; state: string; vehicleNo: string }[] };
     const gh = tasks.items.find((x) => x.state === 'assigned')!;
     got.length = 0;
-    const res = await req(U.ravi, 'POST', '/v1/weighments/sync', {
-      deviceId: 'phone-of-ravi',
+    const res = await req(U.rohit, 'POST', '/v1/weighments/sync', {
+      deviceId: 'phone-of-rohit',
       events: [{ eventId: '019a4c00-00ee-7000-8000-0000000000a1', truckId: gh.truckId, deviceSeq: 0, capturedAtDevice: new Date(clock.now()).toISOString(), type: 'AT_GATE' }],
     });
     expect(res.status).toBe(200);
     await tick();
     const arrivedPushes = got.filter((m) => m.message.type === 'alert' && m.message.notification.kind === 'truck.arrived');
-    expect(arrivedPushes.map((m) => m.token)).toEqual([`mock:${U.kiran}`]);
+    expect(arrivedPushes.map((m) => m.token)).toEqual([`mock:${U.kavya}`]);
 
-    const owners = (await req(U.rajesh, 'GET', '/v1/notifications')).body as { items: { kind: string; data: { truckId?: string } }[] };
+    const owners = (await req(U.rahul, 'GET', '/v1/notifications')).body as { items: { kind: string; data: { truckId?: string } }[] };
     // The demo seed already has one arrival (CG 07 KL 3304); this one is added as a row.
     expect(owners.items.filter((n) => n.kind === 'truck.arrived').map((n) => n.data.truckId)).toContain(gh.truckId);
   });

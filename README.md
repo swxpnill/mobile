@@ -39,7 +39,7 @@ pnpm dev:db
 
 # terminal 2
 pnpm db:migrate    # schema, role tonnage_app, RLS
-pnpm db:seed       # the sample world (Agrawal Group: 4 companies, 4 plants, 8 people, the sample customers, brokers, transporters and products); safe to repeat
+pnpm db:seed       # the sample world (Acme Group: 4 companies, 4 plants, 8 people, the sample customers, brokers, transporters and products); safe to repeat
 pnpm dev:api       # http://localhost:3000
 ```
 
@@ -48,16 +48,16 @@ If `db:migrate` reports that a relation already exists, `apps/api/.pgdata` is le
 Check it from a third terminal (the OTP code is always `123456` in dev, and `deviceId` is any UUID v7). Git Bash:
 
 ```sh
-curl -X POST localhost:3000/v1/auth/request-code -H "content-type: application/json" -d '{"mobile":"9826100012"}'
-curl -X POST localhost:3000/v1/auth/verify -H "content-type: application/json"   -d '{"mobile":"9826100012","code":"123456","deviceId":"<a uuid v7>"}'
+curl -X POST localhost:3000/v1/auth/request-code -H "content-type: application/json" -d '{"mobile":"9100000012"}'
+curl -X POST localhost:3000/v1/auth/verify -H "content-type: application/json"   -d '{"mobile":"9100000012","code":"123456","deviceId":"<a uuid v7>"}'
 curl localhost:3000/v1/me -H "authorization: Bearer <accessToken from verify>"
 ```
 
 PowerShell:
 
 ```powershell
-Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/request-code -ContentType application/json -Body '{"mobile":"9826100012"}'
-$pair = Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/verify -ContentType application/json -Body '{"mobile":"9826100012","code":"123456","deviceId":"<a uuid v7>"}'
+Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/request-code -ContentType application/json -Body '{"mobile":"9100000012"}'
+$pair = Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/verify -ContentType application/json -Body '{"mobile":"9100000012","code":"123456","deviceId":"<a uuid v7>"}'
 Invoke-RestMethod http://localhost:3000/v1/me -Headers @{ authorization = "Bearer $($pair.accessToken)" }
 ```
 
@@ -95,8 +95,8 @@ adb shell am start -a android.intent.action.VIEW -d "exp://127.0.0.1:8081"
 
 The OTP code is always **123456**. Try:
 
-- **Rajesh Agrawal**, Owner: `98261 00012`
-- **Ravi Verma**, Supervisor at Siltara: `98261 00014`
+- **Rahul Mehta**, Owner: `91000 00012`
+- **Rohit Singh**, Supervisor at Birchwood: `91000 00014`
 
 Or tap **Sign in as a sample person** to choose anyone without a code. The full list is in `CLAUDE.md`.
 

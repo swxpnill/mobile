@@ -5,7 +5,7 @@ import { buildTestApp, closeTestApps } from './helpers.ts';
 import { buildWorld, pathFor, type World } from './support/world.ts';
 
 /**
- * The serializer leak check: Kiran (plant head, Siltara) and Ravi (supervisor, Siltara) call every
+ * The serializer leak check: Kavya (plant head, Birchwood) and Rohit (supervisor, Birchwood) call every
  * GET route the API registers, with real ids in their scope (an order with a broker, rates, a
  * dispatched and a weighed truck, a rate edit, a quantity move and a short close in its history),
  * and no response may carry a `MONEY_KEYS` key at any depth. Home and the orders list are also
@@ -39,12 +39,12 @@ const call = async (role: Role, r: RouteTableEntry) => {
   if (path === null) throw new Error(`no id for ${name(r)}`);
   return world.call(role, 'GET', path);
 };
-const AIP = SAMPLE_WORLD.ids.companies.AIP;
+const ALP = SAMPLE_WORLD.ids.companies.ALP;
 /** Filtered reads: the unit switcher on Home and the orders list, a status tab, a search, aged. */
 const FILTERED = [
-  `/v1/home?companyId=${AIP}`,
-  `/v1/orders?companyId=${AIP}`,
-  '/v1/orders?status=partly_dispatched&q=Shubham',
+  `/v1/home?companyId=${ALP}`,
+  `/v1/orders?companyId=${ALP}`,
+  '/v1/orders?status=partly_dispatched&q=Sunrise',
   '/v1/orders?status=all&aged=false&sort=oldest&limit=5',
 ];
 const allowed = (role: Role, r: RouteTableEntry) =>
@@ -89,16 +89,16 @@ describe('money leak', () => {
     });
   });
 
-  it('the walked activity holds the edit and the short close (the move names a Borai sub-order, hidden from Kiran)', async () => {
+  it('the walked activity holds the edit and the short close (the move names a Ashwood sub-order, hidden from Kavya)', async () => {
     const r = gets.find((x) => x.url === '/v1/orders/:id/activity');
     if (!r) throw new Error('no activity route');
     const actions = async (role: Role) => ((await call(role, r)).body as { action: string }[]).map((e) => e.action);
     expect(await actions('owner')).toEqual(
       expect.arrayContaining(['order.created', 'order.edited', 'order.quantity_moved', 'order.short_closed']),
     );
-    const kiran = await actions('plant_head');
-    expect(kiran).toEqual(expect.arrayContaining(['order.created', 'order.edited', 'order.short_closed']));
-    expect(kiran).not.toContain('order.quantity_moved');
+    const kavya = await actions('plant_head');
+    expect(kavya).toEqual(expect.arrayContaining(['order.created', 'order.edited', 'order.short_closed']));
+    expect(kavya).not.toContain('order.quantity_moved');
   });
 
   it('the owner sees money on the routes a plant head reads', async () => {

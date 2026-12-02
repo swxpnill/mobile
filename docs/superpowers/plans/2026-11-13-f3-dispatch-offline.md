@@ -47,7 +47,7 @@ Everything in the F1 and F2 plans' Global Constraints still holds. In addition:
 1. **Supervisor saves tare offline, the owner cancels the truck, then the phone syncs** → TARE comes back `rejected TRUCK_CANCELLED`, the gross queued after it is `blocked` and not sent, both events appear once in Needs attention, Restore puts the truck back in `loading` with that tare and dispatches it with that gross. (Task 5 + Task 6 contract, Task 7 engine test)
 2. **The same outbox is pushed twice (app killed after the server committed, before the phone marked it accepted)** → second push returns `duplicate` for every event; one weighment, one slip number, one ledger earning. (Task 5 contract)
 3. **Gross that leaves the sub-order within 1 MT of done while another truck of the same sub-order is still loading** → no tolerance close yet; it closes when that last truck dispatches; a weight correction that reopens > 1 MT pending undoes the tolerance close and the order shows Partly dispatched again. (Task 1 unit + Task 5/6 contract)
-4. **Plant head of Siltara opens the Dispatch board or a truck of another plant** → only Siltara trucks are listed; another plant's truck is 404; no money key anywhere (incl. broker earning in truck detail). Supervisor sync for a truck of another plant → `rejected PLANT_SCOPE`. (Task 4 + Task 5 contract)
+4. **Plant head of Birchwood opens the Dispatch board or a truck of another plant** → only Birchwood trucks are listed; another plant's truck is 404; no money key anywhere (incl. broker earning in truck detail). Supervisor sync for a truck of another plant → `rejected PLANT_SCOPE`. (Task 4 + Task 5 contract)
 5. **Kg-basis supervisor types a weight / MT-basis supervisor types 4 decimals** → kg keypad has no decimal key; MT keypad refuses a 4th decimal and an 8th character; both store the same integer kg. (Task 8 component test)
 
 ---
@@ -69,7 +69,7 @@ Everything in the F1 and F2 plans' Global Constraints still holds. In addition:
   - `overToleranceKg(lines: LineQty[], toleranceKg: number): number`: `Σ over(l)` when it exceeds tolerance, else 0.
   - `truckEarning(allocations: { orderLineId: string; netKg: number }[], lines: ReadonlyMap<string, { overpricePerMt: number }>, commissionPerMt: number): { earningRupees: number; breakdown: { orderLineId: string; netKg: number; perMt: number }[] }`.
   - `CLOCK_SKEW_FLAG_MS = 300_000`; `TRUCK_CANCEL_REASONS = ['Vehicle did not arrive', 'Order short closed', 'Wrong vehicle', 'Other'] as const`.
-  - In `numbering.ts`: `formatLoadingSlip(companyCode: string, at: string | number, seq: number): string`, giving `LS-KRM-2611-0007`.
+  - In `numbering.ts`: `formatLoadingSlip(companyCode: string, at: string | number, seq: number): string`, giving `LS-BRM-2611-0007`.
 
 - [ ] **Step 1: Write the failing tests** (`trucks.test.ts`)
 
@@ -101,7 +101,7 @@ it('tolerance close waits for the last open truck (Review Focus 3)', () => {
 it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_REMOVED', () => { … });
 ```
 
-`numbering.test.ts`: `formatLoadingSlip('KRM', '2026-11-03T04:30:00Z', 7)` → `'LS-KRM-2611-0007'`; on 31 Mar 23:50 IST the month is `2603`.
+`numbering.test.ts`: `formatLoadingSlip('BRM', '2026-11-03T04:30:00Z', 7)` → `'LS-BRM-2611-0007'`; on 31 Mar 23:50 IST the month is `2603`.
 
 - [ ] **Step 2: Run, expect FAIL.** Run: `pnpm --filter @tonnage/shared exec vitest run src/rules`
 - [ ] **Step 3: Implement** `trucks.ts` (reuse `roundHalfUp`, `pending`, `over` from `money.ts`/`quantities.ts`) and `formatLoadingSlip` (reuse `istDateParts`).
@@ -162,10 +162,10 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
   - `dispatch.ts`: `applyEvent(state: MockState, ctx: { user: Authed; deviceId: string; now: number; offsetMs: number }, event: SyncEvent): SyncResult`: the whole §6.5 table in one function, writing weighments, state, allocations, slip number, ledger earning, tolerance close and activity. Throws nothing for business refusals (returns `rejected`); the caller wraps each event in the transactional snapshot (Task 5).
   - `reverseEarning(state, truck, at, actorId): void` and `writeEarning(state, truck, at, actorId): void` (Task 6 reuses them).
   - `truck-views.ts`: `toTruck(c: OrderCtx, t: TruckRec, opts: { withWeighments: boolean }): Truck`, `toTask(state, t): Task`.
-  - Seed (`seedOrders: true`): the five demo orders gain realistic trucks: on Siltara (AIP), one `assigned`, one `at_gate`, one `loading` with tare 12.460 t (CG 04 MK 2291 · Shree Ganesh Roadlines · Ramesh Yadav, canvas 11), dispatched trucks with weighments, slip numbers and ledger earnings consistent with their allocations. The other plants get one open truck each.
+  - Seed (`seedOrders: true`): the five demo orders gain realistic trucks: on Birchwood (ALP), one `assigned`, one `at_gate`, one `loading` with tare 12.460 t (CG 04 MK 2291 · Shree Ganesh Roadlines · Ramesh Yadav, canvas 11), dispatched trucks with weighments, slip numbers and ledger earnings consistent with their allocations. The other plants get one open truck each.
 - Contract fixtures: `addTruck` keeps its signature (still used by F2 contract tests) and fills the new fields with defaults; a dispatched fixture truck gets a slip number and, when the order has a broker, an earning row.
 
-- [ ] **Step 1: Failing tests (`dispatch.test.ts`, store-level, no HTTP):** TARE then GROSS on the seeded loading truck → state `dispatched`, slip `LS-AIP-2611-000N`, one earning row equal to `truckEarning(...)`; GROSS whose net is 0 → `rejected INVALID_WEIGHT` and state unchanged; a snapshot from version 3 is discarded on load (reseeds).
+- [ ] **Step 1: Failing tests (`dispatch.test.ts`, store-level, no HTTP):** TARE then GROSS on the seeded loading truck → state `dispatched`, slip `LS-ALP-2611-000N`, one earning row equal to `truckEarning(...)`; GROSS whose net is 0 → `rejected INVALID_WEIGHT` and state unchanged; a snapshot from version 3 is discarded on load (reseeds).
 - [ ] **Step 2: Run, expect FAIL.** `pnpm --filter @tonnage/mock-api exec vitest run`
 - [ ] **Step 3: Implement** store v4 + `dispatch.ts` + views + seed. `orderMath.lineQty` keeps reading allocations of dispatched trucks only and plans of open trucks.
 - [ ] **Step 4: Run all mock-api and contract tests, expect PASS** (F2 suites unchanged): `pnpm --filter @tonnage/mock-api test && pnpm --filter @tonnage/contract-tests test`
@@ -190,7 +190,7 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
   - `GET /v1/trucks/recent-vehicles` (`truck.assign`) → `{ vehicleNo, transporterId, driverName, driverPhone }[]`, the 8 most recently assigned distinct vehicles of the tenant.
   - Home gains `inPlant: { truckId, vehicleNo, companyCode, state, plannedKg }[]` (open trucks, scope-filtered); transporter detail gains `stats: { tripsThisMonth, vehiclesSeen, recentVehicles: string[] }`.
 
-- [ ] **Step 1: Failing contract tests** (`trucks.contract.ts`): canvas assign (SO-…-A, CG 04 MK 2291, 24.000 MT of TMT 12 mm · 12 m) → 201, `state: 'assigned'`, `reservedKg` on the line +24,000; broker-only order → 409 `CUSTOMER_REQUIRED`; plan line of sub-order B on A → 409 `LINE_NOT_ON_ORDER`; same vehicle twice → second has `warnings: ['VEHICLE_BUSY']`; double POST with one key → one truck; cancel → reserved back to 0, then edit → 409 `TRUCK_LOCKED`; **Review Focus 4**: Kiran (plant head, Siltara) board lists only Siltara trucks, `GET` a Borai truck → 404, no money key in any response (move `moneyKeysIn` from `orders.contract.ts` into `harness.ts` and assert it is empty); Ravi (supervisor) `GET /v1/dispatch` → 403.
+- [ ] **Step 1: Failing contract tests** (`trucks.contract.ts`): canvas assign (SO-…-A, CG 04 MK 2291, 24.000 MT of TMT 12 mm · 12 m) → 201, `state: 'assigned'`, `reservedKg` on the line +24,000; broker-only order → 409 `CUSTOMER_REQUIRED`; plan line of sub-order B on A → 409 `LINE_NOT_ON_ORDER`; same vehicle twice → second has `warnings: ['VEHICLE_BUSY']`; double POST with one key → one truck; cancel → reserved back to 0, then edit → 409 `TRUCK_LOCKED`; **Review Focus 4**: Kavya (plant head, Birchwood) board lists only Birchwood trucks, `GET` a Ashwood truck → 404, no money key in any response (move `moneyKeysIn` from `orders.contract.ts` into `harness.ts` and assert it is empty); Rohit (supervisor) `GET /v1/dispatch` → 403.
 - [ ] **Step 2: Run, expect FAIL.** `pnpm --filter @tonnage/contract-tests exec vitest run -t "trucks"`
 - [ ] **Step 3: Implement** the handlers and view changes.
 - [ ] **Step 4: Run the whole contract suite, expect PASS.**
@@ -213,11 +213,11 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
   - Every response carries a `date` header (server time) so the phone can estimate its offset.
 
 - [ ] **Step 1: Failing contract tests** (`sync.contract.ts`):
-  - Ravi syncs AT_GATE, TARE 12,460, GROSS 36,640 with one allocation 24,180 for the seeded truck → three `accepted`, the last has `loadingSlipNo` matching `/^LS-AIP-\d{4}-\d{4}$/`; owner's order detail shows dispatched +24,180; ledger has one earning ₹10,881 when commission 150 + overprice 300.
+  - Rohit syncs AT_GATE, TARE 12,460, GROSS 36,640 with one allocation 24,180 for the seeded truck → three `accepted`, the last has `loadingSlipNo` matching `/^LS-ALP-\d{4}-\d{4}$/`; owner's order detail shows dispatched +24,180; ledger has one earning ₹10,881 when commission 150 + overprice 300.
   - **Review Focus 2**: the same body again → three `duplicate`; still one weighment per kind, one slip, one earning.
   - Second device sends TARE for a truck already tared → `rejected TARE_CONFLICT` with `server.tareKg`, `server.by`, `server.at`; same device → accepted, old weighment `superseded`.
   - Allocation off by 1 kg → `ALLOC_MISMATCH`; allocation to a line removed by an edit → `LINE_REMOVED`; truck cancelled before sync → `TRUCK_CANCELLED` and the following GROSS in the batch is rejected `INVALID_STATE`; both appear in `GET /v1/weighment-rejections` (owner) once each.
-  - Sanjay (Borai) syncs a Siltara truck → `PLANT_SCOPE`; Sanjay's `/supervisor/tasks` never lists Siltara trucks; no money keys in tasks, done-today or sync responses.
+  - Sameer (Ashwood) syncs a Birchwood truck → `PLANT_SCOPE`; Sameer's `/supervisor/tasks` never lists Birchwood trucks; no money keys in tasks, done-today or sync responses.
   - Tolerance (**Review Focus 3**): two trucks on a 24 MT line; the first dispatches 23.4 MT while the second is loading → sub-order `partly_dispatched`; cancel the second → still partly dispatched (no dispatch happened); assign and dispatch a third with 0.2 MT net → `completed` with `closeKind: 'tolerance'`.
   - Cursor: pull, cancel one truck, pull with the cursor → `removed` contains it, `items` excludes it.
   - Captured 23:50 IST, synced 00:40 IST next day → done-today of the earlier day contains it (fake clock).
@@ -301,7 +301,7 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
 
 - [ ] **Step 1: Failing tests:**
   - `keypad.test.tsx` (**Review Focus 5**): MT: typing `3`,`6`,`.`,`6`,`4`,`0`,`5` → value `36.640` (5th decimal refused); kg keypad has no "Decimal point" key; 8th character refused.
-  - `supervisor.test.tsx` with the mock API (Ravi) and the memory device store: tasks show CG 04 MK 2291 "Tare 12.460 t"; capture gross 36.640 → net 24.180 shown, "Exact" against a 24.000 plan shows "+0.180 over · allowed"; Save → "Saved on this phone", the outbox has one GROSS row; with Demo tools Offline on, the banner says "No network · 1 weight saved on this phone"; Offline off + sync → Dispatched shows the slip number. Two-line plan: Save disabled until the split sums to net. Implausible net (10 t of 24) → confirmation before saving. Sign out with one pending row → guard sheet, not signed out.
+  - `supervisor.test.tsx` with the mock API (Rohit) and the memory device store: tasks show CG 04 MK 2291 "Tare 12.460 t"; capture gross 36.640 → net 24.180 shown, "Exact" against a 24.000 plan shows "+0.180 over · allowed"; Save → "Saved on this phone", the outbox has one GROSS row; with Demo tools Offline on, the banner says "No network · 1 weight saved on this phone"; Offline off + sync → Dispatched shows the slip number. Two-line plan: Save disabled until the split sums to net. Implausible net (10 t of 24) → confirmation before saving. Sign out with one pending row → guard sheet, not signed out.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**; lint + typecheck.
@@ -319,11 +319,11 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
 - Consumes: Task 4 routes; `useUnitFilter` (board key includes `companyId`); Task 8 `CaptureScreen` (owner weighs from detail, Ruling 4).
 - Produces:
   - Hooks: `useDispatchBoard(f: { state; q })`, `useTruck(id)`, `useRecentVehicles()`, `useAssignTruck()`, `useEditTruck()`, `useCancelTruck()`; query keys `['dispatch', companyId, state, q]`, `['truck', id]`; every truck mutation calls `afterTruckChange(qc, identity, truck)` = set `['truck', id]`, invalidate dispatch, home, orders and that order.
-  - `AssignVehicleScreen({ subOrderId, truckId? })`: canvas 07 (assign) / 34 (edit): plant banner ("Loads at Aarav · Siltara. The plant supervisor gets this truck as a weighing task."), vehicle number (auto upper-case, Recent chips that also fill transporter and driver), transporter picker (transporter parties + "Self"), driver name/phone, LR (optional), load plan with a checkbox per line, "N MT pending" caption and planned qty prefilled with assignable; over-assignable shows an amber warning, never blocks; "Assign · notify plant"; server `warnings` shown as a toast after success. Edit mode hides the plan once tare exists, and "Cancel truck" opens `CancelTruckSheet` (reason chips + note).
+  - `AssignVehicleScreen({ subOrderId, truckId? })`: canvas 07 (assign) / 34 (edit): plant banner ("Loads at Alpha · Birchwood. The plant supervisor gets this truck as a weighing task."), vehicle number (auto upper-case, Recent chips that also fill transporter and driver), transporter picker (transporter parties + "Self"), driver name/phone, LR (optional), load plan with a checkbox per line, "N MT pending" caption and planned qty prefilled with assignable; over-assignable shows an amber warning, never blocks; "Assign · notify plant"; server `warnings` shown as a toast after success. Edit mode hides the plan once tare exists, and "Cancel truck" opens `CancelTruckSheet` (reason chips + note).
   - `DispatchScreen`: canvas 08: unit switcher, segmented filter (Open · Loading · At gate · Assigned · Dispatched today), counts, search, `TruckCard`s; plant head read-only (no assign / cancel / weigh actions, no money).
   - `TruckDetailScreen`: canvas 09: vehicle, transporter, driver (call), order link, progress (Assigned → Tare → Gross → Dispatched; **no "Gross weighed" step**), plan vs allocation per line, weighments timeline (superseded struck through, clock-skew flag), slip number, actions by role (Edit vehicle / LR, Cancel, Capture tare/gross for owner, Correct weight → Task 10).
 
-- [ ] **Step 1: Failing tests** (`dispatch.test.tsx`, mock API): Rajesh assigns CG 04 MK 2291 from order 0142-A → detail shows "Assigned", order detail shows "1 assigned"; Recent chip fills driver and transporter; broker-only order → inline "Add a customer to this order before assigning a vehicle"; cancel with a reason → board no longer lists it under Open; Kiran (plant head) sees the board without Assign/Cancel buttons and no ₹ text anywhere; KRM unit filter shows only KRM trucks; Home shows "In plant now" with the loading truck.
+- [ ] **Step 1: Failing tests** (`dispatch.test.tsx`, mock API): Rahul assigns CG 04 MK 2291 from order 0142-A → detail shows "Assigned", order detail shows "1 assigned"; Recent chip fills driver and transporter; broker-only order → inline "Add a customer to this order before assigning a vehicle"; cancel with a reason → board no longer lists it under Open; Kavya (plant head) sees the board without Assign/Cancel buttons and no ₹ text anywhere; BRM unit filter shows only BRM trucks; Home shows "In plant now" with the loading truck.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**; lint + typecheck.
@@ -343,7 +343,7 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
   - `NeedsAttentionScreen`: list of open rejections (vehicle, plant, who, when, what was sent in the user's basis, why, in plain words from `messageFor`), segmented Open · All; detail sheet with **Restore** (explains what will happen: "Puts CG 04 MK 2291 back to loading and dispatches it with these weights") and **Dismiss** (reason ≥ 3 characters). Empty state "Nothing needs attention".
   - `CorrectWeightSheet`: tare and gross keypads, live net, split when > 1 line, reason; shows the old and new net and "Broker earning is recalculated with the rates at dispatch" (owner only sees ₹ difference).
 
-- [ ] **Step 1: Failing tests** (mock API): after a rejected sync (built via `mock.controls` + API calls), Rajesh sees "Needs attention · 2" on More; Restore → list empty, truck detail shows Dispatched; Dismiss without a reason is disabled; Priya (city staff) has no More row and `/attention` redirects; Correct weight 24.180 → 22.000 shows net −2.180 and saves.
+- [ ] **Step 1: Failing tests** (mock API): after a rejected sync (built via `mock.controls` + API calls), Rahul sees "Needs attention · 2" on More; Restore → list empty, truck detail shows Dispatched; Dismiss without a reason is disabled; Pooja (city staff) has no More row and `/attention` redirects; Correct weight 24.180 → 22.000 shows net −2.180 and saves.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**; lint + typecheck.
@@ -358,11 +358,11 @@ it('checkAllocations: off by one kg → ALLOC_MISMATCH; unknown line → LINE_RE
 
 - [ ] **Step 1:** `pnpm lint && pnpm typecheck && pnpm test`: all green.
 - [ ] **Step 2: Emulator walkthrough** (`npx expo start --localhost`, `adb reverse tcp:8081 tcp:8081`):
-  - Rajesh assigns a truck.
-  - Switch to Ravi, turn on Offline, then capture tare and gross; the banner shows 2 saved.
+  - Rahul assigns a truck.
+  - Switch to Rohit, turn on Offline, then capture tare and gross; the banner shows 2 saved.
   - Turn Offline off; it syncs and the slip number appears. On the SQLite device store, kill the app before the sync and confirm the weights survive the restart.
-  - As Rajesh, the order shows the dispatched quantity.
+  - As Rahul, the order shows the dispatched quantity.
   - Run the cancelled-truck rejection: restore it from Needs attention.
-  - As Kiran, the board shows no ₹.
+  - As Kavya, the board shows no ₹.
   - Repeat in kg basis and in dark theme.
 - [ ] **Step 3: Commit** `docs: CLAUDE.md for F3`

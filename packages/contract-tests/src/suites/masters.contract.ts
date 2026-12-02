@@ -29,7 +29,7 @@ const P = SAMPLE_MASTERS.ids.parties;
 
 const broker = {
   type: 'broker',
-  name: 'Sharma Steel Brokers',
+  name: 'Saxena Steel Brokers',
   gstin: '22AABCS1429B1ZB',
   city: 'Raipur',
   defaultCommissionPerMt: 150,
@@ -37,7 +37,7 @@ const broker = {
   isSelfTransporter: false,
   contacts: [
     {
-      name: 'Vinod Sharma',
+      name: 'Vinod Kapoor',
       roleLabel: 'Owner',
       numbers: [
         { number: '98271 55012', label: 'Mobile', whatsapp: true },
@@ -54,7 +54,7 @@ const tmt32 = {
   sizeLabel: '32 mm',
   conversionPerMt: 500,
   standardLengths: [{ value: 12, unit: 'm' }],
-  companyIds: [COMPANY.AIP, COMPANY.KRM],
+  companyIds: [COMPANY.ALP, COMPANY.BRM],
 };
 
 const post = (t: ContractTarget, token: string, path: string, body: object) =>
@@ -70,7 +70,7 @@ export function register(factory: TargetFactory): void {
     describe('parties', () => {
       it('owner creates a broker: 201, numbers normalised, detail round-trips', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const created = expectOk(await post(t, token, '/v1/parties', broker), partySchema, 201);
         expect(created).toMatchObject({ type: 'broker', defaultCommissionPerMt: 150, active: true, version: 1 });
         expect(created.contacts[0]?.numbers.map((n) => n.number)).toEqual(['+919827155012', '+917714021100']);
@@ -81,18 +81,18 @@ export function register(factory: TargetFactory): void {
 
       it('the same GSTIN again → 409 GSTIN_EXISTS naming the other party', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.priya);
+        const token = await tokenFor(t, PEOPLE.pooja);
         const err = expectError(
-          await post(t, token, '/v1/parties', { ...broker, name: 'Copy', gstin: '27AAKFS1234L1Z5' }),
+          await post(t, token, '/v1/parties', { ...broker, name: 'Copy', gstin: '27AAAFS1005S1Z5' }),
           409,
           'GSTIN_EXISTS',
         );
-        expect(err.details).toEqual({ partyId: P.shubham, name: 'Shubham Traders' });
+        expect(err.details).toEqual({ partyId: P.sunrise, name: 'Sunrise Traders' });
       });
 
       it('a customer without a ship-to site → 422 at addresses', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const res = await post(t, token, '/v1/parties', {
           ...broker,
           type: 'customer',
@@ -106,7 +106,7 @@ export function register(factory: TargetFactory): void {
 
       it('a second default bill-to → 422 at addresses.i.isDefault', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const bill = { kind: 'bill_to', label: 'Bill to', address: 'Raipur', isDefault: true };
         const res = await post(t, token, '/v1/parties', {
           ...broker,
@@ -119,12 +119,12 @@ export function register(factory: TargetFactory): void {
 
       it('a repeated contact, number or address id → 422 at the repeat', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
-        const current = expectOk(await call(t, 'GET', `/v1/parties/${P.shubham}`, { token }), partySchema);
+        const token = await tokenFor(t, PEOPLE.rahul);
+        const current = expectOk(await call(t, 'GET', `/v1/parties/${P.sunrise}`, { token }), partySchema);
         const [contact] = current.contacts;
         const address = current.addresses.at(-1); // a ship-to site that is not the default
         const number = contact?.numbers[0];
-        if (!contact || !address || !number) throw new Error('Shubham has contacts, numbers and addresses');
+        if (!contact || !address || !number) throw new Error('Sunrise has contacts, numbers and addresses');
         const base = { ...current, version: current.version, active: true };
         const cases: [object, (string | number)[]][] = [
           [
@@ -142,7 +142,7 @@ export function register(factory: TargetFactory): void {
           [{ ...base, addresses: [...current.addresses, address] }, ['addresses', current.addresses.length, 'id']],
         ];
         for (const [body, path] of cases) {
-          const res = await call(t, 'PATCH', `/v1/parties/${P.shubham}`, { token, body });
+          const res = await call(t, 'PATCH', `/v1/parties/${P.sunrise}`, { token, body });
           expectError(res, 422, 'VALIDATION');
           expect(paths(res.body), path.join('.')).toEqual([path]);
         }
@@ -150,34 +150,34 @@ export function register(factory: TargetFactory): void {
 
       it('plant head and supervisor have no access to parties (403, a role rule, not scope)', async () => {
         const t = target();
-        for (const who of [PEOPLE.kiran, PEOPLE.ravi]) {
+        for (const who of [PEOPLE.kavya, PEOPLE.rohit]) {
           expectError(await call(t, 'GET', '/v1/parties', { token: await tokenFor(t, who) }), 403, 'FORBIDDEN');
         }
       });
 
       it('list: by type, sorted by name; search by phone digits, GSTIN or contact name', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const customers = expectOk(await call(t, 'GET', '/v1/parties?type=customer', { token }), parties);
         expect(customers.map((p) => p.name)).toEqual([
           'Gupta Hardware',
           'Krishna Construction',
-          'Patel Infra Projects',
-          'Shubham Traders',
+          'Pandey Infra Projects',
+          'Sunrise Traders',
         ]);
-        expect(customers.find((p) => p.id === P.shubham)).toMatchObject({ people: 2, numbers: 3, pendingKg: 0 });
-        for (const q of ['98260 12345', '27aakfs', 'suresh']) {
+        expect(customers.find((p) => p.id === P.sunrise)).toMatchObject({ people: 2, numbers: 3, pendingKg: 0 });
+        for (const q of ['98260 12345', '27aaafs', 'suresh']) {
           const found = expectOk(
             await call(t, 'GET', `/v1/parties?q=${encodeURIComponent(q)}`, { token }),
             parties,
           );
-          expect(found.map((p) => p.name), q).toEqual(['Shubham Traders']);
+          expect(found.map((p) => p.name), q).toEqual(['Sunrise Traders']);
         }
       });
 
       it('edit: version required, stale → 409; type cannot change; deactivate hides from active=true', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const current = expectOk(await call(t, 'GET', `/v1/parties/${P.mittal}`, { token }), partySchema);
         const body = { ...current, version: current.version, active: true, defaultCommissionPerMt: 130 };
         const updated = expectOk(
@@ -201,18 +201,18 @@ export function register(factory: TargetFactory): void {
           partySchema,
         );
         const active = expectOk(await call(t, 'GET', '/v1/parties?type=broker&active=true', { token }), parties);
-        expect(active.map((p) => p.id)).toEqual([P.rkAgarwal]);
+        expect(active.map((p) => p.id)).toEqual([P.rkMehra]);
       });
 
       it('unknown or other-tenant party → 404', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         expectError(await call(t, 'GET', `/v1/parties/${RANDOM_ID}`, { token }), 404, 'NOT_FOUND');
       });
 
       it('create is idempotent: a retry with the same key returns the same party', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const key = newKey();
         const a = await call(t, 'POST', '/v1/parties', { token, idempotencyKey: key, body: broker });
         const b = await call(t, 'POST', '/v1/parties', { token, idempotencyKey: key, body: broker });
@@ -222,16 +222,16 @@ export function register(factory: TargetFactory): void {
     });
 
     describe('products', () => {
-      it('owner creates TMT 32 mm for AIP and KRM: display name and tag are derived', async () => {
+      it('owner creates TMT 32 mm for ALP and BRM: display name and tag are derived', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const p = expectOk(await post(t, token, '/v1/products', tmt32), productSchema, 201);
         expect(p).toMatchObject({ displayName: 'TMT Fe500D · 32 mm', tag: 'TMT', active: true });
       });
 
       it('no company → 422; a company of another tenant → 422 at companyIds; duplicate name → 422', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const none = await post(t, token, '/v1/products', { ...tmt32, companyIds: [] });
         expect(paths(none.body)).toContainEqual(['companyIds']);
         const other = await t.fixtures.createTenant('Other');
@@ -245,16 +245,16 @@ export function register(factory: TargetFactory): void {
 
       it('list: filtered by company, sorted by category then size (8 mm before 12 mm)', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.priya);
-        const nap = expectOk(await call(t, 'GET', `/v1/products?companyId=${COMPANY.NAP}`, { token }), products);
-        expect(nap.map((p) => p.displayName)).toEqual(['MS Billet · 100 × 100', 'MS Ingot · 4 inch']);
+        const token = await tokenFor(t, PEOPLE.pooja);
+        const dap = expectOk(await call(t, 'GET', `/v1/products?companyId=${COMPANY.DAP}`, { token }), products);
+        expect(dap.map((p) => p.displayName)).toEqual(['MS Billet · 100 × 100', 'MS Ingot · 4 inch']);
         const tmt = expectOk(await call(t, 'GET', '/v1/products?category=TMT', { token }), products);
         expect(tmt.map((p) => p.sizeLabel)).toEqual(['8 mm', '10 mm', '12 mm', '16 mm', '20 mm', '25 mm']);
       });
 
       it('an unused product can be deleted (204, then 404); stale edit → 409', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const p = expectOk(await post(t, token, '/v1/products', tmt32), productSchema, 201);
         const body = { ...tmt32, version: p.version, active: false };
         expectOk(await call(t, 'PATCH', `/v1/products/${p.id}`, { token, body }), productSchema);
@@ -265,18 +265,18 @@ export function register(factory: TargetFactory): void {
 
       it('a product used on an order line → 409 PRODUCT_IN_USE', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         expect((await createOrder(t, token)).status).toBe(201);
         expectError(await call(t, 'DELETE', `/v1/products/${SAMPLE_MASTERS.ids.products.tmt12}`, { token }), 409, 'PRODUCT_IN_USE');
       });
 
-      it('deactivating KRM with an open sub-order → 409 COMPANY_HAS_OPEN_ORDERS', async () => {
+      it('deactivating BRM with an open sub-order → 409 COMPANY_HAS_OPEN_ORDERS', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         expect((await createOrder(t, token)).status).toBe(201);
-        const krm = expectOk(await call(t, 'GET', `/v1/companies/${COMPANY.KRM}`, { token }), companySchema);
+        const brm = expectOk(await call(t, 'GET', `/v1/companies/${COMPANY.BRM}`, { token }), companySchema);
         expectError(
-          await call(t, 'PATCH', `/v1/companies/${COMPANY.KRM}`, { token, body: { version: krm.version, active: false } }),
+          await call(t, 'PATCH', `/v1/companies/${COMPANY.BRM}`, { token, body: { version: brm.version, active: false } }),
           409,
           'COMPANY_HAS_OPEN_ORDERS',
         );

@@ -34,29 +34,29 @@ it('every id in SAMPLE_WORLD is a valid zod uuid and ids are unique', () => {
 });
 
 it('has the canvas sample world', () => {
-  expect(SAMPLE_WORLD.tenant.name).toBe('Agrawal Group');
-  expect(SAMPLE_WORLD.companies.map((c) => c.code)).toEqual(['AIP', 'VSL', 'KRM', 'NAP']);
+  expect(SAMPLE_WORLD.tenant.name).toBe('Acme Group');
+  expect(SAMPLE_WORLD.companies.map((c) => c.code)).toEqual(['ALP', 'GSL', 'BRM', 'DAP']);
   expect(SAMPLE_WORLD.plants).toHaveLength(4);
   expect(SAMPLE_WORLD.users).toHaveLength(8);
-  const aip = SAMPLE_WORLD.companies[0];
-  expect(aip).toMatchObject({
-    name: 'Aarav Ispat Pvt Ltd',
-    gstin: '22AAJCA4410K1ZQ',
-    orderPrefix: 'SO-AIP',
+  const alp = SAMPLE_WORLD.companies[0];
+  expect(alp).toMatchObject({
+    name: 'Alpha Ispat Pvt Ltd',
+    gstin: '22AAACA1001A1ZQ',
+    orderPrefix: 'SO-ALP',
   });
   for (const c of SAMPLE_WORLD.companies) {
     expect(gstinSchema.safeParse(c.gstin).success).toBe(true);
     expect(companySchema.safeParse({ ...c, active: true, version: 1 }).success).toBe(true);
   }
-  const siltara = SAMPLE_WORLD.plants.find((p) => p.id === SAMPLE_WORLD.ids.plants.siltara);
-  expect(siltara).toMatchObject({
-    name: 'Siltara',
+  const birchwood = SAMPLE_WORLD.plants.find((p) => p.id === SAMPLE_WORLD.ids.plants.birchwood);
+  expect(birchwood).toMatchObject({
+    name: 'Birchwood',
     location: 'Raipur',
-    companyId: SAMPLE_WORLD.ids.companies.AIP,
+    companyId: SAMPLE_WORLD.ids.companies.ALP,
   });
 });
 
-it('users follow plant rules and mobile format; Deepak is invited', () => {
+it('users follow plant rules and mobile format; Dinesh is invited', () => {
   for (const u of SAMPLE_WORLD.users) {
     expect(normalizedMobileSchema.safeParse(u.mobile).success).toBe(true);
     const rule = plantRule(u.role);
@@ -64,18 +64,18 @@ it('users follow plant rules and mobile format; Deepak is invited', () => {
     expect(u.plantIds.length).toBeLessThanOrEqual(rule.max);
   }
   const byName = (n: string) => SAMPLE_WORLD.users.find((u) => u.name === n);
-  expect(byName('Rajesh Agrawal')).toMatchObject({ role: 'owner', mobile: '+919826100012' });
-  expect(byName('Ravi Verma')).toMatchObject({
+  expect(byName('Rahul Mehta')).toMatchObject({ role: 'owner', mobile: '+919100000012' });
+  expect(byName('Rohit Singh')).toMatchObject({
     role: 'supervisor',
-    plantIds: [SAMPLE_WORLD.ids.plants.siltara],
+    plantIds: [SAMPLE_WORLD.ids.plants.birchwood],
   });
-  expect(byName('Deepak Sahu')).toMatchObject({
+  expect(byName('Dinesh Nair')).toMatchObject({
     status: 'invited',
-    plantIds: [SAMPLE_WORLD.ids.plants.tilda],
+    plantIds: [SAMPLE_WORLD.ids.plants.cedarwood],
   });
-  expect(byName('Kiran Rao')).toMatchObject({
+  expect(byName('Kavya Menon')).toMatchObject({
     role: 'plant_head',
-    plantIds: [SAMPLE_WORLD.ids.plants.siltara],
+    plantIds: [SAMPLE_WORLD.ids.plants.birchwood],
   });
   expect(SAMPLE_WORLD.users.filter((u) => u.status === 'invited')).toHaveLength(1);
 });

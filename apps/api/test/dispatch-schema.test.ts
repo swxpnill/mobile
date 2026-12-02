@@ -27,7 +27,7 @@ const insertWeighment = (t: TestApp, tenantId: string, truckId: string, eventId:
     `insert into weighments (id, tenant_id, truck_id, kind, kg, entered_by, device_id, client_event_id,
        captured_at_device, captured_at, received_at, clock_skew_flag, superseded_by, created_at, updated_at)
      values ($1, $2, $3, 'tare', 12000, $4, 'dev-1', $5, $6, $6, $6, false, null, $6, $6)`,
-    [uuidv7(), tenantId, truckId, SAMPLE_WORLD.ids.users.ravi, eventId, at],
+    [uuidv7(), tenantId, truckId, SAMPLE_WORLD.ids.users.rohit, eventId, at],
   );
 
 describe('dispatch schema (B3 Task 2)', () => {
@@ -44,7 +44,7 @@ describe('dispatch schema (B3 Task 2)', () => {
     await expect(
       t.ownerDb.$client.query(
         `insert into truck_tombstones (tenant_id, truck_id, plant_id, reason, removed_at) values ($1, $2, $3, 'deleted', $4)`,
-        [other, truck.id, SAMPLE_WORLD.ids.plants.siltara, at],
+        [other, truck.id, SAMPLE_WORLD.ids.plants.birchwood, at],
       ),
     ).rejects.toThrow(/truck_tombstones_plant_fk/);
   });
@@ -65,7 +65,7 @@ describe('dispatch schema (B3 Task 2)', () => {
       t.ownerDb.$client.query(
         `insert into sync_events (tenant_id, client_event_id, user_id, truck_id, status, created_at)
          values ($1, $2, $3, $4, 'accepted', $5)`,
-        [T, id, SAMPLE_WORLD.ids.users.ravi, truck.id, at],
+        [T, id, SAMPLE_WORLD.ids.users.rohit, truck.id, at],
       );
     await remember();
     await expect(remember()).rejects.toThrow(/sync_events_pkey/);
@@ -112,7 +112,7 @@ describe('dispatch schema (B3 Task 2)', () => {
       t.ownerDb.$client.query(
         `insert into broker_ledger (id, tenant_id, broker_id, kind, truck_id, amount_rupees, breakdown, reverses_id, created_at, created_by)
          values ($1, $2, $3, $4, $5, $6, '[]'::jsonb, $7, $8, $9)`,
-        [id, T, brokerId, kind, truck.id, amount, reverses, at, SAMPLE_WORLD.ids.users.rajesh],
+        [id, T, brokerId, kind, truck.id, amount, reverses, at, SAMPLE_WORLD.ids.users.rahul],
       );
     await insert(earning, 'earning', 1_234, null);
     await insert(uuidv7(), 'reversal', -1_234, earning);
@@ -132,7 +132,7 @@ describe('dispatch schema (B3 Task 2)', () => {
         return {};
       },
     });
-    const owner = await bearerFor(fresh, T, SAMPLE_WORLD.ids.users.rajesh);
+    const owner = await bearerFor(fresh, T, SAMPLE_WORLD.ids.users.rahul);
     const res = await fresh.app.inject({ method: 'POST', url: '/v1/test/break-sum', headers: { ...owner, 'idempotency-key': uuidv7() } });
     expect(res.statusCode).toBe(422);
     expect(res.json().code).toBe('ALLOC_MISMATCH');

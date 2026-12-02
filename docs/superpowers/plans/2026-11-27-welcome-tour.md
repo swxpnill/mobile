@@ -110,7 +110,7 @@
   - `owner tour has 8 steps ending in Done`; `city staff 7`; `plant head 6`; `supervisor 7`. Check the tags in order (from the tables below).
   - `plant head tour never targets tab.new` and `supervisor tour only targets tasks.* / tab.tasks|done|profile`.
   - `no copy contains a retired phrase`: for every role, step, intro point, tip and how-to, the text does not match `/gross weighed|save to dispatch|weights & dispatch/i`.
-  - `{name} is replaced` (owner last step title is `You're all set, Rajesh`).
+  - `{name} is replaced` (owner last step title is `You're all set, Rahul`).
   - `tips are policy-filtered`: `tipFor('plant_head','order.requestVehicle')` is undefined and `tipFor('owner', …)` is defined; supervisor gets `weigh.lines` and `done.list` and none of the office tips. `requires` is typed `Action`, so a name missing from `policy.ts` fails typecheck.
   - `howToFor('plant_head')` contains no topic that requires an action the plant head lacks.
 - [ ] **Step 2: Run** `pnpm --filter mobile exec jest test/onboarding-content.test.ts`. Expected: FAIL.
@@ -246,7 +246,7 @@ Behaviour:
 - Modify: `OrderDetailScreen.tsx` (Request vehicle → `order.requestVehicle`), `DispatchScreen.tsx` (the To approve chip → `dispatch.toApprove`), `TruckDetailScreen.tsx` (`SupervisorCard` → `truck.supervisors`), the broker ledger screen (Record payment → `ledger.recordPayment`), `reports` screen (first tile), `attention` (first row), notifications list, `LineWeightsStep` (`weigh.lines`), `DoneTodayScreen` (`done.list`)
 - Test: `apps/mobile/test/onboarding-targets.test.tsx`
 
-- [ ] **Step 1: Write a failing test.** Render `HomeScreen` (owner, mock with `seedOrders: true`), `TabBar` for owner and supervisor, and `TasksScreen` for Ravi with a seeded task. Assert `targetsStore` holds every `TargetId` that the role's `stepsFor` uses (all of them except steps without a target).
+- [ ] **Step 1: Write a failing test.** Render `HomeScreen` (owner, mock with `seedOrders: true`), `TabBar` for owner and supervisor, and `TasksScreen` for Rohit with a seeded task. Assert `targetsStore` holds every `TargetId` that the role's `stepsFor` uses (all of them except steps without a target).
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Wrap the elements.** Wrapping must not change layout: `TourTarget` passes `style` through. In `TabBar`, wrap the `Pressable` and give the wrapper `flex: 1`.
 - [ ] **Step 4: Run** the new test and the full mobile suite (`pnpm --filter mobile exec jest`). Expected: PASS, with no snapshot or a11y regressions.
@@ -360,7 +360,7 @@ Screen sections, matching board 46:
 - [ ] **Step 1: Write a failing test:** `Replay first sign-in clears only this person's progress and shows the welcome then the intro`.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Run the full checks from the repo root:** `pnpm lint`, `pnpm typecheck`, `pnpm test`. Expected: all green.
-- [ ] **Step 6: Manual pass on the emulator** (`npx expo start --localhost`, `adb reverse tcp:8081 tcp:8081`, open `exp://127.0.0.1:8081`). For each of Rajesh, Amit, Kiran and Ravi:
+- [ ] **Step 6: Manual pass on the emulator** (`npx expo start --localhost`, `adb reverse tcp:8081 tcp:8081`, open `exp://127.0.0.1:8081`). For each of Rahul, Anil, Kavya and Rohit:
   - Reset demo data, sign in, take the intro and tour, then check that every hole sits on its target.
   - Open each tip screen once.
   - Close and reopen the app and check the welcome.

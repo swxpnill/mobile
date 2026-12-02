@@ -1,5 +1,5 @@
 // F4 Task 6: broker dues, broker profile and ledger (board 06), record payment (board 33),
-// reverse payment, on a world built with mock fixtures: R.K. Agarwal with two dispatched trucks.
+// reverse payment, on a world built with mock fixtures: R.K. Mehra with two dispatched trucks.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -40,7 +40,7 @@ const { ids } = SAMPLE_WORLD;
 const P = SAMPLE_MASTERS.ids.parties;
 const PR = SAMPLE_MASTERS.ids.products;
 const A = SAMPLE_MASTERS.ids.addresses;
-const BROKER = P.rkAgarwal;
+const BROKER = P.rkMehra;
 const NOW = Date.UTC(2026, 10, 14, 5, 0); // 10:30 in India, 14 Nov
 let mock: MockApi;
 let client: QueryClient;
@@ -76,7 +76,7 @@ const line = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-/** Two single-line orders for R.K. Agarwal, each with one dispatched truck (24,180 kg at ₹150 + ₹300, 30,120 kg at ₹150). */
+/** Two single-line orders for R.K. Mehra, each with one dispatched truck (24,180 kg at ₹150 + ₹300, 30,120 kg at ₹150). */
 async function twoOrders() {
   const make = async (l: ReturnType<typeof line>, netKg: number, vehicleNo: string) => {
     const order = await api('/v1/orders', {
@@ -86,14 +86,14 @@ async function twoOrders() {
       body: {
         draftId: null,
         type: 'customer_broker',
-        customerId: P.shubham,
+        customerId: P.sunrise,
         brokerId: BROKER,
         commissionPerMt: 150,
-        billToId: A.shubhamBill,
-        shipToId: A.shubhamHingna,
+        billToId: A.sunriseBill,
+        shipToId: A.sunriseHingna,
         pricingMethod: 'basic_conversion',
         basicRate: 44_500,
-        subOrders: [{ companyId: ids.companies.AIP, lines: [l] }],
+        subOrders: [{ companyId: ids.companies.ALP, lines: [l] }],
         notify: { customer: true, broker: true },
       },
     });
@@ -112,7 +112,7 @@ async function twoOrders() {
   await make(line({ length: { value: 6, unit: 'm' }, overpricePerMt: 0 }), 30_120, 'CG 07 AB 5567');
 }
 
-/** Rajesh's (or the signed-in person's) R.K. Agarwal profile, loaded. */
+/** Rahul's (or the signed-in person's) R.K. Mehra profile, loaded. */
 async function openProfile() {
   const view = await wrap(<PartyDetailScreen id={BROKER} />);
   expect(await screen.findByText('Due to broker', {}, { timeout: 5000 })).toBeOnTheScreen();
@@ -123,7 +123,7 @@ const dueCard = () => within(screen.getByTestId('due-card'));
 
 async function openRecordPayment() {
   await press('Record payment');
-  expect(await screen.findByText('Pay R.K. Agarwal')).toBeOnTheScreen();
+  expect(await screen.findByText('Pay R.K. Mehra')).toBeOnTheScreen();
 }
 
 async function fillPayment({ paid, tds, utr }: { paid: string; tds?: string; utr?: string }) {
@@ -150,7 +150,7 @@ beforeEach(async () => {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
   await twoOrders();
 });
 
@@ -161,7 +161,7 @@ afterEach(() => {
 });
 
 describe('Broker ledger: More, dues list, profile (boards 17, 06; Ruling 8)', () => {
-  it('Rajesh: More shows ₹15,399 due; the dues list opens R.K. Agarwal; due, unpaid MT and the two earnings', async () => {
+  it('Rahul: More shows ₹15,399 due; the dues list opens R.K. Mehra; due, unpaid MT and the two earnings', async () => {
     let view = await wrap(<MoreScreen />);
     expect(await screen.findByText('Money & reports')).toBeOnTheScreen();
     expect(await screen.findByText('₹15,399 due')).toBeOnTheScreen();
@@ -171,9 +171,9 @@ describe('Broker ledger: More, dues list, profile (boards 17, 06; Ruling 8)', ()
 
     view = await wrap(<Brokers />);
     expect(await screen.findByText('Broker ledger')).toBeOnTheScreen();
-    expect(await screen.findByText('R.K. Agarwal')).toBeOnTheScreen();
+    expect(await screen.findByText('R.K. Mehra')).toBeOnTheScreen();
     expect(screen.getByText('₹15,399 due')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText('R.K. Agarwal'));
+    await fireEvent.press(screen.getByText('R.K. Mehra'));
     expect(mockRouter.push).toHaveBeenCalledWith(`/parties/${BROKER}`);
     await view.unmount();
 
@@ -211,7 +211,7 @@ describe('Party edits refresh money', () => {
     const { result } = await renderHook(() => useUpdateParty(), {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
-    await result.current.mutateAsync({ id: BROKER, body: { ...current, name: 'R.K. Agarwal & Sons' } as unknown as UpdatePartyBody });
+    await result.current.mutateAsync({ id: BROKER, body: { ...current, name: 'R.K. Mehra & Sons' } as unknown as UpdatePartyBody });
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ['broker'] });
   });
 });
@@ -243,9 +243,9 @@ describe('Record payment (board 33)', () => {
     await press('Record ₹10,000 payment');
 
     expect(await screen.findByText('Payment recorded')).toBeOnTheScreen();
-    await waitFor(() => expect(screen.queryByText('Pay R.K. Agarwal')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Pay R.K. Mehra')).toBeNull());
     await waitFor(() => expect(dueCard().getByText('₹4,899')).toBeOnTheScreen());
-    expect(await screen.findByText('UTR 223614 · TDS ₹500 · recorded by Rajesh')).toBeOnTheScreen();
+    expect(await screen.findByText('UTR 223614 · TDS ₹500 · recorded by Rahul')).toBeOnTheScreen();
     expect(screen.getByText('−₹10,500')).toBeOnTheScreen();
     expect(dueCard().getByText('₹10,500')).toBeOnTheScreen(); // paid in November
   });
@@ -300,7 +300,7 @@ describe('Record payment (board 33)', () => {
     });
     await press('Record ₹10,000 payment');
     expect(await screen.findByText("Can't reach the server. Check your connection and try again.")).toBeOnTheScreen();
-    expect(screen.getByText('Pay R.K. Agarwal')).toBeOnTheScreen();
+    expect(screen.getByText('Pay R.K. Mehra')).toBeOnTheScreen();
     await press('Record ₹10,000 payment');
     expect(await screen.findByText('Payment recorded')).toBeOnTheScreen();
     expect(keys).toHaveLength(2);
@@ -381,8 +381,8 @@ describe('Unit basis', () => {
 });
 
 describe('Review Focus 2: who sees money', () => {
-  it('Kiran (plant head): no Money & reports on More, and /brokers redirects', async () => {
-    await signIn(ids.users.kiran);
+  it('Kavya (plant head): no Money & reports on More, and /brokers redirects', async () => {
+    await signIn(ids.users.kavya);
     let view = await wrap(<MoreScreen />);
     await screen.findByText('Settings');
     expect(screen.queryByText('Money & reports')).toBeNull();
@@ -394,15 +394,15 @@ describe('Review Focus 2: who sees money', () => {
     await view.unmount();
   });
 
-  it('Priya (city staff) records a payment', async () => {
-    await signIn(ids.users.priya);
+  it('Pooja (city staff) records a payment', async () => {
+    await signIn(ids.users.pooja);
     await openProfile();
     await openRecordPayment();
     await fillPayment({ paid: '10000', tds: '500', utr: '223614' });
     await press('Record ₹10,000 payment');
     expect(await screen.findByText('Payment recorded')).toBeOnTheScreen();
     await waitFor(() => expect(dueCard().getByText('₹4,899')).toBeOnTheScreen());
-    expect(await screen.findByText('UTR 223614 · TDS ₹500 · recorded by Priya')).toBeOnTheScreen();
+    expect(await screen.findByText('UTR 223614 · TDS ₹500 · recorded by Pooja')).toBeOnTheScreen();
   });
 });
 
@@ -413,12 +413,12 @@ describe('ledgerCaption / ledgerTitle', () => {
     amountRupees: 10_881,
     entryDate: '2026-11-14',
     createdAt: '2026-11-14T05:00:00.000Z',
-    createdBy: { id: '00000000-0000-4000-8000-000000000009', name: 'Rajesh Agrawal' },
+    createdBy: { id: '00000000-0000-4000-8000-000000000009', name: 'Rahul Mehta' },
     truck: {
       truckId: '00000000-0000-4000-8000-000000000002',
       vehicleNo: 'CG 04 MK 2291',
       orderId: '00000000-0000-4000-8000-000000000003',
-      orderNumber: 'AIP-2611-0142',
+      orderNumber: 'ALP-2611-0142',
       subOrderNumber: 'SO-2611-0142',
       netKg: 24_180,
     },
@@ -459,9 +459,9 @@ describe('ledgerCaption / ledgerTitle', () => {
 
   it('payment and reversal captions and titles', () => {
     expect(ledgerTitle(payment)).toBe('Payment · NEFT');
-    expect(ledgerCaption(payment, 'mt')).toBe('UTR 223614 · recorded by Rajesh');
+    expect(ledgerCaption(payment, 'mt')).toBe('UTR 223614 · recorded by Rahul');
     const tds = { ...payment, payment: { ...payment.payment!, tdsRupees: 500 } };
-    expect(ledgerCaption(tds, 'mt')).toBe('UTR 223614 · TDS ₹500 · recorded by Rajesh');
+    expect(ledgerCaption(tds, 'mt')).toBe('UTR 223614 · TDS ₹500 · recorded by Rahul');
     const reversal: LedgerEntry = { ...payment, kind: 'reversal', amountRupees: 40_000, payment: null, reversesId: payment.id, note: 'Wrong UTR' };
     expect(ledgerTitle(reversal, payment)).toBe('Payment reversed · NEFT');
     expect(ledgerCaption(reversal, 'mt')).toBe('Wrong UTR');

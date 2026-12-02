@@ -40,7 +40,7 @@ const settle = () => act(() => new Promise<void>((r) => setTimeout(r, TIP_SETTLE
 
 async function openAs(mobile: string, introSeen = true) {
   await signInAs(ctx.mock, mobile);
-  const id = { [MOBILE.owner]: ids.users.rajesh, [MOBILE.plant_head]: ids.users.kiran }[mobile]!;
+  const id = { [MOBILE.owner]: ids.users.rahul, [MOBILE.plant_head]: ids.users.kavya }[mobile]!;
   if (introSeen) onboardingStore.getState().update(id, { introSeen: true });
   const view = await wrap(ctx.client, <TourProvider><OrderDetailLike /></TourProvider>);
   await meLoaded(ctx.client);
@@ -86,7 +86,7 @@ describe('first-visit tips', () => {
 
   it('is off when the person turned tips off', async () => {
     await signInAs(ctx.mock, MOBILE.owner);
-    onboardingStore.getState().update(ids.users.rajesh, { introSeen: true, tipsOn: false });
+    onboardingStore.getState().update(ids.users.rahul, { introSeen: true, tipsOn: false });
     await wrap(ctx.client, <TourProvider><OrderDetailLike /></TourProvider>);
     await meLoaded(ctx.client);
     await settle();

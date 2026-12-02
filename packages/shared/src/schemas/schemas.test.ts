@@ -61,18 +61,18 @@ describe('auth schemas', () => {
 
 describe('session schemas', () => {
   it('create business trims names and holds them to 2–60 characters', () => {
-    expect(createTenantBodySchema.parse({ personName: '  Meera Jain ', tenantName: 'Jain Steels' })).toEqual({
-      personName: 'Meera Jain',
-      tenantName: 'Jain Steels',
+    expect(createTenantBodySchema.parse({ personName: '  Meera Kumar ', tenantName: 'Kumar Steels' })).toEqual({
+      personName: 'Meera Kumar',
+      tenantName: 'Kumar Steels',
     });
-    expect(createTenantBodySchema.safeParse({ personName: 'M', tenantName: 'Jain Steels' }).success).toBe(false);
+    expect(createTenantBodySchema.safeParse({ personName: 'M', tenantName: 'Kumar Steels' }).success).toBe(false);
     expect(createTenantBodySchema.safeParse({ personName: 'Meera', tenantName: 'x'.repeat(61) }).success).toBe(false);
     expect(createTenantBodySchema.safeParse({ personName: 'Meera', tenantName: 'x'.repeat(60) }).success).toBe(true);
   });
   it('a session lists the person, their businesses and invitations', () => {
     const session = {
       person: { id, mobile: '+919826012345', name: null },
-      tenants: [{ tenantId: id2, tenantName: 'Agrawal Group', userId: id, role: 'owner', plantIds: [], lastUsedAt: null }],
+      tenants: [{ tenantId: id2, tenantName: 'Acme Group', userId: id, role: 'owner', plantIds: [], lastUsedAt: null }],
       invitations: [],
     };
     expect(sessionSchema.parse(session)).toEqual(session);
@@ -86,12 +86,12 @@ describe('session schemas', () => {
 describe('me schemas', () => {
   const me = {
     id,
-    name: 'Aarav',
+    name: 'Alpha',
     mobile: '+919826012345',
     role: 'owner',
     plantIds: [],
     preferences: { unitBasis: 'mt' },
-    tenant: { id: id2, name: 'Aarav Steels' },
+    tenant: { id: id2, name: 'Alpha Steels' },
   };
   it('parses me', () => {
     expect(meSchema.safeParse(me).success).toBe(true);
@@ -106,23 +106,23 @@ describe('me schemas', () => {
 
 describe('org schemas', () => {
   it('gstin', () => {
-    expect(gstinSchema.safeParse('22AAJCA4410K1ZQ').success).toBe(true);
-    expect(gstinSchema.safeParse('22AAJCA4410K1Z').success).toBe(false);
+    expect(gstinSchema.safeParse('22AAACA1001A1ZQ').success).toBe(true);
+    expect(gstinSchema.safeParse('22AAACA1001A1Z').success).toBe(false);
   });
-  const company = { id, code: 'AAR', name: 'Aarav', gstin: null, orderPrefix: 'SO', active: true, version: 1 };
+  const company = { id, code: 'AAR', name: 'Alpha', gstin: null, orderPrefix: 'SO', active: true, version: 1 };
   it('company', () => {
     expect(companySchema.safeParse(company).success).toBe(true);
     expect(companySchema.safeParse({ ...company, code: 'aar' }).success).toBe(false);
     expect(companySchema.safeParse({ ...company, version: 0 }).success).toBe(false);
   });
   it('create/update company', () => {
-    const body = { code: 'AAR', name: ' Aarav ', gstin: '22AAJCA4410K1ZQ', orderPrefix: 'SO' };
-    expect(createCompanyBodySchema.parse(body).name).toBe('Aarav');
+    const body = { code: 'AAR', name: ' Alpha ', gstin: '22AAACA1001A1ZQ', orderPrefix: 'SO' };
+    expect(createCompanyBodySchema.parse(body).name).toBe('Alpha');
     expect(createCompanyBodySchema.safeParse({ ...body, name: '  ' }).success).toBe(false);
     expect(updateCompanyBodySchema.safeParse({ name: 'X' }).success).toBe(false);
     expect(updateCompanyBodySchema.safeParse({ name: 'X', version: 2, active: false }).success).toBe(true);
   });
-  const plant = { id, companyId: id2, name: 'Raipur', location: 'Siltara', active: true, version: 3 };
+  const plant = { id, companyId: id2, name: 'Raipur', location: 'Birchwood', active: true, version: 3 };
   it('plant', () => {
     expect(plantSchema.safeParse(plant).success).toBe(true);
     expect(plantSchema.safeParse({ ...plant, companyId: 'x' }).success).toBe(false);
@@ -135,7 +135,7 @@ describe('org schemas', () => {
 
 describe('user schemas', () => {
   const user = {
-    id, name: 'Deepak', mobile: '+919876543210', role: 'supervisor', plantIds: [id2],
+    id, name: 'Dinesh', mobile: '+919876543210', role: 'supervisor', plantIds: [id2],
     active: true, status: 'invited', version: 1,
   };
   it('user', () => {
@@ -144,7 +144,7 @@ describe('user schemas', () => {
   });
   it('invite normalises mobile', () => {
     expect(
-      inviteUserBodySchema.parse({ name: 'Deepak Sahu', mobile: '9876543210', role: 'supervisor', plantIds: [id] }).mobile,
+      inviteUserBodySchema.parse({ name: 'Dinesh Nair', mobile: '9876543210', role: 'supervisor', plantIds: [id] }).mobile,
     ).toBe('+919876543210');
     expect(
       inviteUserBodySchema.safeParse({ name: 'D', mobile: '12', role: 'supervisor', plantIds: [id] }).success,

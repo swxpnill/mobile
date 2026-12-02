@@ -152,12 +152,12 @@ describe('small primitives', () => {
         <Badge kind="ok" dot>
           Completed
         </Badge>
-        <UnitTag code="AIP" slot={0} />
+        <UnitTag code="ALP" slot={0} />
         <Chip label="Open" count={21} selected onPress={onPress} />
       </>,
     );
     expect(screen.getByText('Completed')).toBeOnTheScreen();
-    expect(screen.getByText('AIP')).toBeOnTheScreen();
+    expect(screen.getByText('ALP')).toBeOnTheScreen();
     const chip = screen.getByRole('button', { name: 'Open, 21' });
     expect(chip).toBeSelected();
     await fireEvent.press(chip);

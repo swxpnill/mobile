@@ -58,7 +58,7 @@ beforeEach(async () => {
   setTransport(null);
   setMockApi(mock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -89,7 +89,7 @@ describe('ProductsScreen', () => {
 });
 
 describe('ProductFormScreen', () => {
-  it('adds Angle 65 × 65 × 6 for VSL only, with a 6 m standard length', async () => {
+  it('adds Angle 65 × 65 × 6 for GSL only, with a 6 m standard length', async () => {
     await wrap(<ProductFormScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Angle' }));
     await fireEvent.changeText(screen.getByLabelText('Size'), '65 × 65 × 6');
@@ -97,11 +97,11 @@ describe('ProductFormScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Conversion'), '2800');
     await fireEvent.changeText(screen.getByLabelText('New length'), '6');
     await fireEvent.press(screen.getByRole('button', { name: 'Add length' }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: /^Vrinda Steels LLP/ }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /^Gamma Steels LLP/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save product' }));
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
     const created = (await products()).find((p) => p.displayName === 'Angle · 65 × 65 × 6');
-    expect(created).toMatchObject({ conversionPerMt: 2_800, standardLengths: [{ value: 6, unit: 'm' }], companyIds: [ids.companies.VSL] });
+    expect(created).toMatchObject({ conversionPerMt: 2_800, standardLengths: [{ value: 6, unit: 'm' }], companyIds: [ids.companies.GSL] });
   });
 
   it('no company chosen → the reason shows and nothing is sent', async () => {

@@ -5,17 +5,17 @@ import { partyBodySchema, phoneInputSchema, productBodySchema } from './masters.
 const paths = (r: { error?: { issues: { path: PropertyKey[] }[] } }) =>
   r.error?.issues.map((i) => i.path) ?? [];
 
-const shubham = {
+const sunrise = {
   type: 'customer',
-  name: 'Shubham Traders',
-  gstin: '27aakfs1234l1z5',
+  name: 'Sunrise Traders',
+  gstin: '27aaafs1005s1z5',
   city: 'Nagpur',
   defaultCommissionPerMt: null,
   paymentTermsText: '',
   isSelfTransporter: false,
   contacts: [
     {
-      name: 'Suresh Jain',
+      name: 'Suresh Kumar',
       roleLabel: 'Owner',
       numbers: [
         { number: '98260 12345', label: 'Mobile', whatsapp: true },
@@ -45,35 +45,35 @@ describe('phoneInputSchema', () => {
 
 describe('partyBodySchema', () => {
   it('accepts the canvas customer and normalises GSTIN and numbers', () => {
-    const p = partyBodySchema.parse(shubham);
-    expect(p.gstin).toBe('27AAKFS1234L1Z5');
+    const p = partyBodySchema.parse(sunrise);
+    expect(p.gstin).toBe('27AAAFS1005S1Z5');
     expect(p.contacts[0]?.numbers.map((n) => n.number)).toEqual(['+919826012345', '+917122551234']);
   });
 
   it('empty GSTIN means "not registered" (null)', () => {
-    expect(partyBodySchema.parse({ ...shubham, gstin: '  ' }).gstin).toBeNull();
+    expect(partyBodySchema.parse({ ...sunrise, gstin: '  ' }).gstin).toBeNull();
   });
 
   it('bad GSTIN shape or state → gstin', () => {
-    expect(paths(partyBodySchema.safeParse({ ...shubham, gstin: '27AAKFS1234L1Z' }))).toContainEqual(['gstin']);
-    expect(paths(partyBodySchema.safeParse({ ...shubham, gstin: '99AAKFS1234L1Z5' }))).toContainEqual(['gstin']);
+    expect(paths(partyBodySchema.safeParse({ ...sunrise, gstin: '27AAAFS1005S1Z' }))).toContainEqual(['gstin']);
+    expect(paths(partyBodySchema.safeParse({ ...sunrise, gstin: '99AAAFS1005S1Z5' }))).toContainEqual(['gstin']);
   });
 
   it('a customer needs exactly one bill-to and ≥ 1 ship-to with exactly one default', () => {
-    const noShip = { ...shubham, addresses: [shubham.addresses[0]] };
+    const noShip = { ...sunrise, addresses: [sunrise.addresses[0]] };
     expect(paths(partyBodySchema.safeParse(noShip))).toContainEqual(['addresses']);
-    const twoBill = { ...shubham, addresses: [...shubham.addresses, shubham.addresses[0]] };
+    const twoBill = { ...sunrise, addresses: [...sunrise.addresses, sunrise.addresses[0]] };
     expect(paths(partyBodySchema.safeParse(twoBill))).toContainEqual(['addresses']);
     const twoDefaults = {
-      ...shubham,
-      addresses: shubham.addresses.map((a) => ({ ...a, isDefault: true })),
+      ...sunrise,
+      addresses: sunrise.addresses.map((a) => ({ ...a, isDefault: true })),
     };
     expect(paths(partyBodySchema.safeParse(twoDefaults))).toContainEqual(['addresses']);
   });
 
   it('any party: at most one bill-to is the default; the second default is named at its isDefault', () => {
     const bill = { kind: 'bill_to', label: 'Bill to', address: 'Raipur', isDefault: true };
-    const broker = { ...shubham, type: 'broker', defaultCommissionPerMt: 150, addresses: [bill, { ...bill, label: 'Head office' }] };
+    const broker = { ...sunrise, type: 'broker', defaultCommissionPerMt: 150, addresses: [bill, { ...bill, label: 'Head office' }] };
     const r = partyBodySchema.safeParse(broker);
     expect(r.error?.issues.map((i) => ({ path: i.path, message: i.message }))).toEqual([
       { path: ['addresses', 1, 'isDefault'], message: 'Only one bill-to address can be the default' },
@@ -83,19 +83,19 @@ describe('partyBodySchema', () => {
 
   it('a repeated contact, number (within or across contacts) or address id → at the repeat', () => {
     const id = (n: number) => `019a4c00-0009-7000-8000-${String(n).padStart(12, '0')}`;
-    const [c0] = shubham.contacts;
+    const [c0] = sunrise.contacts;
     if (!c0) throw new Error('contact expected');
     const n0 = { ...c0.numbers[0], id: id(1) };
     const body = {
-      ...shubham,
+      ...sunrise,
       contacts: [
         { ...c0, id: id(2), numbers: [n0, { ...c0.numbers[1], id: id(3) }, n0] },
         { ...c0, id: id(2), numbers: [{ ...c0.numbers[1], id: id(3) }] },
       ],
       addresses: [
-        { ...shubham.addresses[0], id: id(4) },
-        { ...shubham.addresses[1], id: id(5) },
-        { ...shubham.addresses[2], id: id(5) },
+        { ...sunrise.addresses[0], id: id(4) },
+        { ...sunrise.addresses[1], id: id(5) },
+        { ...sunrise.addresses[2], id: id(5) },
       ],
     };
     expect(paths(partyBodySchema.safeParse(body))).toEqual([
@@ -109,17 +109,17 @@ describe('partyBodySchema', () => {
   });
 
   it('only brokers carry a default commission', () => {
-    expect(paths(partyBodySchema.safeParse({ ...shubham, defaultCommissionPerMt: 150 }))).toContainEqual([
+    expect(paths(partyBodySchema.safeParse({ ...sunrise, defaultCommissionPerMt: 150 }))).toContainEqual([
       'defaultCommissionPerMt',
     ]);
     expect(
-      partyBodySchema.safeParse({ ...shubham, type: 'broker', addresses: [], defaultCommissionPerMt: 150 }).success,
+      partyBodySchema.safeParse({ ...sunrise, type: 'broker', addresses: [], defaultCommissionPerMt: 150 }).success,
     ).toBe(true);
   });
 
   it('a contact needs at least one number; at most 5 numbers', () => {
-    const c0 = shubham.contacts[0]!;
-    expect(paths(partyBodySchema.safeParse({ ...shubham, contacts: [{ ...c0, numbers: [] }] }))).toContainEqual([
+    const c0 = sunrise.contacts[0]!;
+    expect(paths(partyBodySchema.safeParse({ ...sunrise, contacts: [{ ...c0, numbers: [] }] }))).toContainEqual([
       'contacts',
       0,
       'numbers',
@@ -137,7 +137,7 @@ describe('productBodySchema', () => {
       { value: 6, unit: 'm' },
       { value: 12, unit: 'm' },
     ],
-    companyIds: [SAMPLE_WORLD.ids.companies.AIP],
+    companyIds: [SAMPLE_WORLD.ids.companies.ALP],
   };
 
   it('accepts the canvas TMT 12 mm', () => {

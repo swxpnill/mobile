@@ -16,12 +16,12 @@ export const ROLE_SHORT: Record<Role, string> = {
   supervisor: 'Supervisor',
 };
 
-/** "Aarav Ispat Pvt Ltd" → "Aarav": the short company name the canvas uses next to a plant. */
+/** "Alpha Ispat Pvt Ltd" → "Alpha": the short company name the canvas uses next to a plant. */
 export function shortCompanyName(name: string): string {
   return name.split(/\s+/)[0] ?? name;
 }
 
-/** "all 4 units" for roles that see everything; "Aarav · Siltara" for plant roles. */
+/** "all 4 units" for roles that see everything; "Alpha · Birchwood" for plant roles. */
 export function scopeLine(
   role: Role,
   plantIds: string[],

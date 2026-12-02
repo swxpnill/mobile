@@ -15,7 +15,7 @@ afterEach(() => {
 async function seeded() {
   const storage = createMemoryStorage();
   const api = await createMockApi({ clock: createFakeClock(NOW), storage, seedOrders: true });
-  const token = (await api.controls.signInAs(SAMPLE_WORLD.ids.users.rajesh, DEVICE)).accessToken;
+  const token = (await api.controls.signInAs(SAMPLE_WORLD.ids.users.rahul, DEVICE)).accessToken;
   const get = async (path: string) =>
     api.transport.request({ method: 'GET', path, headers: { authorization: `Bearer ${token}` } });
   const list = (await get('/v1/orders?limit=50')).body as { items: { id: string; number: string }[] };
@@ -26,25 +26,25 @@ async function seeded() {
 }
 
 describe('vehicle requests in the demo data', () => {
-  it("the demo order via R.K. Agarwal has one open request for its KRM line, on his WhatsApp number", async () => {
+  it("the demo order via R.K. Mehra has one open request for its BRM line, on his WhatsApp number", async () => {
     const { order } = await seeded();
-    const krm = order.subOrders[1]!;
-    expect(order.broker?.id).toBe(SAMPLE_MASTERS.ids.parties.rkAgarwal);
+    const brm = order.subOrders[1]!;
+    expect(order.broker?.id).toBe(SAMPLE_MASTERS.ids.parties.rkMehra);
     expect(order.vehicleRequests).toEqual([
       {
         id: expect.any(String),
-        partyId: SAMPLE_MASTERS.ids.parties.rkAgarwal,
-        partyName: 'R.K. Agarwal',
-        contactName: 'R.K. Agarwal',
-        number: '+919826100501',
+        partyId: SAMPLE_MASTERS.ids.parties.rkMehra,
+        partyName: 'R.K. Mehra',
+        contactName: 'R.K. Mehra',
+        number: '+919100000501',
         channel: 'whatsapp',
-        lines: [{ orderLineId: krm.lines[0]!.id, subOrderId: krm.id, kg: 30_000 }],
+        lines: [{ orderLineId: brm.lines[0]!.id, subOrderId: brm.id, kg: 30_000 }],
         totalKg: 30_000,
         requestedAt: new Date(NOW - 20 * MINUTE).toISOString(),
-        requestedBy: { id: SAMPLE_WORLD.ids.users.rajesh, name: 'Rajesh Agrawal' },
+        requestedBy: { id: SAMPLE_WORLD.ids.users.rahul, name: 'Rahul Mehta' },
       },
     ]);
-    expect(krm.lines[0]!.pendingKg).toBeGreaterThanOrEqual(30_000);
+    expect(brm.lines[0]!.pendingKg).toBeGreaterThanOrEqual(30_000);
   });
 
   it('hard delete removes the order’s requests from the stored state', async () => {

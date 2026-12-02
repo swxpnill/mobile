@@ -517,7 +517,7 @@ export function seedState(clock: Clock): MockState {
       personId,
       joinedAt: joined ? now : null,
       declinedAt: null,
-      invitedBy: joined ? null : w.ids.users.rajesh,
+      invitedBy: joined ? null : w.ids.users.rahul,
       createdAt: now,
       updatedAt: now,
     });

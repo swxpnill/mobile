@@ -17,20 +17,20 @@ import {
 
 afterEach(closeTestApps);
 
-const RAJESH = '+919826100012';
+const RAHUL = '+919100000012';
 const DEVICE = '019a4c00-0000-7000-8000-00000000d001';
 
 async function seed(t: TestApp) {
   await t.reset();
-  const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  const userId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAJESH, name: 'Rajesh Agrawal' });
+  const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  const userId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAHUL, name: 'Rahul Mehta' });
   return { tenantId, userId };
 }
 
 const post = (t: TestApp, path: string, payload: object) =>
   t.app.inject({ method: 'POST', url: `/v1/auth/${path}`, payload });
 
-async function signIn(t: TestApp, mobile = RAJESH, code = '123456'): Promise<TokenPair> {
+async function signIn(t: TestApp, mobile = RAHUL, code = '123456'): Promise<TokenPair> {
   expect((await post(t, 'request-code', { mobile })).statusCode).toBe(200);
   const res = await post(t, 'verify', { mobile, code, deviceId: DEVICE });
   expect(res.statusCode).toBe(200);
@@ -79,16 +79,16 @@ describe('auth: database behaviour', () => {
     const sha = (v: string) => createHash('sha256').update(v).digest('hex');
     expect(otpRows[0]?.codeHash).not.toBe('123456');
     expect(otpRows[0]?.codeHash).not.toBe(sha('123456'));
-    expect(otpRows[0]?.codeHash).not.toBe(sha(`${RAJESH}:123456`));
+    expect(otpRows[0]?.codeHash).not.toBe(sha(`${RAHUL}:123456`));
     for (const r of tokenRows) expect(r.tokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('a failure is recorded even though the response is 401', async () => {
-    await post(t, 'request-code', { mobile: RAJESH });
-    const res = await post(t, 'verify', { mobile: RAJESH, code: '000000', deviceId: DEVICE });
+    await post(t, 'request-code', { mobile: RAHUL });
+    const res = await post(t, 'verify', { mobile: RAHUL, code: '000000', deviceId: DEVICE });
     expect(res.statusCode).toBe(401);
     expect(res.json()).toEqual({ code: 'OTP_INVALID', message: ERROR_MESSAGES.OTP_INVALID });
-    const [row] = await t.ownerDb.select().from(otpChallenges).where(eq(otpChallenges.mobile, RAJESH));
+    const [row] = await t.ownerDb.select().from(otpChallenges).where(eq(otpChallenges.mobile, RAHUL));
     expect(row?.failures).toBe(1);
     expect(row?.consumed).toBe(false);
   });
@@ -110,7 +110,7 @@ describe('auth: database behaviour', () => {
   it('verify creates one person per number and records the phone; a second verify reuses both; sign-out revokes', async () => {
     const p1 = await signIn(t);
     const [person] = await t.ownerDb.select().from(people);
-    expect(person).toMatchObject({ mobile: RAJESH });
+    expect(person).toMatchObject({ mobile: RAHUL });
     const [user] = await t.ownerDb.select().from(users).where(eq(users.id, ids.userId));
     expect(user?.personId).toBe(person?.id);
     expect(await t.ownerDb.select().from(personDevices)).toEqual([
@@ -147,19 +147,19 @@ describe('auth: database behaviour', () => {
     const t2 = await buildTestApp({ otp: spy.otp });
     const { tenantId } = await seed(t2);
     await ownerInsertUser(t2.ownerDb, tenantId, {
-      mobile: '+919826100099',
+      mobile: '+919100000099',
       name: 'Gone',
       active: false,
     });
-    for (const mobile of [RAJESH, '9999999999', '9826100099']) {
+    for (const mobile of [RAHUL, '9999999999', '9100000099']) {
       const res = await post(t2, 'request-code', { mobile });
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ resendAfterSeconds: 30 });
     }
     expect(spy.sent).toEqual([
-      { mobile: RAJESH, code: '123456' },
+      { mobile: RAHUL, code: '123456' },
       { mobile: '+919999999999', code: '123456' },
-      { mobile: '+919826100099', code: '123456' },
+      { mobile: '+919100000099', code: '123456' },
     ]);
     // A challenge is recorded for every number, so resend and lockout behave the same.
     expect(await t2.ownerDb.select().from(otpChallenges)).toHaveLength(3);
@@ -177,14 +177,14 @@ describe('auth: database behaviour', () => {
     const code = '864209';
     const t2 = await buildTestApp({ env: { LOG_LEVEL: 'trace', DEV_OTP_CODE: code }, logStream });
     await seed(t2);
-    const p1 = await signIn(t2, RAJESH, code);
+    const p1 = await signIn(t2, RAHUL, code);
     const res = await post(t2, 'refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE });
     const p2 = tokenPairSchema.parse(res.json());
     await post(t2, 'sign-out', { refreshToken: p2.refreshToken });
 
     const all = lines.join('\n');
     expect(lines.length).toBeGreaterThan(0);
-    expect(all).toContain(RAJESH); // the dev provider logs the number it would text
+    expect(all).toContain(RAHUL); // the dev provider logs the number it would text
     expect(all).not.toMatch(new RegExp(String.raw`(?<![\d.])${code}(?!\d)`));
     for (const secret of [p1.accessToken, p1.refreshToken, p2.accessToken, p2.refreshToken]) {
       expect(all).not.toContain(secret);

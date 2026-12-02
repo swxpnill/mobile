@@ -77,21 +77,21 @@ afterEach(() => client.clear());
 
 describe('tabs layout', () => {
   it('a supervisor sent to /home lands on My tasks', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     await renderRouter(routes, { initialUrl: '/home', wrapper: Providers });
     expect(await screen.findByText('tasks screen')).toBeOnTheScreen();
     expect(screen).toHavePathname('/tasks');
   });
 
   it('back from a supervisor’s first tab has nowhere to go (it does not bounce through Home)', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     await renderRouter(routes, { initialUrl: '/tasks', wrapper: Providers });
     await screen.findByText('tasks screen');
     expect(router.canGoBack()).toBe(false);
   });
 
   it('back from Done returns to My tasks', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     await renderRouter(routes, { initialUrl: '/tasks', wrapper: Providers });
     await screen.findByText('tasks screen');
     await act(async () => router.navigate('/done'));
@@ -101,7 +101,7 @@ describe('tabs layout', () => {
   });
 
   it('an owner opens on Home', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     await renderRouter(routes, { initialUrl: '/home', wrapper: Providers });
     expect(await screen.findByText('home screen')).toBeOnTheScreen();
     expect(router.canGoBack()).toBe(false);
@@ -110,7 +110,7 @@ describe('tabs layout', () => {
 
 describe('New tab (board 39)', () => {
   async function openSheet() {
-    await signInAs('9826100012'); // Rajesh, owner
+    await signInAs('9100000012'); // Rahul, owner
     await renderRouter(routes, { initialUrl: '/home', wrapper: Providers });
     await screen.findByText('home screen');
     await fireEvent.press(screen.getByRole('tab', { name: 'New' }));
@@ -165,7 +165,7 @@ describe('person switch (F1.11)', () => {
   };
 
   it('switching from Demo tools gives the new person fresh tabs: Back has nowhere to go', async () => {
-    await signInAs('9826100014'); // Ravi, supervisor
+    await signInAs('9100000014'); // Rohit, supervisor
     await renderRouter(stackRoutes, { initialUrl: '/tasks', wrapper: Providers });
     await screen.findByText('tasks screen');
     await act(async () => router.navigate('/profile'));
@@ -174,7 +174,7 @@ describe('person switch (F1.11)', () => {
     await screen.findByText('demo screen');
 
     // What DemoPeopleList does: new session, then a fresh start on the first tab.
-    await act(async () => signInAs('9826100013')); // Priya, city staff
+    await act(async () => signInAs('9100000013')); // Pooja, city staff
     await act(async () => freshStartOn(demoNav, 'city_staff'));
     expect(await screen.findByText('home screen')).toBeOnTheScreen();
     // Android Back from the new person's first tab must leave the app, not visit a tab left
@@ -220,7 +220,7 @@ describe('person switch (F1.11)', () => {
     };
     setMockApi(mock);
     try {
-      await signInAs('9826100014'); // Ravi, supervisor
+      await signInAs('9100000014'); // Rohit, supervisor
       await renderRouter(appRoutes, { initialUrl: '/tasks', wrapper: Providers });
       await screen.findByText('tasks screen');
       await act(async () => router.navigate('/profile'));
@@ -228,7 +228,7 @@ describe('person switch (F1.11)', () => {
       await act(async () => router.push('/demo-tools'));
       const before = new Set(tabsSeen.keys());
 
-      await fireEvent.press(await screen.findByRole('button', { name: /^Rajesh Agrawal/ }));
+      await fireEvent.press(await screen.findByRole('button', { name: /^Rahul Mehta/ }));
       expect(await screen.findByText('home screen')).toBeOnTheScreen();
       expect(screen).toHavePathname('/home');
 

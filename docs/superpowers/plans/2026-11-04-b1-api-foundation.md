@@ -132,10 +132,10 @@ expect(res.json()).toEqual({ minSupportedVersion: '1.0.0', serverTime: '2026-11-
 ```ts
 // rls.test.ts (ownerInsert* helpers in test/helpers.ts use the owner connection)
 it('Review Focus 4: app role without a tenant sees no rows', async () => {
-  await ownerInsertCompany(tenantA, 'AIP');
+  await ownerInsertCompany(tenantA, 'ALP');
   expect(await db.select().from(companies)).toEqual([]);
 });
-it('withTenant sees only its own rows', ...)                       // codes ['AIP'] for A, not B's 'XYZ'
+it('withTenant sees only its own rows', ...)                       // codes ['ALP'] for A, not B's 'XYZ'
 it('cannot insert a row for another tenant', ...)                  // rejects /row-level security/
 it('composite FK blocks a plant pointing at another tenant’s company', ...)  // rejects /foreign key/
 it('tenant setting does not leak to the next transaction on the same connection', ...) // pool max 1: withTenant(A) then a plain select → []
@@ -176,7 +176,7 @@ it('running migrate twice is a no-op and leaves one tenant_isolation policy per 
 it('the code hash and refresh tokens are stored hashed, never in plaintext', ...)       // scan rows for the token string → none
 it('a failure is recorded even though the response is 401', ...)                       // failures = 1 in otp_challenges after OTP_INVALID
 it('verify upserts devices(deviceId) for the user; sign-out clears its push_token', ...)
-it('request-code calls the provider only for an active user’s number', ...)           // spy provider: 1 call for Rajesh, 0 for unknown/deactivated
+it('request-code calls the provider only for an active user’s number', ...)           // spy provider: 1 call for Rahul, 0 for unknown/deactivated
 it('no log line contains the code or a token', ...)                                    // capture pino stream across verify + refresh
 // tokens.test.ts (fake clock)
 it('access token is valid at 15 min − 1 ms and rejected at 15 min', ...)
@@ -313,11 +313,11 @@ it('changing role to city_staff deletes user_plants rows in the same transaction
 - Consumes: Task 2 schema; `SAMPLE_WORLD`, `DEFAULT_TENANT_SETTINGS`
 - Produces: `seed(ownerDb: Db, clock: Clock): Promise<{ tenantId: string }>`. It is idempotent (skips when `SAMPLE_WORLD`'s tenant id exists) and inserts the tenant, companies, plants, users and user plants with the **same ids** as `SAMPLE_WORLD`, so the mock, the contract and the database line up. Masters and orders come with B2.
 
-- [ ] **Step 1: Write the failing test.** `seed` twice gives exactly the counts in `SAMPLE_WORLD` (4 companies, 4 plants, 8 users). Ravi's plant is Siltara. Deepak's `status` is `invited`. Every other user is `active`, with `last_seen_at` set to the clock's now (the mock seed does this in `store.ts`).
+- [ ] **Step 1: Write the failing test.** `seed` twice gives exactly the counts in `SAMPLE_WORLD` (4 companies, 4 plants, 8 users). Rohit's plant is Birchwood. Dinesh's `status` is `invited`. Every other user is `active`, with `last_seen_at` set to the clock's now (the mock seed does this in `store.ts`).
 - [ ] **Step 2: Run and confirm it fails.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run and confirm it passes.**
-- [ ] **Step 5: Manual check.** Run `pnpm dev:db`, `pnpm db:migrate`, `pnpm db:seed`, `pnpm dev:api`. Then `curl -X POST localhost:3000/v1/auth/request-code -H "content-type: application/json" -d "{\"mobile\":\"9826100012\"}"` → 200. Verify with `123456` and a UUIDv7 `deviceId` → a token pair. `GET /v1/me` with it → Rajesh, owner.
+- [ ] **Step 5: Manual check.** Run `pnpm dev:db`, `pnpm db:migrate`, `pnpm db:seed`, `pnpm dev:api`. Then `curl -X POST localhost:3000/v1/auth/request-code -H "content-type: application/json" -d "{\"mobile\":\"9100000012\"}"` → 200. Verify with `123456` and a UUIDv7 `deviceId` → a token pair. `GET /v1/me` with it → Rahul, owner.
 - [ ] **Step 6: Commit.** `feat(api): seed the sample world and dev scripts`
 
 ---
@@ -339,7 +339,7 @@ it('changing role to city_staff deletes user_plants rows in the same transaction
 - [ ] **Step 2: Write `test/contract.test.ts`.** `registerSuites(M1_SUITES, async () => { … return { transport: fastifyTransport(app), reset: async () => { await reset(); await seed(ownerDb, clock); }, clock, fixtures: apiFixtures(ownerDb, clock), capabilities: { concurrency: true }, close: () => app.close() }; })`, with a fake clock at `Date.UTC(2026, 10, 3, 4, 30)` (the mock target's start) and `RATE_LIMIT=off`.
 - [ ] **Step 3: Run it.** `pnpm --filter @tonnage/api exec vitest run test/contract.test.ts test/route-parity.test.ts`. Expected: all 71 M1 contract cases pass. A failure means the API diverges from the contract, so fix the API. Change a suite only if it contradicts the spec, and then re-run it against the mock as well (`pnpm --filter @tonnage/contract-tests test`).
 - [ ] **Step 4: Run everything.** `pnpm lint && pnpm typecheck && pnpm test` → green. Push the branch: CI is green with the Postgres service.
-- [ ] **Step 5: Smoke-test the app against the local API (Ruling 11).** Run `pnpm dev:api`, then `adb reverse tcp:3000 tcp:3000` and `EXPO_PUBLIC_API_MODE=http EXPO_PUBLIC_API_URL=http://127.0.0.1:3000 npx expo start --localhost --clear`. Sign in as Rajesh with `123456`, then open More → Companies, Users and Settings. Edit a company name and change unit basis to kg; both persist after a reload. Record what you saw in the PR description.
+- [ ] **Step 5: Smoke-test the app against the local API (Ruling 11).** Run `pnpm dev:api`, then `adb reverse tcp:3000 tcp:3000` and `EXPO_PUBLIC_API_MODE=http EXPO_PUBLIC_API_URL=http://127.0.0.1:3000 npx expo start --localhost --clear`. Sign in as Rahul with `123456`, then open More → Companies, Users and Settings. Edit a company name and change unit basis to kg; both persist after a reload. Record what you saw in the PR description.
 - [ ] **Step 6: Commit.** `test(api): M1 contract suite and route parity green against the real API`
 
 ---

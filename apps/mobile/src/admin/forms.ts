@@ -31,7 +31,7 @@ export const companyFormSchema = z.object({
     .string()
     .trim()
     .transform((s) => s.toUpperCase())
-    .pipe(z.string().regex(/^[A-Z]{2,5}$/, 'Use 2 to 5 letters, like AIP')),
+    .pipe(z.string().regex(/^[A-Z]{2,5}$/, 'Use 2 to 5 letters, like ALP')),
   name: required('Enter the company name'),
   // Optional (a unit may not be GST-registered yet). Spaces and case do not matter when typed.
   gstin: z
@@ -55,7 +55,7 @@ export function companyFormDefaults(c?: Company): CompanyFormInput {
     : { code: '', name: '', gstin: '', orderPrefix: '' };
 }
 
-/** The prefix the canvas uses ("SO-AIP"); filled in while the owner types a new code. */
+/** The prefix the canvas uses ("SO-ALP"); filled in while the owner types a new code. */
 export const suggestPrefix = (code: string) => `SO-${code.trim().toUpperCase()}`;
 
 export function toCompanyBody(v: CompanyFormValues): CreateCompanyBody {
@@ -212,13 +212,13 @@ export function rolePreview(
 
 // ── Labels ──────────────────────────────────────────────────────────────────────────────────────
 
-/** "Nandan Alloys · Tilda" — the plant picker row (canvas Invite user). */
+/** "Delta Alloys · Cedarwood" — the plant picker row (canvas Invite user). */
 export function pickerPlantLabel(p: Plant, c: Company | undefined): string {
   if (!c) return p.name;
   return `${c.name.split(/\s+/).slice(0, 2).join(' ')} · ${p.name}`;
 }
 
-/** "Nandan · Tilda" — short form used in lists and the preview. */
+/** "Delta · Cedarwood" — short form used in lists and the preview. */
 export function shortPlantLabel(p: Plant, c: Company | undefined): string {
   return c ? `${shortCompanyName(c.name)} · ${p.name}` : p.name;
 }
@@ -231,7 +231,7 @@ export function supervisorCaption(plantId: string, users: readonly User[]): stri
   return `${n} supervisor${n === 1 ? '' : 's'} already`;
 }
 
-/** Users list line: "All units", "Nandan · Tilda only" or several plants. */
+/** Users list line: "All units", "Delta · Cedarwood only" or several plants. */
 export function userScopeLine(
   u: Pick<User, 'role' | 'plantIds'>,
   companies: readonly Company[] | undefined,

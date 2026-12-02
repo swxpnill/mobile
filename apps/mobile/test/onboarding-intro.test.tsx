@@ -31,7 +31,7 @@ describe('tour intro', () => {
     await signInAs(ctx.mock, MOBILE.owner);
     const view = await wrap(ctx.client, <TourProvider>{null}</TourProvider>);
     await fireEvent.press(await screen.findByRole('button', { name: 'Skip for now' }));
-    expect(onboardingStore.getState().byUser[ids.users.rajesh]?.introSeen).toBe(true);
+    expect(onboardingStore.getState().byUser[ids.users.rahul]?.introSeen).toBe(true);
     await view.unmount();
     await wrap(ctx.client, <TourProvider>{null}</TourProvider>);
     expect(screen.queryByText('Welcome to Tonnage')).toBeNull();
@@ -42,7 +42,7 @@ describe('tour intro', () => {
     await wrap(ctx.client, <TourProvider>{null}</TourProvider>);
     expect(await screen.findByText('Replay anytime from Profile → Help & tour')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Start tour · 1 min' }));
-    expect(onboardingStore.getState().byUser[ids.users.ravi]?.introSeen).toBe(true);
+    expect(onboardingStore.getState().byUser[ids.users.rohit]?.introSeen).toBe(true);
     expect(mockRouter.navigate).toHaveBeenCalledWith('/tasks');
     await waitFor(() => expect(tourStore.getState().tour?.steps[0]?.tag).toBe('Today'));
   });

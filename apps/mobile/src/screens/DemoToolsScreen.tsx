@@ -226,7 +226,7 @@ export function DemoToolsScreen() {
       </Button>
       <Text variant="caption" style={styles.hint}>
         You are never told about your own actions. This has another person do something real that
-        notifies you: a ₹1,000 payment to R.K. Agarwal (owner, city staff) or a truck at your plant
+        notifies you: a ₹1,000 payment to R.K. Mehra (owner, city staff) or a truck at your plant
         (plant head, supervisor). Watch for the phone notification.
       </Text>
 

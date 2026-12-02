@@ -1,5 +1,5 @@
-// F4 Task 8: the Reports screen (board 23) on a world built with mock fixtures: R.K. Agarwal's
-// orders with three dispatched trucks (two AIP, one KRM) and one ₹10,000 + ₹500 TDS payment.
+// F4 Task 8: the Reports screen (board 23) on a world built with mock fixtures: R.K. Mehra's
+// orders with three dispatched trucks (two ALP, one BRM) and one ₹10,000 + ₹500 TDS payment.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -39,7 +39,7 @@ const { ids } = SAMPLE_WORLD;
 const P = SAMPLE_MASTERS.ids.parties;
 const PR = SAMPLE_MASTERS.ids.products;
 const A = SAMPLE_MASTERS.ids.addresses;
-const BROKER = P.rkAgarwal;
+const BROKER = P.rkMehra;
 const NOW = Date.UTC(2026, 10, 17, 8, 30); // 14:00 in India, 17 Nov 2026
 let mock: MockApi;
 let client: QueryClient;
@@ -75,7 +75,7 @@ const line = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-/** A one-line R.K. Agarwal order on `companyId` with one dispatched truck. */
+/** A one-line R.K. Mehra order on `companyId` with one dispatched truck. */
 async function dispatched(companyId: string, l: ReturnType<typeof line>, plannedKg: number, netKg: number, vehicleNo: string) {
   const order = await api('/v1/orders', {
     method: 'POST',
@@ -84,11 +84,11 @@ async function dispatched(companyId: string, l: ReturnType<typeof line>, planned
     body: {
       draftId: null,
       type: 'customer_broker',
-      customerId: P.shubham,
+      customerId: P.sunrise,
       brokerId: BROKER,
       commissionPerMt: 150,
-      billToId: A.shubhamBill,
-      shipToId: A.shubhamHingna,
+      billToId: A.sunriseBill,
+      shipToId: A.sunriseHingna,
       pricingMethod: 'basic_conversion',
       basicRate: 44_500,
       subOrders: [{ companyId, lines: [l] }],
@@ -108,15 +108,15 @@ async function dispatched(companyId: string, l: ReturnType<typeof line>, planned
 }
 
 /**
- * AIP 24,180 (plan 24,000, ₹150 + ₹300) and 30,120 (plan 30,000, ₹150); KRM 20,500 (plan 20,000,
+ * ALP 24,180 (plan 24,000, ₹150 + ₹300) and 30,120 (plan 30,000, ₹150); BRM 20,500 (plan 20,000,
  * ₹150). Net 74,800 kg, 3 trucks, +800 kg over plan. Earned ₹10,881 + ₹4,518 + ₹3,075 = ₹18,474;
  * paid ₹10,000 + ₹500 TDS; due ₹7,974.
  */
 async function world() {
-  await dispatched(ids.companies.AIP, line(), 24_000, 24_180, 'CG 04 MK 2291');
-  await dispatched(ids.companies.AIP, line({ length: { value: 6, unit: 'm' }, orderedKg: 30_000, overpricePerMt: 0 }), 30_000, 30_120, 'CG 07 AB 5567');
+  await dispatched(ids.companies.ALP, line(), 24_000, 24_180, 'CG 04 MK 2291');
+  await dispatched(ids.companies.ALP, line({ length: { value: 6, unit: 'm' }, orderedKg: 30_000, overpricePerMt: 0 }), 30_000, 30_120, 'CG 07 AB 5567');
   await dispatched(
-    ids.companies.KRM,
+    ids.companies.BRM,
     line({ productId: PR.tmt16, length: { value: 40, unit: 'ft' }, orderedKg: 30_000, typedRate: 45_600, overpricePerMt: 0 }),
     20_000,
     20_500,
@@ -155,7 +155,7 @@ beforeEach(async () => {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
   await world();
 });
 
@@ -166,7 +166,7 @@ afterEach(() => {
 });
 
 describe('Reports (board 23)', () => {
-  it('Rajesh: More → Reports; month to date, Dispatch register selected with its three stats; KRM leaves one row', async () => {
+  it('Rahul: More → Reports; month to date, Dispatch register selected with its three stats; BRM leaves one row', async () => {
     let view = await wrap(<MoreScreen />);
     await screen.findByRole('button', { name: 'Reports' });
     await press('Reports');
@@ -188,16 +188,16 @@ describe('Reports (board 23)', () => {
     expect(preview().getByText('MT net')).toBeOnTheScreen();
     expect(preview().getByText('Net MT')).toBeOnTheScreen();
     expect(screen.getByText('1 – 17 Nov')).toBeOnTheScreen(); // the card's range caption
-    expect(preview().getByText('Aarav · AIP')).toBeOnTheScreen();
-    expect(preview().getByText('Kalinga · KRM')).toBeOnTheScreen();
+    expect(preview().getByText('Alpha · ALP')).toBeOnTheScreen();
+    expect(preview().getByText('Beta · BRM')).toBeOnTheScreen();
     expect(preview().getByText('54.300')).toBeOnTheScreen();
     expect(preview().getByText('Total')).toBeOnTheScreen();
 
     await press('Unit, All units');
-    await fireEvent.press(await screen.findByRole('radio', { name: /^Kalinga Rolling Mills/ }));
-    await waitFor(() => expect(preview().queryByText('Aarav · AIP')).toBeNull());
-    expect(preview().getByText('Kalinga · KRM')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Unit, Kalinga · KRM' })).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('radio', { name: /^Beta Rolling Mills/ }));
+    await waitFor(() => expect(preview().queryByText('Alpha · ALP')).toBeNull());
+    expect(preview().getByText('Beta · BRM')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Unit, Beta · BRM' })).toBeOnTheScreen();
     expect(preview().getAllByText('20.500').length).toBeGreaterThan(0);
     await view.unmount();
   });
@@ -206,7 +206,7 @@ describe('Reports (board 23)', () => {
     await openReports();
     await press(/^Broker-wise/);
     expect(screen.getByRole('button', { name: /^Broker-wise/ })).toBeSelected();
-    expect(await preview().findByText('R.K. Agarwal')).toBeOnTheScreen();
+    expect(await preview().findByText('R.K. Mehra')).toBeOnTheScreen();
     expect(preview().getByText('Earned ₹18,474 · Paid ₹10,500')).toBeOnTheScreen();
     expect(preview().getByText('₹7,974 due')).toBeOnTheScreen();
     expect(preview().getByText('Earned')).toBeOnTheScreen();
@@ -323,8 +323,8 @@ describe('Reports (board 23)', () => {
 });
 
 describe('Review Focus 2: who sees reports', () => {
-  it('Priya (city staff) sees Reports', async () => {
-    await signIn(ids.users.priya);
+  it('Pooja (city staff) sees Reports', async () => {
+    await signIn(ids.users.pooja);
     const view = await wrap(<MoreScreen />);
     await screen.findByRole('button', { name: 'Reports' });
     await press('Reports');
@@ -334,8 +334,8 @@ describe('Review Focus 2: who sees reports', () => {
     expect(await preview().findAllByText('74.800')).toHaveLength(2); // the stat and the total
   });
 
-  it('Kiran (plant head): no Reports row, and /reports redirects', async () => {
-    await signIn(ids.users.kiran);
+  it('Kavya (plant head): no Reports row, and /reports redirects', async () => {
+    await signIn(ids.users.kavya);
     let view = await wrap(<MoreScreen />);
     await screen.findByText('Settings');
     expect(screen.queryByText('Reports')).toBeNull();
@@ -346,9 +346,9 @@ describe('Review Focus 2: who sees reports', () => {
     await view.unmount();
   });
 
-  it("Ravi (supervisor): tabs unchanged, and /reports redirects", async () => {
+  it("Rohit (supervisor): tabs unchanged, and /reports redirects", async () => {
     expect(tabsForRole('supervisor')).toEqual(['tasks', 'done', 'profile']);
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     await wrap(<Reports />);
     await waitFor(() => expect(mockRedirect).toHaveBeenCalledWith('/tasks'));
   });
@@ -418,7 +418,7 @@ describe('reportView', () => {
       subOrderId: id,
       orderId: id,
       subOrderNumber: `SO-${ageDays}`,
-      companyCode: 'AIP',
+      companyCode: 'ALP',
       customerName: null,
       createdAt: '2026-11-01T00:00:00Z',
       ageDays,

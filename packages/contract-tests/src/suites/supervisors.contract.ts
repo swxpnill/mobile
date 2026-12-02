@@ -11,11 +11,11 @@ export function register(factory: TargetFactory): void {
   describe('contract: the plant supervisors on a truck (TON-57)', () => {
     const target = useTarget(factory);
 
-    it('a Siltara truck lists Ravi only: Sanjay works at Borai, Deepak at Tilda', async () => {
+    it('a Birchwood truck lists Rohit only: Sameer works at Ashwood, Dinesh at Cedarwood', async () => {
       const t = target();
       const { owner, truck } = await canvasWithTruck(t);
       expect(truck.supervisors).toEqual([
-        { id: PEOPLE.ravi.id, name: 'Ravi Verma', mobile: '+919826100014', invited: false },
+        { id: PEOPLE.rohit.id, name: 'Rohit Singh', mobile: '+919100000014', invited: false },
       ]);
       expect((await getTruck(t, owner, truck.id)).supervisors).toEqual(truck.supervisors);
     });
@@ -27,25 +27,25 @@ export function register(factory: TargetFactory): void {
         await call(t, 'POST', '/v1/users', {
           token: owner,
           idempotencyKey: newKey(),
-          body: { name: 'Naveen Sahu', mobile: '9826100050', role: 'supervisor', plantIds: [PLANT.siltara] },
+          body: { name: 'Naveen Nair', mobile: '9100000050', role: 'supervisor', plantIds: [PLANT.birchwood] },
         }),
         userSchema,
         201,
       );
       expect((await getTruck(t, owner, truck.id)).supervisors).toEqual([
-        { id: naveen.id, name: 'Naveen Sahu', mobile: '+919826100050', invited: true },
-        { id: PEOPLE.ravi.id, name: 'Ravi Verma', mobile: '+919826100014', invited: false },
+        { id: naveen.id, name: 'Naveen Nair', mobile: '+919100000050', invited: true },
+        { id: PEOPLE.rohit.id, name: 'Rohit Singh', mobile: '+919100000014', invited: false },
       ]);
 
-      expect((await call(t, 'POST', `/v1/users/${PEOPLE.ravi.id}/deactivate`, { token: owner })).status).toBe(200);
-      expect((await getTruck(t, owner, truck.id)).supervisors.map((s) => s.name)).toEqual(['Naveen Sahu']);
+      expect((await call(t, 'POST', `/v1/users/${PEOPLE.rohit.id}/deactivate`, { token: owner })).status).toBe(200);
+      expect((await getTruck(t, owner, truck.id)).supervisors.map((s) => s.name)).toEqual(['Naveen Nair']);
     });
 
     it('the plant head sees them too (a phone number is not money)', async () => {
       const t = target();
       const { truck } = await canvasWithTruck(t);
-      const kiran = await tokenFor(t, PEOPLE.kiran);
-      expect((await getTruck(t, kiran, truck.id)).supervisors.map((s) => s.name)).toEqual(['Ravi Verma']);
+      const kavya = await tokenFor(t, PEOPLE.kavya);
+      expect((await getTruck(t, kavya, truck.id)).supervisors.map((s) => s.name)).toEqual(['Rohit Singh']);
     });
 
     it('the Dispatch board carries no supervisors', async () => {

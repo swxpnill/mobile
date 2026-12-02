@@ -85,21 +85,21 @@ afterEach(() => {
 });
 
 const SCREENS: { name: string; user: string; ui: () => ReactElement; ready: string | RegExp }[] = [
-  { name: 'Home', user: ids.users.rajesh, ui: () => <HomeScreen />, ready: 'In plant now' },
-  { name: 'Orders', user: ids.users.rajesh, ui: () => <OrdersScreen />, ready: /orders$/ },
-  { name: 'Dispatch', user: ids.users.rajesh, ui: () => <DispatchScreen />, ready: 'Dispatch' },
-  { name: 'More', user: ids.users.rajesh, ui: () => <MoreScreen />, ready: 'Needs attention' },
-  { name: 'Settings', user: ids.users.rajesh, ui: () => <SettingsScreen />, ready: 'Appearance' },
-  { name: 'Notifications', user: ids.users.rajesh, ui: () => <NotificationsScreen />, ready: 'Notifications' },
-  { name: 'Create sheet', user: ids.users.rajesh, ui: () => <CreateSheet visible onClose={jest.fn()} />, ready: 'Create new' },
-  { name: 'Profile (supervisor)', user: ids.users.ravi, ui: () => <ProfileScreen />, ready: 'Notifications' },
-  { name: 'Help & tour', user: ids.users.rajesh, ui: () => <HelpTourScreen />, ready: 'What your team sees' },
-  { name: 'Welcome back', user: ids.users.ravi, ui: () => <WelcomeScreen />, ready: 'Welcome back' },
+  { name: 'Home', user: ids.users.rahul, ui: () => <HomeScreen />, ready: 'In plant now' },
+  { name: 'Orders', user: ids.users.rahul, ui: () => <OrdersScreen />, ready: /orders$/ },
+  { name: 'Dispatch', user: ids.users.rahul, ui: () => <DispatchScreen />, ready: 'Dispatch' },
+  { name: 'More', user: ids.users.rahul, ui: () => <MoreScreen />, ready: 'Needs attention' },
+  { name: 'Settings', user: ids.users.rahul, ui: () => <SettingsScreen />, ready: 'Appearance' },
+  { name: 'Notifications', user: ids.users.rahul, ui: () => <NotificationsScreen />, ready: 'Notifications' },
+  { name: 'Create sheet', user: ids.users.rahul, ui: () => <CreateSheet visible onClose={jest.fn()} />, ready: 'Create new' },
+  { name: 'Profile (supervisor)', user: ids.users.rohit, ui: () => <ProfileScreen />, ready: 'Notifications' },
+  { name: 'Help & tour', user: ids.users.rahul, ui: () => <HelpTourScreen />, ready: 'What your team sees' },
+  { name: 'Welcome back', user: ids.users.rohit, ui: () => <WelcomeScreen />, ready: 'Welcome back' },
   {
     name: 'Tour coach card',
-    user: ids.users.rajesh,
+    user: ids.users.rahul,
     ui: () => (
-      <CoachCard step={stepsFor('owner', 'Rajesh')[1]!} index={1} total={8} lastLabel="Start using Tonnage" onBack={jest.fn()} onNext={jest.fn()} onLayoutHeight={jest.fn()} />
+      <CoachCard step={stepsFor('owner', 'Rahul')[1]!} index={1} total={8} lastLabel="Start using Tonnage" onBack={jest.fn()} onNext={jest.fn()} onLayoutHeight={jest.fn()} />
     ),
     ready: 'What still has to go out',
   },

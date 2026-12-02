@@ -73,8 +73,8 @@ export function register(factory: TargetFactory): void {
     it('dispatch register: one row per truck line, value at the billed rate, filtered by company', async () => {
       const t = target();
       const { owner, one, two } = await twoOrders(t);
-      const krm = await dispatched(t, owner, {
-        companyId: COMPANY.KRM,
+      const brm = await dispatched(t, owner, {
+        companyId: COMPANY.BRM,
         planKg: 20_000,
         netKg: 20_500,
         vehicleNo: 'CG 04 KK 0003',
@@ -95,30 +95,30 @@ export function register(factory: TargetFactory): void {
         vehicleNo: 'CG 04 AA 0001',
       });
       expect(row(two.truckId).valueRupees).toBe(roundHalfUp(30_120 * billed(two.orderLine), 1000));
-      expect(row(krm.truckId).valueRupees).toBe(roundHalfUp(20_500 * billed(krm.line), 1000));
+      expect(row(brm.truckId).valueRupees).toBe(roundHalfUp(20_500 * billed(brm.line), 1000));
       expect(all.summary.netKg).toBe(24_180 + 30_120 + 20_500);
       expect(all.summary.trucks).toBe(3);
       expect(all.summary.overUnderKg).toBe(500);
       expect(all.summary.valueRupees).toBe(all.rows.reduce((s, r) => s + r.valueRupees, 0));
 
-      const onlyKrm = await report(t, owner, 'dispatch-register', `${q}&companyId=${COMPANY.KRM}`);
-      if (onlyKrm.kind !== 'dispatch-register') throw new Error('kind');
-      expect(onlyKrm.rows.map((r) => r.truckId)).toEqual([krm.truckId]);
-      expect(onlyKrm.rows[0]!.companyCode).toBe('KRM');
+      const onlyBrm = await report(t, owner, 'dispatch-register', `${q}&companyId=${COMPANY.BRM}`);
+      if (onlyBrm.kind !== 'dispatch-register') throw new Error('kind');
+      expect(onlyBrm.rows.map((r) => r.truckId)).toEqual([brm.truckId]);
+      expect(onlyBrm.rows[0]!.companyCode).toBe('BRM');
     });
 
     it('Review Focus 5: a truck gross-captured 23:50 IST on 31 Oct stays in October after the clock moves on', async () => {
       const t = target();
       t.clock.advance(Date.parse('2026-10-31T18:20:00Z') - t.clock.now());
-      const owner0 = await tokenFor(t, PEOPLE.rajesh);
+      const owner0 = await tokenFor(t, PEOPLE.rahul);
       const made = await dispatched(t, owner0, {
-        companyId: COMPANY.AIP,
+        companyId: COMPANY.ALP,
         planKg: 24_000,
         netKg: 24_180,
         vehicleNo: 'CG 04 AA 0009',
       });
       t.clock.advance(Date.parse('2026-11-01T06:00:00Z') - t.clock.now());
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const rows = async (query: string) => {
         const r = await report(t, owner, 'dispatch-register', query);
         if (r.kind !== 'dispatch-register') throw new Error('kind');
@@ -132,7 +132,7 @@ export function register(factory: TargetFactory): void {
 
     it('range checks: to before from, to tomorrow, 367 days are 422 on the right field', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const today = istDateOf(t.clock.now());
       const get = (from: string, to: string) =>
         call(t, 'GET', `/v1/reports/dispatch-register?from=${from}&to=${to}`, { token: owner });
@@ -149,10 +149,10 @@ export function register(factory: TargetFactory): void {
     it('pending orders: an order 14 days old is in bucket 11–20; the bucket filter works and the range is ignored', async () => {
       const t = target();
       t.clock.advance(-14 * DAY);
-      const owner0 = await tokenFor(t, PEOPLE.rajesh);
+      const owner0 = await tokenFor(t, PEOPLE.rahul);
       const old = expectOk(await createOrder(t, owner0), orderSchema, 201);
       t.clock.advance(14 * DAY);
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const fresh = expectOk(await createOrder(t, owner), orderSchema, 201);
       const today = istDateOf(t.clock.now());
       const q = `from=${today}&to=${today}`;
@@ -178,7 +178,7 @@ export function register(factory: TargetFactory): void {
       if (r.kind !== 'broker-wise') throw new Error('kind');
       expect(r.rows).toHaveLength(1);
       expect(r.rows[0]).toMatchObject({
-        brokerId: P.rkAgarwal,
+        brokerId: P.rkMehra,
         netKg: 54_300,
         commissionRupees: 8_145,
         overpriceRupees: 7_254,
@@ -195,23 +195,23 @@ export function register(factory: TargetFactory): void {
       const at = (iso: string) => t.clock.advance(Date.parse(iso) - t.clock.now());
       // 31 Oct (noon IST): 24,180 kg at 150 + 300 per MT = 10,881.
       at('2026-10-31T06:30:00Z');
-      const oct = await dispatched(t, await tokenFor(t, PEOPLE.rajesh), {
-        companyId: COMPANY.AIP,
+      const oct = await dispatched(t, await tokenFor(t, PEOPLE.rahul), {
+        companyId: COMPANY.ALP,
         planKg: 24_000,
         netKg: 24_180,
         vehicleNo: 'CG 04 AA 0031',
       });
       // 2 Nov: 30,120 kg at the same rates = 13,554.
       at('2026-11-02T06:30:00Z');
-      await dispatched(t, await tokenFor(t, PEOPLE.rajesh), {
-        companyId: COMPANY.AIP,
+      await dispatched(t, await tokenFor(t, PEOPLE.rahul), {
+        companyId: COMPANY.ALP,
         planKg: 30_000,
         netKg: 30_120,
         vehicleNo: 'CG 04 AA 0032',
       });
       // 3 Nov: a payment of 10,000, then the October truck corrected to 24,000 kg (10,800).
       at('2026-11-03T06:30:00Z');
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       expectOk(await pay(t, owner, { paidRupees: 10_000, tdsRupees: 0 }), paymentResultSchema, 201);
       const truck = expectOk(await call(t, 'GET', `/v1/trucks/${oct.truckId}`, { token: owner }), truckSchema);
       const fix = await call(t, 'POST', `/v1/trucks/${oct.truckId}/correct-weight`, {
@@ -229,7 +229,7 @@ export function register(factory: TargetFactory): void {
 
       const statement = async (from: string, to: string) =>
         expectOk(
-          await call(t, 'GET', `/v1/brokers/${P.rkAgarwal}/statement?from=${from}&to=${to}`, { token: owner }),
+          await call(t, 'GET', `/v1/brokers/${P.rkMehra}/statement?from=${from}&to=${to}`, { token: owner }),
           brokerStatementSchema,
         );
       const brokerWise = async (from: string, to: string) => {
@@ -243,7 +243,7 @@ export function register(factory: TargetFactory): void {
       expect(octStatement).toMatchObject({ openingDueRupees: 0, earnedRupees: 10_881, closingDueRupees: 10_881 });
       expect(octStatement.items).toHaveLength(1);
       const octWise = await brokerWise('2026-10-01', '2026-10-31');
-      expect(octWise.rows.find((r) => r.brokerId === P.rkAgarwal)).toMatchObject({ earnedRupees: 10_881, netKg: 24_180 });
+      expect(octWise.rows.find((r) => r.brokerId === P.rkMehra)).toMatchObject({ earnedRupees: 10_881, netKg: 24_180 });
 
       // November: the new truck plus the correction's difference (-81, -180 kg).
       const novStatement = await statement('2026-11-01', '2026-11-03');
@@ -254,14 +254,14 @@ export function register(factory: TargetFactory): void {
         closingDueRupees: 10_881 + 13_554 - 81 - 10_000,
       });
       const novWise = await brokerWise('2026-11-01', '2026-11-03');
-      expect(novWise.rows.find((r) => r.brokerId === P.rkAgarwal)).toMatchObject({
+      expect(novWise.rows.find((r) => r.brokerId === P.rkMehra)).toMatchObject({
         earnedRupees: 13_554 - 81,
         netKg: 30_120 - 180,
       });
 
       // The due is the same whatever the dates; FIFO still pays the October truck first:
       // 800 of its 10,800 is unpaid (1,778 kg), plus all of the November truck.
-      const l = expectOk(await call(t, 'GET', `/v1/brokers/${P.rkAgarwal}/ledger`, { token: owner }), brokerLedgerSchema);
+      const l = expectOk(await call(t, 'GET', `/v1/brokers/${P.rkMehra}/ledger`, { token: owner }), brokerLedgerSchema);
       expect(l.summary).toMatchObject({
         dueRupees: 10_881 + 13_554 - 81 - 10_000,
         unpaidKg: 1_778 + 30_120,
@@ -278,7 +278,7 @@ export function register(factory: TargetFactory): void {
       expect(r.rows).toHaveLength(1);
       const lines = [one.orderLine, two.orderLine];
       expect(r.rows[0]).toMatchObject({
-        customerId: P.shubham,
+        customerId: P.sunrise,
         bookedKg: lines.reduce((s, l) => s + l.orderedKg, 0),
         bookedValueRupees: lines.reduce((s, l) => s + lineValue(l.orderedKg, billed(l)), 0),
         liftedKg: 54_300,
@@ -290,8 +290,8 @@ export function register(factory: TargetFactory): void {
     it('product-wise: one row per product and length; unit-sales groups by company', async () => {
       const t = target();
       const { owner } = await twoOrders(t);
-      const krm = await dispatched(t, owner, {
-        companyId: COMPANY.KRM,
+      const brm = await dispatched(t, owner, {
+        companyId: COMPANY.BRM,
         planKg: 20_000,
         netKg: 20_500,
         vehicleNo: 'CG 04 KK 0003',
@@ -304,18 +304,18 @@ export function register(factory: TargetFactory): void {
       const u = await report(t, owner, 'unit-sales', q);
       if (u.kind !== 'unit-sales') throw new Error('kind');
       expect(u.summary.byCompany.map((c) => [c.companyCode, c.netKg, c.trucks])).toEqual([
-        ['AIP', 54_300, 2],
-        ['KRM', 20_500, 1],
+        ['ALP', 54_300, 2],
+        ['BRM', 20_500, 1],
       ]);
-      const krmRow = u.summary.byCompany.find((c) => c.companyCode === 'KRM')!;
-      expect(krmRow.valueRupees).toBe(roundHalfUp(20_500 * billed(krm.line), 1000));
+      const brmRow = u.summary.byCompany.find((c) => c.companyCode === 'BRM')!;
+      expect(brmRow.valueRupees).toBe(roundHalfUp(20_500 * billed(brm.line), 1000));
     });
 
     it('loading variance: plan 24,000 and net 24,180 is +180 kg', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const made = await dispatched(t, owner, {
-        companyId: COMPANY.AIP,
+        companyId: COMPANY.ALP,
         planKg: 24_000,
         netKg: 24_180,
         vehicleNo: 'CG 04 AA 0010',
@@ -329,9 +329,9 @@ export function register(factory: TargetFactory): void {
 
     it('loading variance: planned kg of a line that took no net weight still counts toward the truck plan', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const src = CANVAS_ORDER.subOrders[0]!;
-      const body = { ...CANVAS_ORDER, subOrders: [{ companyId: COMPANY.AIP, lines: [src.lines[0]!, src.lines[1]!] }] };
+      const body = { ...CANVAS_ORDER, subOrders: [{ companyId: COMPANY.ALP, lines: [src.lines[0]!, src.lines[1]!] }] };
       const order = expectOk(await createOrder(t, owner, body), orderSchema, 201);
       const [a, b] = order.subOrders[0]!.lines;
       const { truckId } = await t.fixtures.addTruck({
@@ -355,19 +355,19 @@ export function register(factory: TargetFactory): void {
       const t = target();
       await twoOrders(t);
       const q = monthRange(t);
-      for (const who of [PEOPLE.kiran, PEOPLE.ravi]) {
+      for (const who of [PEOPLE.kavya, PEOPLE.rohit]) {
         const token = await tokenFor(t, who);
         for (const kind of REPORT_KINDS) {
           expectError(await call(t, 'GET', `/v1/reports/${kind}?${q}`, { token }), 403, 'FORBIDDEN');
         }
         expectError(await call(t, 'GET', `/v1/reports/unknown?${q}`, { token }), 403, 'FORBIDDEN');
       }
-      const priya = await tokenFor(t, PEOPLE.priya);
+      const pooja = await tokenFor(t, PEOPLE.pooja);
       for (const kind of REPORT_KINDS) {
-        expect((await report(t, priya, kind, q)).kind).toBe(kind);
+        expect((await report(t, pooja, kind, q)).kind).toBe(kind);
       }
-      expectError(await call(t, 'GET', `/v1/reports/unknown?${q}`, { token: priya }), 404, 'NOT_FOUND');
-      expectError(await call(t, 'GET', `/v1/reports/broker-wise?${q}&bogus=1`, { token: priya }), 422, 'VALIDATION');
+      expectError(await call(t, 'GET', `/v1/reports/unknown?${q}`, { token: pooja }), 404, 'NOT_FOUND');
+      expectError(await call(t, 'GET', `/v1/reports/broker-wise?${q}&bogus=1`, { token: pooja }), 422, 'VALIDATION');
     });
   });
 }

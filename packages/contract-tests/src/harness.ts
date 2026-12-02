@@ -94,13 +94,13 @@ function person(id: string) {
 }
 /** The canvas cast, by first name. */
 export const PEOPLE = {
-  rajesh: person(ids.users.rajesh), // owner
-  priya: person(ids.users.priya), // city staff
-  amit: person(ids.users.amit), // city staff
-  ravi: person(ids.users.ravi), // supervisor · Siltara
-  sanjay: person(ids.users.sanjay), // supervisor · Borai
-  deepak: person(ids.users.deepak), // supervisor · Tilda, invited (never signed in)
-  kiran: person(ids.users.kiran), // plant head · Siltara
+  rahul: person(ids.users.rahul), // owner
+  pooja: person(ids.users.pooja), // city staff
+  anil: person(ids.users.anil), // city staff
+  rohit: person(ids.users.rohit), // supervisor · Birchwood
+  sameer: person(ids.users.sameer), // supervisor · Ashwood
+  dinesh: person(ids.users.dinesh), // supervisor · Cedarwood, invited (never signed in)
+  kavya: person(ids.users.kavya), // plant head · Birchwood
 };
 
 /**

@@ -35,9 +35,9 @@
 17. **Sync on a `weighed` truck:** `AT_GATE` is an accepted no-op (as on dispatched); `TARE` and a new `GROSS` are refused `ALREADY_WEIGHED` (Needs attention, like other refusals; the office corrects weights instead). A replay of the accepted GROSS's event id is `duplicate`.
 18. **The phone:** a `weighed` truck leaves My tasks (the supervisor's work is done) and shows in Done today as "Awaiting approval" with no loading slip; it shows "Dispatched" with its slip once approved. `GET /v1/supervisor/done-today` lists trucks weighed today (IST) by `weighedAt`, each with `status: 'awaiting_approval' | 'dispatched'`, `loadingSlipNo` and `dispatchedAt` null until approved.
 19. **The office:** the Dispatch board gets a count and filter **To approve** (`weighed`), listed first in Open; a `weighed` card shows "Awaiting approval" and, for owner and city staff, **Approve dispatch**; never "Dispatched" before approval. Truck detail shows the weights, **Change weights** and **Approve dispatch**. Plant heads see the state, without the actions.
-20. **Demo data:** one Siltara truck seeded `weighed` so To approve is populated after Reset demo data.
+20. **Demo data:** one Birchwood truck seeded `weighed` so To approve is populated after Reset demo data.
 
-21. **"Truck arrived" notification (added 2026-11-20).** New kind `truck.arrived`, written when the server applies a supervisor's `AT_GATE` that moves a truck from assigned to arrived (inside that event's transaction). Recipients: the **plant head** of that plant gets an **alert** (push and row); **owner and city staff** get a **row only** (new delivery `row`: no push, no buzz; the Home bell counts it); **never** the actor, never supervisors. Not written for an arrival that changes nothing (late or repeated `AT_GATE`), nor for the arrival Restore backfills from a refused tare (that is the owner's own action on a past event). The payload carries `arrivedAt` (business time from the phone's capture), so a late sync still reads "arrived 10:12". Copy: "CG 10 GH 4471 arrived at Siltara" / "10.000 MT planned · Shubham Traders · 10:12". Deep link: the truck. The arrival still reaches the server only when the phone syncs (offline first); the notification follows the sync, not the tap.
+21. **"Truck arrived" notification (added 2026-11-20).** New kind `truck.arrived`, written when the server applies a supervisor's `AT_GATE` that moves a truck from assigned to arrived (inside that event's transaction). Recipients: the **plant head** of that plant gets an **alert** (push and row); **owner and city staff** get a **row only** (new delivery `row`: no push, no buzz; the Home bell counts it); **never** the actor, never supervisors. Not written for an arrival that changes nothing (late or repeated `AT_GATE`), nor for the arrival Restore backfills from a refused tare (that is the owner's own action on a past event). The payload carries `arrivedAt` (business time from the phone's capture), so a late sync still reads "arrived 10:12". Copy: "CG 10 GH 4471 arrived at Birchwood" / "10.000 MT planned · Sunrise Traders · 10:12". Deep link: the truck. The arrival still reaches the server only when the phone syncs (offline first); the notification follows the sync, not the tap.
 
 ## Global Constraints
 
@@ -95,13 +95,13 @@ Rulings 9, 10 and 12–20. Two commits: 2a server (shared, mock, contract), 2b a
 - [ ] **Step 1: Failing tests (2a):**
   - Rules: `nextTruckState('loading','gross') === 'weighed'`; `nextTruckState('weighed','approve') === 'dispatched'`; `nextTruckState('weighed','cancel') === 'cancelled'`; tare/gross/at_gate on `weighed` → null.
   - Policy: `dispatch.approve` and `weighment.correct` for owner and city staff only.
-  - Recipients: `truck.weighed` by Ravi at Siltara → owner, Priya, Amit; `truck.dispatched` by Priya at Siltara → owner, Amit, Kiran (alert), Ravi (row-and-sync).
+  - Recipients: `truck.weighed` by Rohit at Birchwood → owner, Pooja, Anil; `truck.dispatched` by Pooja at Birchwood → owner, Anil, Kavya (alert), Rohit (row-and-sync).
   - Contract, sync: AT_GATE, TARE, GROSS → truck `weighed`, `weighedAt` set, `loadingSlipNo` null, no ledger row, sub-order pending unchanged; result has no `loadingSlipNo`; task gone from `GET /v1/supervisor/tasks` (`removed`). A second GROSS (new event id) → `ALREADY_WEIGHED`; TARE → `ALREADY_WEIGHED`; AT_GATE → accepted no-op.
-  - Contract, approve: Priya approves → 200, `dispatched`, slip issued, `dispatchedAt` = approval time, earning row; tolerance close happens here (not at GROSS); replay with the same key → same body; approve again with a new key → 409 `NOT_AWAITING_APPROVAL`; stale version → 409 `STALE`; no key → 400; Kiran → 403; Ravi → 403; out-of-scope truck → 404.
-  - Contract, change weights while weighed: Priya → 200, weights replaced (old superseded), still `weighed`, no ledger rows; after approval → earning rewritten as before. A `loading` truck → 409 `TRUCK_LOCKED`.
+  - Contract, approve: Pooja approves → 200, `dispatched`, slip issued, `dispatchedAt` = approval time, earning row; tolerance close happens here (not at GROSS); replay with the same key → same body; approve again with a new key → 409 `NOT_AWAITING_APPROVAL`; stale version → 409 `STALE`; no key → 400; Kavya → 403; Rohit → 403; out-of-scope truck → 404.
+  - Contract, change weights while weighed: Pooja → 200, weights replaced (old superseded), still `weighed`, no ledger rows; after approval → earning rewritten as before. A `loading` truck → 409 `TRUCK_LOCKED`.
   - Contract, cancel a weighed truck → `cancelled`; edit its plan → 409 `TRUCK_LOCKED`, its driver → 200.
   - Contract, board: `counts.weighed`, filter `weighed`, Open lists weighed first; Home's dispatched today and the dispatch register exclude a weighed truck until approval.
-  - Contract, done today: Ravi's done today lists the weighed truck `awaiting_approval` (slip null), then `dispatched` with its slip after approval.
+  - Contract, done today: Rohit's done today lists the weighed truck `awaiting_approval` (slip null), then `dispatched` with its slip after approval.
 - [ ] **Step 2:** Run the shared tests and the contract suite. Expected: FAIL.
 - [ ] **Step 3:** Implement. Move GROSS's dispatch work (slip, earning, notify, tolerance) into `approveDispatch(state, ctx, truck)`; GROSS stores weights and notifies `truck.weighed`. Existing suites that expected GROSS to dispatch call a shared `approve(t, truckId)` helper.
 - [ ] **Step 4:** `pnpm test`. Expected: PASS (the app's tests that assumed GROSS dispatches are updated in 2b; until then 2a keeps `pnpm --filter mobile` compiling with the new state in every `Record<TruckState, …>`).
@@ -192,19 +192,19 @@ Ruling 11. The office reaches whoever weighs at the truck's plant without leavin
 
 **UI (`SupervisorCard.tsx`, on Dispatch detail above "Driver & transporter"):**
 ```
-Supervisor at Siltara                         ← heading; "Supervisors at Siltara" for more than one
+Supervisor at Birchwood                         ← heading; "Supervisors at Birchwood" for more than one
 ┌──────────────────────────────────────────────┐
-│ (RV) Ravi Verma                     [📞] [💬] │  Call Ravi Verma · WhatsApp Ravi Verma
-│      98261 00014                              │  "· Not signed in yet" when invited
+│ (RV) Rohit Singh                     [📞] [💬] │  Call Rohit Singh · WhatsApp Rohit Singh
+│      91000 00014                              │  "· Not signed in yet" when invited
 └──────────────────────────────────────────────┘
-No supervisor at Tilda yet                     ← empty state row, no buttons
+No supervisor at Cedarwood yet                     ← empty state row, no buttons
 ```
 Same row look as the driver row (`Row`, `IconButton`), avatar from `Avatar`.
 
 **Tests first:**
-- Contract: a Siltara truck lists Ravi only (Sanjay is Borai; Deepak, invited, is Tilda); after Ravi is deactivated the list is empty; a Tilda truck lists Deepak with `invited: true`; Kiran (plant head) sees the list; the board's items have no `supervisors` key.
-- `test/contact-links.test.ts`: tel and wa.me for `+919826100014`; `''`, `12345`, `+15551234567`, `+910123456789` → null; the text is URI-encoded.
-- `test/dispatch.test.tsx`: owner on a Siltara truck sees "Supervisor at Siltara", "Ravi Verma", buttons "Call Ravi Verma" / "WhatsApp Ravi Verma"; WhatsApp opens `https://wa.me/919826100014?text=CG%2004%20MK%202291%20%C2%B7%20SO-2611-0142-A%20%C2%B7%20Loading`; Call opens `tel:+919826100014`; a plant with no active supervisor shows "No supervisor at … yet"; a failed open shows the toast; `auditA11y` clean.
+- Contract: a Birchwood truck lists Rohit only (Sameer is Ashwood; Dinesh, invited, is Cedarwood); after Rohit is deactivated the list is empty; a Cedarwood truck lists Dinesh with `invited: true`; Kavya (plant head) sees the list; the board's items have no `supervisors` key.
+- `test/contact-links.test.ts`: tel and wa.me for `+919100000014`; `''`, `12345`, `+15551234567`, `+910123456789` → null; the text is URI-encoded.
+- `test/dispatch.test.tsx`: owner on a Birchwood truck sees "Supervisor at Birchwood", "Rohit Singh", buttons "Call Rohit Singh" / "WhatsApp Rohit Singh"; WhatsApp opens `https://wa.me/919100000014?text=CG%2004%20MK%202291%20%C2%B7%20SO-2611-0142-A%20%C2%B7%20Loading`; Call opens `tel:+919100000014`; a plant with no active supervisor shows "No supervisor at … yet"; a failed open shows the toast; `auditA11y` clean.
 
 Commit `feat: plant supervisors with Call and WhatsApp on Dispatch detail`.
 

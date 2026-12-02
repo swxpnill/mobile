@@ -34,7 +34,7 @@ const assignBody = (lineId: string, kg: number, over: Record<string, unknown> = 
   vehicleNo: 'CG 04 MK 2291',
   transporterId: null,
   driverName: 'Ramesh',
-  driverPhone: '98261 00099',
+  driverPhone: '91000 00099',
   lrNo: null,
   plan: planOf(lineId, kg),
   ...over,
@@ -44,7 +44,7 @@ const assign = (t: ContractTarget, token: string, subId: string, body: object, k
   call(t, 'POST', `/v1/sub-orders/${subId}/trucks`, { token, idempotencyKey: key, body });
 
 async function canvas(t: ContractTarget) {
-  const owner = await tokenFor(t, PEOPLE.rajesh);
+  const owner = await tokenFor(t, PEOPLE.rahul);
   const order = expectOk(await createOrder(t, owner), orderSchema, 201);
   const a = order.subOrders[0]!;
   const b = order.subOrders[1]!;
@@ -68,9 +68,9 @@ export function register(factory: TargetFactory): void {
         expect(truck).toMatchObject({
           state: 'assigned',
           vehicleNo: 'CG 04 MK 2291',
-          companyCode: 'AIP',
-          plantName: 'Siltara',
-          driverPhone: '+919826100099',
+          companyCode: 'ALP',
+          plantName: 'Birchwood',
+          driverPhone: '+919100000099',
           version: 1,
         });
         expect(truck.subOrderNumber).toMatch(/-A$/);
@@ -80,7 +80,7 @@ export function register(factory: TargetFactory): void {
 
       it('a broker-only order has no customer: 409 CUSTOMER_REQUIRED', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         const first = CANVAS_ORDER.subOrders[0]!;
         const body = {
           ...CANVAS_ORDER,
@@ -159,7 +159,7 @@ export function register(factory: TargetFactory): void {
       it('supervisors and plant heads cannot assign (403)', async () => {
         const t = target();
         const { a, aLine } = await canvas(t);
-        for (const who of [PEOPLE.ravi, PEOPLE.kiran]) {
+        for (const who of [PEOPLE.rohit, PEOPLE.kavya]) {
           expectError(await assign(t, await tokenFor(t, who), a.id, assignBody(aLine.id, 1_000)), 403, 'FORBIDDEN');
         }
       });
@@ -384,44 +384,44 @@ export function register(factory: TargetFactory): void {
         const today = expectOk(await call(t, 'GET', '/v1/dispatch?state=dispatched_today', { token: owner }), dispatchBoardSchema);
         expect(today.items.map((x) => x.vehicleNo)).toEqual(['CG 04 DD 4444']);
 
-        const krm = expectOk(await call(t, 'GET', `/v1/dispatch?companyId=${b.companyId}`, { token: owner }), dispatchBoardSchema);
-        expect(krm.items.map((x) => x.vehicleNo)).toEqual(['CG 07 CC 3333']);
-        expect(krm.counts).toEqual({ assigned: 0, at_gate: 1, loading: 0, weighed: 0, dispatched_today: 0 });
+        const brm = expectOk(await call(t, 'GET', `/v1/dispatch?companyId=${b.companyId}`, { token: owner }), dispatchBoardSchema);
+        expect(brm.items.map((x) => x.vehicleNo)).toEqual(['CG 07 CC 3333']);
+        expect(brm.counts).toEqual({ assigned: 0, at_gate: 1, loading: 0, weighed: 0, dispatched_today: 0 });
 
         const q = expectOk(await call(t, 'GET', '/v1/dispatch?q=cg04bb', { token: owner }), dispatchBoardSchema);
         expect(q.items.map((x) => x.vehicleNo)).toEqual(['CG 04 BB 2222']);
-        const byCustomer = expectOk(await call(t, 'GET', '/v1/dispatch?q=shubham&state=at_gate', { token: owner }), dispatchBoardSchema);
+        const byCustomer = expectOk(await call(t, 'GET', '/v1/dispatch?q=sunrise&state=at_gate', { token: owner }), dispatchBoardSchema);
         expect(byCustomer.items).toHaveLength(1);
       });
 
-      it('plant head: only own-plant trucks, a Borai truck is 404, no money keys anywhere', async () => {
+      it('plant head: only own-plant trucks, a Ashwood truck is 404, no money keys anywhere', async () => {
         const t = target();
         const { owner, a, b, aLine, bLine } = await canvas(t);
-        const siltara = expectOk(await assign(t, owner, a.id, assignBody(aLine.id, 5_000)), truckSchema, 201);
-        const { truckId: borai } = await t.fixtures.addTruck({
+        const birchwood = expectOk(await assign(t, owner, a.id, assignBody(aLine.id, 5_000)), truckSchema, 201);
+        const { truckId: ashwood } = await t.fixtures.addTruck({
           subOrderId: b.id,
           state: 'assigned',
           vehicleNo: 'CG 07 BR 8810',
           plan: planOf(bLine.id, 5_000),
         });
-        const kiran = await tokenFor(t, PEOPLE.kiran);
+        const kavya = await tokenFor(t, PEOPLE.kavya);
 
-        const boardRes = await call(t, 'GET', '/v1/dispatch', { token: kiran });
+        const boardRes = await call(t, 'GET', '/v1/dispatch', { token: kavya });
         const board = expectOk(boardRes, dispatchBoardSchema);
-        expect(board.items.map((x) => x.id)).toEqual([siltara.id]);
+        expect(board.items.map((x) => x.id)).toEqual([birchwood.id]);
         expect(board.counts.assigned).toBe(1);
         expect(moneyKeysIn(boardRes.body)).toEqual([]);
 
-        const detail = await call(t, 'GET', `/v1/trucks/${siltara.id}`, { token: kiran });
+        const detail = await call(t, 'GET', `/v1/trucks/${birchwood.id}`, { token: kavya });
         expectOk(detail, truckSchema);
         expect(moneyKeysIn(detail.body)).toEqual([]);
-        expectError(await call(t, 'GET', `/v1/trucks/${borai}`, { token: kiran }), 404, 'NOT_FOUND');
+        expectError(await call(t, 'GET', `/v1/trucks/${ashwood}`, { token: kavya }), 404, 'NOT_FOUND');
 
-        const home = await call(t, 'GET', '/v1/home', { token: kiran });
-        expect(expectOk(home, homeSchema).inPlant.map((x) => x.truckId)).toEqual([siltara.id]);
+        const home = await call(t, 'GET', '/v1/home', { token: kavya });
+        expect(expectOk(home, homeSchema).inPlant.map((x) => x.truckId)).toEqual([birchwood.id]);
         expect(moneyKeysIn(home.body)).toEqual([]);
         const ownerHome = expectOk(await call(t, 'GET', '/v1/home', { token: owner }), homeSchema);
-        expect(ownerHome.inPlant.map((x) => x.truckId).sort()).toEqual([siltara.id, borai].sort());
+        expect(ownerHome.inPlant.map((x) => x.truckId).sort()).toEqual([birchwood.id, ashwood].sort());
       });
 
       it('positive control: the owner sees earningRupees on a dispatched broker-order truck', async () => {
@@ -440,8 +440,8 @@ export function register(factory: TargetFactory): void {
         expect(moneyKeysIn(detail.body)).toContain('earningRupees');
         const board = await call(t, 'GET', '/v1/dispatch?state=dispatched_today', { token: owner });
         expect(moneyKeysIn(board.body)).toContain('earningRupees');
-        const kiran = await call(t, 'GET', `/v1/trucks/${truckId}`, { token: await tokenFor(t, PEOPLE.kiran) });
-        expect(moneyKeysIn(kiran.body)).toEqual([]);
+        const kavya = await call(t, 'GET', `/v1/trucks/${truckId}`, { token: await tokenFor(t, PEOPLE.kavya) });
+        expect(moneyKeysIn(kavya.body)).toEqual([]);
       });
 
       it('detail carries weighments; an unknown id is 404', async () => {
@@ -464,9 +464,9 @@ export function register(factory: TargetFactory): void {
         const t = target();
         const { a, aLine } = await canvas(t);
         const { truckId } = await t.fixtures.addTruck({ subOrderId: a.id, state: 'assigned', vehicleNo: 'CG 04 BB 2222', plan: planOf(aLine.id, 5_000) });
-        const ravi = await tokenFor(t, PEOPLE.ravi);
-        expectError(await call(t, 'GET', '/v1/dispatch', { token: ravi }), 403, 'FORBIDDEN');
-        expectError(await call(t, 'GET', `/v1/trucks/${truckId}`, { token: ravi }), 403, 'FORBIDDEN');
+        const rohit = await tokenFor(t, PEOPLE.rohit);
+        expectError(await call(t, 'GET', '/v1/dispatch', { token: rohit }), 403, 'FORBIDDEN');
+        expectError(await call(t, 'GET', `/v1/trucks/${truckId}`, { token: rohit }), 403, 'FORBIDDEN');
       });
     });
 
@@ -485,7 +485,7 @@ export function register(factory: TargetFactory): void {
         expect(list[0]!.vehicleNo).toBe(veh(3));
         expect(list[1]!.vehicleNo).toBe(veh(9));
         expect(new Set(list.map((x) => x.vehicleNo)).size).toBe(8);
-        expectError(await call(t, 'GET', '/v1/trucks/recent-vehicles', { token: await tokenFor(t, PEOPLE.kiran) }), 403, 'FORBIDDEN');
+        expectError(await call(t, 'GET', '/v1/trucks/recent-vehicles', { token: await tokenFor(t, PEOPLE.kavya) }), 403, 'FORBIDDEN');
       });
 
       it('trips are trucks dispatched this IST month; vehicles are de-duplicated ignoring spaces', async () => {
@@ -512,12 +512,12 @@ export function register(factory: TargetFactory): void {
           allocations: [{ orderLineId: aLine.id, netKg: 1_000 }],
         });
         expect(await stats(owner)).toMatchObject({ tripsThisMonth: 1, vehiclesSeen: 2 });
-        const cust = expectOk(await call(t, 'GET', `/v1/parties/${P.shubham}`, { token: owner }), partySchema);
+        const cust = expectOk(await call(t, 'GET', `/v1/parties/${P.sunrise}`, { token: owner }), partySchema);
         expect(cust.stats.tripsThisMonth).toBeUndefined();
 
         t.clock.advance(40 * DAY);
         try {
-          expect(await stats(await tokenFor(t, PEOPLE.rajesh))).toMatchObject({ tripsThisMonth: 0, vehiclesSeen: 2 });
+          expect(await stats(await tokenFor(t, PEOPLE.rahul))).toMatchObject({ tripsThisMonth: 0, vehiclesSeen: 2 });
         } finally {
           t.clock.advance(-40 * DAY);
         }

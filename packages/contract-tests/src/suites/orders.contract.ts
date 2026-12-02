@@ -38,20 +38,20 @@ const line = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-/** The canvas order: Shubham Traders via R.K. Agarwal, AIP 3 lines + KRM 1 line, ₹38,64,200. */
+/** The canvas order: Sunrise Traders via R.K. Mehra, ALP 3 lines + BRM 1 line, ₹38,64,200. */
 export const CANVAS_ORDER = {
   draftId: null,
   type: 'customer_broker',
-  customerId: P.shubham,
-  brokerId: P.rkAgarwal,
+  customerId: P.sunrise,
+  brokerId: P.rkMehra,
   commissionPerMt: 150,
-  billToId: A.shubhamBill,
-  shipToId: A.shubhamHingna,
+  billToId: A.sunriseBill,
+  shipToId: A.sunriseHingna,
   pricingMethod: 'basic_conversion',
   basicRate: 44_500,
   subOrders: [
     {
-      companyId: COMPANY.AIP,
+      companyId: COMPANY.ALP,
       lines: [
         line(),
         line({ length: { value: 6, unit: 'm' }, orderedKg: 10_000, overpricePerMt: 0 }),
@@ -59,7 +59,7 @@ export const CANVAS_ORDER = {
       ],
     },
     {
-      companyId: COMPANY.KRM,
+      companyId: COMPANY.BRM,
       lines: [line({ productId: PR.tmt16, length: { value: 40, unit: 'ft' }, orderedKg: 30_000, typedRate: 45_600 })],
     },
   ],
@@ -67,17 +67,17 @@ export const CANVAS_ORDER = {
 };
 
 /** A small order on one company only. */
-const krmOnly = {
+const brmOnly = {
   ...CANVAS_ORDER,
   type: 'customer',
-  customerId: P.patel,
+  customerId: P.pandey,
   brokerId: null,
   commissionPerMt: null,
-  billToId: A.patelBill,
-  shipToId: A.patelSite2,
+  billToId: A.pandeyBill,
+  shipToId: A.pandeySite2,
   pricingMethod: 'direct',
   basicRate: null,
-  subOrders: [{ companyId: COMPANY.KRM, lines: [line({ productId: PR.tmt20, typedRate: 46_000, overpricePerMt: 0 })] }],
+  subOrders: [{ companyId: COMPANY.BRM, lines: [line({ productId: PR.tmt20, typedRate: 46_000, overpricePerMt: 0 })] }],
   notify: { customer: true, broker: false },
 };
 
@@ -106,7 +106,7 @@ export function register(factory: TargetFactory): void {
     describe('create', () => {
       it('the canvas order: number, sub-orders A/B, server-computed value and broker estimate', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const o = expectOk(await createOrder(t, token), orderSchema, 201);
         expect(o).toMatchObject({
           number: 'SO-2611-0001',
@@ -114,25 +114,25 @@ export function register(factory: TargetFactory): void {
           commissionPerMtSnapshot: 150,
           estimatedValue: 3_864_200,
           brokerEarningEstimate: { commission: 12_600, overprice: 22_200, total: 34_800 },
-          customer: { id: P.shubham, name: 'Shubham Traders', city: 'Nagpur' },
-          shipTo: { id: A.shubhamHingna, label: 'Hingna MIDC site' },
-          createdBy: { id: PEOPLE.rajesh.id, name: 'Rajesh Agrawal' },
+          customer: { id: P.sunrise, name: 'Sunrise Traders', city: 'Nagpur' },
+          shipTo: { id: A.sunriseHingna, label: 'Hingna MIDC site' },
+          createdBy: { id: PEOPLE.rahul.id, name: 'Rahul Mehta' },
           ageDays: 0,
           isAged: false,
         });
         expect(o.subOrders.map((s) => [s.number, s.companyCode])).toEqual([
-          ['SO-2611-0001-A', 'AIP'],
-          ['SO-2611-0001-B', 'KRM'],
+          ['SO-2611-0001-A', 'ALP'],
+          ['SO-2611-0001-B', 'BRM'],
         ]);
-        const aip = o.subOrders[0]!;
-        expect(aip.lines[0]).toMatchObject({ productName: 'TMT Fe500D · 12 mm', rate: 46_000, rateEdited: false, conversionSnapshot: 1_500, lineValue: 1_111_200, pendingKg: 24_000 });
+        const alp = o.subOrders[0]!;
+        expect(alp.lines[0]).toMatchObject({ productName: 'TMT Fe500D · 12 mm', rate: 46_000, rateEdited: false, conversionSnapshot: 1_500, lineValue: 1_111_200, pendingKg: 24_000 });
         expect(o.subOrders[1]!.lines[0]).toMatchObject({ rate: 45_600, rateEdited: true });
         expect(o.totals).toMatchObject({ orderedKg: 84_000, pendingKg: 84_000, dispatchedKg: 0 });
       });
 
       it('Review Focus 2: a retried create (same key) makes one order and replays the same body', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.priya);
+        const token = await tokenFor(t, PEOPLE.pooja);
         const key = newKey();
         const first = await call(t, 'POST', '/v1/orders', { token, idempotencyKey: key, body: CANVAS_ORDER });
         const again = await call(t, 'POST', '/v1/orders', { token, idempotencyKey: key, body: CANVAS_ORDER });
@@ -144,43 +144,43 @@ export function register(factory: TargetFactory): void {
 
       it('a product the company does not make → 409 PRODUCT_NOT_FOR_COMPANY pointing at the line; nothing saved', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
-        const body = { ...krmOnly, subOrders: [{ companyId: COMPANY.NAP, lines: [line({ productId: PR.tmt16, typedRate: 46_000 })] }] };
+        const token = await tokenFor(t, PEOPLE.rahul);
+        const body = { ...brmOnly, subOrders: [{ companyId: COMPANY.DAP, lines: [line({ productId: PR.tmt16, typedRate: 46_000 })] }] };
         const err = expectError(await createOrder(t, token, body), 409, 'PRODUCT_NOT_FOR_COMPANY');
         expect(err.details).toEqual({ subOrderIndex: 0, lineIndex: 0 });
         const list = expectOk(await call(t, 'GET', '/v1/orders', { token }), orderListSchema);
         expect(list.counts.all).toBe(0);
         // The refused attempt must not have used up a number.
-        expect(expectOk(await createOrder(t, token, krmOnly), orderSchema, 201).number).toBe('SO-2611-0001');
+        expect(expectOk(await createOrder(t, token, brmOnly), orderSchema, 201).number).toBe('SO-2611-0001');
       });
 
       it('an inactive company → 409 COMPANY_INACTIVE', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
-        const vsl = expectOk(await call(t, 'GET', `/v1/companies/${COMPANY.VSL}`, { token }), companySchema);
-        expectOk(await call(t, 'PATCH', `/v1/companies/${COMPANY.VSL}`, { token, body: { version: vsl.version, active: false } }), companySchema);
-        const body = { ...krmOnly, subOrders: [{ companyId: COMPANY.VSL, lines: [line({ productId: PR.angle, typedRate: 52_000 })] }] };
+        const token = await tokenFor(t, PEOPLE.rahul);
+        const gsl = expectOk(await call(t, 'GET', `/v1/companies/${COMPANY.GSL}`, { token }), companySchema);
+        expectOk(await call(t, 'PATCH', `/v1/companies/${COMPANY.GSL}`, { token, body: { version: gsl.version, active: false } }), companySchema);
+        const body = { ...brmOnly, subOrders: [{ companyId: COMPANY.GSL, lines: [line({ productId: PR.angle, typedRate: 52_000 })] }] };
         expectError(await createOrder(t, token, body), 409, 'COMPANY_INACTIVE');
       });
 
       it('wrong parties → 422: a broker as customer, an address of another party, an unknown product', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const asCustomer = await createOrder(t, token, { ...CANVAS_ORDER, customerId: P.mittal });
         expectError(asCustomer, 422, 'VALIDATION');
         expect(paths(asCustomer.body)).toContainEqual(['customerId']);
-        const foreignAddress = await createOrder(t, token, { ...CANVAS_ORDER, shipToId: A.patelSite2 });
+        const foreignAddress = await createOrder(t, token, { ...CANVAS_ORDER, shipToId: A.pandeySite2 });
         expect(paths(foreignAddress.body)).toContainEqual(['shipToId']);
         const unknownProduct = await createOrder(t, token, {
-          ...krmOnly,
-          subOrders: [{ companyId: COMPANY.KRM, lines: [line({ productId: COMPANY.AIP, typedRate: 1 })] }],
+          ...brmOnly,
+          subOrders: [{ companyId: COMPANY.BRM, lines: [line({ productId: COMPANY.ALP, typedRate: 1 })] }],
         });
         expect(paths(unknownProduct.body)).toContainEqual(['subOrders', 0, 'lines', 0, 'productId']);
       });
 
       it('plant head and supervisor cannot create (403)', async () => {
         const t = target();
-        for (const who of [PEOPLE.kiran, PEOPLE.ravi]) {
+        for (const who of [PEOPLE.kavya, PEOPLE.rohit]) {
           expectError(await createOrder(t, await tokenFor(t, who)), 403, 'FORBIDDEN');
         }
       });
@@ -190,78 +190,78 @@ export function register(factory: TargetFactory): void {
       it('Review Focus 5: 31 Mar 23:50 IST and 1 Apr 00:10 IST use different FY series; YYMM is IST', async () => {
         const t = target();
         t.clock.advance(Date.parse('2027-03-31T18:20:00Z') - t.clock.now());
-        let token = await tokenFor(t, PEOPLE.rajesh);
-        expect(expectOk(await createOrder(t, token, krmOnly), orderSchema, 201).number).toBe('SO-2703-0001');
-        expect(expectOk(await createOrder(t, token, krmOnly), orderSchema, 201).number).toBe('SO-2703-0002');
+        let token = await tokenFor(t, PEOPLE.rahul);
+        expect(expectOk(await createOrder(t, token, brmOnly), orderSchema, 201).number).toBe('SO-2703-0001');
+        expect(expectOk(await createOrder(t, token, brmOnly), orderSchema, 201).number).toBe('SO-2703-0002');
         t.clock.advance(20 * 60_000);
-        token = await tokenFor(t, PEOPLE.rajesh);
-        expect(expectOk(await createOrder(t, token, krmOnly), orderSchema, 201).number).toBe('SO-2704-0001');
+        token = await tokenFor(t, PEOPLE.rahul);
+        expect(expectOk(await createOrder(t, token, brmOnly), orderSchema, 201).number).toBe('SO-2704-0001');
       });
 
       it('a format without YYMM repeats last year’s number → 409 ORDER_NUMBER_TAKEN, nothing booked', async () => {
         const t = target();
         t.clock.advance(Date.parse('2027-03-31T18:20:00Z') - t.clock.now());
-        let token = await tokenFor(t, PEOPLE.rajesh);
+        let token = await tokenFor(t, PEOPLE.rahul);
         const fmt = (orderNumberFormat: string) =>
           call(t, 'PATCH', '/v1/settings', { token, body: { orderNumberFormat } });
         expect((await fmt('ORD-0001')).status).toBe(200);
-        expect(expectOk(await createOrder(t, token, krmOnly), orderSchema, 201).number).toBe('ORD-0001');
+        expect(expectOk(await createOrder(t, token, brmOnly), orderSchema, 201).number).toBe('ORD-0001');
         // 1 April: a new financial year, so the series starts at 1 again and the number repeats.
         t.clock.advance(20 * 60_000);
-        token = await tokenFor(t, PEOPLE.rajesh);
-        const err = expectError(await createOrder(t, token, krmOnly), 409, 'ORDER_NUMBER_TAKEN');
+        token = await tokenFor(t, PEOPLE.rahul);
+        const err = expectError(await createOrder(t, token, brmOnly), 409, 'ORDER_NUMBER_TAKEN');
         expect(err.message).toMatch(/order number format in Settings/);
         const list = expectOk(await call(t, 'GET', '/v1/orders', { token }), orderListSchema);
         expect(list.items.map((o) => o.number)).toEqual(['ORD-0001']);
         // The owner adds the year to the format; the refused take rolled back, so 0001 is used.
         expect((await fmt('ORD-YYMM-0001')).status).toBe(200);
-        expect(expectOk(await createOrder(t, token, krmOnly), orderSchema, 201).number).toBe('ORD-2704-0001');
+        expect(expectOk(await createOrder(t, token, brmOnly), orderSchema, 201).number).toBe('ORD-2704-0001');
       });
     });
 
     describe('scope and money', () => {
-      it('Review Focus 1: Kiran (plant head, Siltara/AIP) sees only the AIP sub-order and no money key', async () => {
+      it('Review Focus 1: Kavya (plant head, Birchwood/ALP) sees only the ALP sub-order and no money key', async () => {
         const t = target();
-        const o = expectOk(await createOrder(t, await tokenFor(t, PEOPLE.rajesh)), orderSchema, 201);
-        const kiran = await tokenFor(t, PEOPLE.kiran);
-        const res = await call(t, 'GET', `/v1/orders/${o.id}`, { token: kiran });
+        const o = expectOk(await createOrder(t, await tokenFor(t, PEOPLE.rahul)), orderSchema, 201);
+        const kavya = await tokenFor(t, PEOPLE.kavya);
+        const res = await call(t, 'GET', `/v1/orders/${o.id}`, { token: kavya });
         const seen = expectOk(res, orderSchema);
-        expect(seen.subOrders.map((s) => s.companyCode)).toEqual(['AIP']);
+        expect(seen.subOrders.map((s) => s.companyCode)).toEqual(['ALP']);
         expect(seen.totals.orderedKg).toBe(54_000);
         expect(moneyKeysIn(res.body)).toEqual([]);
-        const list = await call(t, 'GET', '/v1/orders', { token: kiran });
+        const list = await call(t, 'GET', '/v1/orders', { token: kavya });
         expect(moneyKeysIn(list.body)).toEqual([]);
-        expect(expectOk(list, orderListSchema).items[0]?.companyCodes).toEqual(['AIP']);
+        expect(expectOk(list, orderListSchema).items[0]?.companyCodes).toEqual(['ALP']);
       });
 
       it('an order with no sub-order in the plant head’s scope is 404 for them and absent from the list', async () => {
         const t = target();
-        const o = expectOk(await createOrder(t, await tokenFor(t, PEOPLE.rajesh), krmOnly), orderSchema, 201);
-        const kiran = await tokenFor(t, PEOPLE.kiran);
-        expectError(await call(t, 'GET', `/v1/orders/${o.id}`, { token: kiran }), 404, 'NOT_FOUND');
-        expect(expectOk(await call(t, 'GET', '/v1/orders', { token: kiran }), orderListSchema).counts.all).toBe(0);
+        const o = expectOk(await createOrder(t, await tokenFor(t, PEOPLE.rahul), brmOnly), orderSchema, 201);
+        const kavya = await tokenFor(t, PEOPLE.kavya);
+        expectError(await call(t, 'GET', `/v1/orders/${o.id}`, { token: kavya }), 404, 'NOT_FOUND');
+        expect(expectOk(await call(t, 'GET', '/v1/orders', { token: kavya }), orderListSchema).counts.all).toBe(0);
       });
 
       it('supervisors have no order view (403)', async () => {
         const t = target();
-        expectError(await call(t, 'GET', '/v1/orders', { token: await tokenFor(t, PEOPLE.ravi) }), 403, 'FORBIDDEN');
+        expectError(await call(t, 'GET', '/v1/orders', { token: await tokenFor(t, PEOPLE.rohit) }), 403, 'FORBIDDEN');
       });
     });
 
     describe('list', () => {
       it('search by number digits, filter by company (totals of that company only), status counts', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const canvas = expectOk(await createOrder(t, token), orderSchema, 201);
-        expectOk(await createOrder(t, token, krmOnly), orderSchema, 201);
+        expectOk(await createOrder(t, token, brmOnly), orderSchema, 201);
         const found = expectOk(await call(t, 'GET', '/v1/orders?q=0001', { token }), orderListSchema);
         expect(found.items.map((i) => i.number)).toEqual(['SO-2611-0001']);
-        const krm = expectOk(await call(t, 'GET', `/v1/orders?companyId=${COMPANY.KRM}`, { token }), orderListSchema);
-        expect(krm.items.map((i) => [i.number, i.totals.orderedKg])).toEqual([
+        const brm = expectOk(await call(t, 'GET', `/v1/orders?companyId=${COMPANY.BRM}`, { token }), orderListSchema);
+        expect(brm.items.map((i) => [i.number, i.totals.orderedKg])).toEqual([
           ['SO-2611-0002', 24_000],
           ['SO-2611-0001', 30_000],
         ]);
-        // A dispatched truck on the KRM sub-order makes the canvas order partly dispatched.
+        // A dispatched truck on the BRM sub-order makes the canvas order partly dispatched.
         const sub = canvas.subOrders[1]!;
         await t.fixtures.addTruck({
           subOrderId: sub.id,
@@ -279,9 +279,9 @@ export function register(factory: TargetFactory): void {
 
       it('pages with a cursor, newest first, without repeats', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         for (let i = 0; i < 5; i++) {
-          expectOk(await createOrder(t, token, krmOnly), orderSchema, 201);
+          expectOk(await createOrder(t, token, brmOnly), orderSchema, 201);
           t.clock.advance(60_000);
         }
         const seen: string[] = [];
@@ -297,9 +297,9 @@ export function register(factory: TargetFactory): void {
 
       it('aged: pending orders older than agedOrderDays (10) are flagged and counted on Home', async () => {
         const t = target();
-        const o = expectOk(await createOrder(t, await tokenFor(t, PEOPLE.rajesh), krmOnly), orderSchema, 201);
+        const o = expectOk(await createOrder(t, await tokenFor(t, PEOPLE.rahul), brmOnly), orderSchema, 201);
         t.clock.advance(11 * DAY);
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const aged = expectOk(await call(t, 'GET', '/v1/orders?aged=true', { token }), orderListSchema);
         expect(aged.items.map((i) => [i.id, i.ageDays, i.isAged])).toEqual([[o.id, 11, true]]);
         expect(expectOk(await call(t, 'GET', '/v1/home', { token }), homeSchema).agedOrders).toBe(1);
@@ -307,9 +307,9 @@ export function register(factory: TargetFactory): void {
     });
 
     describe('home', () => {
-      it('owner: pending per company, booked today with value; Kiran: AIP only, no value', async () => {
+      it('owner: pending per company, booked today with value; Kavya: ALP only, no value', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         expectOk(await createOrder(t, token), orderSchema, 201);
         const home = expectOk(await call(t, 'GET', '/v1/home', { token }), homeSchema);
         expect(home).toMatchObject({
@@ -322,23 +322,23 @@ export function register(factory: TargetFactory): void {
           dispatchedToday: { kg: 0, trucks: 0 },
         });
         expect(home.perCompany.map((c) => [c.code, c.pendingKg])).toEqual([
-          ['AIP', 54_000],
-          ['KRM', 30_000],
-          ['NAP', 0],
-          ['VSL', 0],
+          ['ALP', 54_000],
+          ['BRM', 30_000],
+          ['DAP', 0],
+          ['GSL', 0],
         ]);
-        const krm = expectOk(await call(t, 'GET', `/v1/home?companyId=${COMPANY.KRM}`, { token }), homeSchema);
-        expect(krm).toMatchObject({ pendingKg: 30_000, openOrders: 1, unitCount: 1 });
-        const kiranRes = await call(t, 'GET', '/v1/home', { token: await tokenFor(t, PEOPLE.kiran) });
-        expect(expectOk(kiranRes, homeSchema)).toMatchObject({ pendingKg: 54_000, unitCount: 1 });
-        expect(moneyKeysIn(kiranRes.body)).toEqual([]);
+        const brm = expectOk(await call(t, 'GET', `/v1/home?companyId=${COMPANY.BRM}`, { token }), homeSchema);
+        expect(brm).toMatchObject({ pendingKg: 30_000, openOrders: 1, unitCount: 1 });
+        const kavyaRes = await call(t, 'GET', '/v1/home', { token: await tokenFor(t, PEOPLE.kavya) });
+        expect(expectOk(kavyaRes, homeSchema)).toMatchObject({ pendingKg: 54_000, unitCount: 1 });
+        expect(moneyKeysIn(kavyaRes.body)).toEqual([]);
       });
     });
 
     describe('drafts', () => {
       it('create → save twice with versions → a stale save is refused → purged after 7 days', async () => {
         const t = target();
-        let token = await tokenFor(t, PEOPLE.priya);
+        let token = await tokenFor(t, PEOPLE.pooja);
         const created = expectOk(
           await call(t, 'POST', '/v1/orders/drafts', { token, idempotencyKey: newKey(), body: { payload: { step: 1 } } }),
           draftSchema,
@@ -348,7 +348,7 @@ export function register(factory: TargetFactory): void {
           await call(t, 'PUT', `/v1/orders/drafts/${created.id}`, { token, body: { payload: { step: 2 }, version: 1 } }),
           draftSchema,
         );
-        expect(v2).toMatchObject({ version: 2, payload: { step: 2 }, createdBy: { name: 'Priya Sharma' } });
+        expect(v2).toMatchObject({ version: 2, payload: { step: 2 }, createdBy: { name: 'Pooja Kapoor' } });
         expectError(
           await call(t, 'PUT', `/v1/orders/drafts/${created.id}`, { token, body: { payload: { step: 3 }, version: 1 } }),
           409,
@@ -356,29 +356,29 @@ export function register(factory: TargetFactory): void {
         );
         expect(expectOk(await call(t, 'GET', '/v1/orders/drafts', { token }), drafts)).toHaveLength(1);
         t.clock.advance(8 * DAY);
-        token = await tokenFor(t, PEOPLE.priya);
+        token = await tokenFor(t, PEOPLE.pooja);
         expect(expectOk(await call(t, 'GET', '/v1/orders/drafts', { token }), drafts)).toHaveLength(0);
         expectError(await call(t, 'GET', `/v1/orders/drafts/${created.id}`, { token }), 404, 'NOT_FOUND');
       });
 
       it('drafts are private to their creator; the owner sees everyone’s', async () => {
         const t = target();
-        const priya = await tokenFor(t, PEOPLE.priya);
+        const pooja = await tokenFor(t, PEOPLE.pooja);
         const d = expectOk(
-          await call(t, 'POST', '/v1/orders/drafts', { token: priya, idempotencyKey: newKey(), body: { payload: {} } }),
+          await call(t, 'POST', '/v1/orders/drafts', { token: pooja, idempotencyKey: newKey(), body: { payload: {} } }),
           draftSchema,
           201,
         );
-        const amit = await tokenFor(t, PEOPLE.amit);
-        expect(expectOk(await call(t, 'GET', '/v1/orders/drafts', { token: amit }), drafts)).toHaveLength(0);
-        expectError(await call(t, 'GET', `/v1/orders/drafts/${d.id}`, { token: amit }), 404, 'NOT_FOUND');
-        const rajesh = await tokenFor(t, PEOPLE.rajesh);
-        expect(expectOk(await call(t, 'GET', '/v1/orders/drafts', { token: rajesh }), drafts)).toHaveLength(1);
+        const anil = await tokenFor(t, PEOPLE.anil);
+        expect(expectOk(await call(t, 'GET', '/v1/orders/drafts', { token: anil }), drafts)).toHaveLength(0);
+        expectError(await call(t, 'GET', `/v1/orders/drafts/${d.id}`, { token: anil }), 404, 'NOT_FOUND');
+        const rahul = await tokenFor(t, PEOPLE.rahul);
+        expect(expectOk(await call(t, 'GET', '/v1/orders/drafts', { token: rahul }), drafts)).toHaveLength(1);
       });
 
       it('creating an order from a draft removes the draft', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const d = expectOk(
           await call(t, 'POST', '/v1/orders/drafts', { token, idempotencyKey: newKey(), body: { payload: {} } }),
           draftSchema,
@@ -390,7 +390,7 @@ export function register(factory: TargetFactory): void {
 
       it('duplicate returns a draft that re-creates the same order', async () => {
         const t = target();
-        const token = await tokenFor(t, PEOPLE.rajesh);
+        const token = await tokenFor(t, PEOPLE.rahul);
         const o = expectOk(await createOrder(t, token), orderSchema, 201);
         const d = expectOk(
           await call(t, 'POST', `/v1/orders/${o.id}/duplicate`, { token, idempotencyKey: newKey() }),

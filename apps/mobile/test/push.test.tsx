@@ -57,9 +57,9 @@ async function other(userId: string) {
 }
 const flush = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 
-async function payAsPriya() {
-  const priya = await other(ids.users.priya);
-  const res = await priya('POST', `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkAgarwal}/payments`, {
+async function payAsPooja() {
+  const pooja = await other(ids.users.pooja);
+  const res = await pooja('POST', `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkMehra}/payments`, {
     paidRupees: 1_000,
     tdsRupees: 0,
     mode: 'cash',
@@ -68,18 +68,18 @@ async function payAsPriya() {
   });
   expect(res.status).toBe(201);
 }
-async function assignAtSiltara(vehicleNo: string) {
-  const owner = await other(ids.users.rajesh);
+async function assignAtBirchwood(vehicleNo: string) {
+  const owner = await other(ids.users.rahul);
   const list = orderListSchema.parse((await owner('GET', '/v1/orders?status=all')).body);
   const id = list.items.find((o) => o.number.endsWith('0142'))!.id;
   const o: Order = orderSchema.parse((await owner('GET', `/v1/orders/${id}`)).body);
-  const sub = o.subOrders.find((s) => s.companyCode === 'AIP')!;
+  const sub = o.subOrders.find((s) => s.companyCode === 'ALP')!;
   const line = sub.lines.find((l) => l.pendingKg > 0)!;
   const res = await owner('POST', `/v1/sub-orders/${sub.id}/trucks`, {
     vehicleNo,
     transporterId: null,
     driverName: 'Ramesh',
-    driverPhone: '98261 00099',
+    driverPhone: '91000 00099',
     lrNo: null,
     plan: [{ orderLineId: line.id, plannedKg: 1_000 }],
   });
@@ -117,44 +117,44 @@ async function waitRegistered(times = 1) {
 }
 
 describe('push (simulated, F5 Ruling 1)', () => {
-  it('owner: a payment by Priya shows as a phone notification in the board copy', async () => {
-    await signIn(ids.users.rajesh);
+  it('owner: a payment by Pooja shows as a phone notification in the board copy', async () => {
+    await signIn(ids.users.rahul);
     await mount();
     await waitRegistered();
-    await payAsPriya();
+    await payAsPooja();
     await flush();
-    expect(shownTitles()).toEqual(['₹1,000 paid to R.K. Agarwal']);
+    expect(shownTitles()).toEqual(['₹1,000 paid to R.K. Mehra']);
     const [req] = N.scheduleNotificationAsync.mock.calls[0]!;
     expect(req.trigger).toBeNull();
-    expect(req.content.data).toMatchObject({ deepLink: `/parties/${SAMPLE_MASTERS.ids.parties.rkAgarwal}` });
+    expect(req.content.data).toMatchObject({ deepLink: `/parties/${SAMPLE_MASTERS.ids.parties.rkMehra}` });
   });
 
   it('supervisor: an assignment at their plant syncs the phone and shows "assigned"', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     await mount();
     await waitRegistered();
-    await assignAtSiltara('CG 04 ZZ 1111');
+    await assignAtBirchwood('CG 04 ZZ 1111');
     await flush();
     expect(requestSync).toHaveBeenCalled();
     expect(shownTitles()).toEqual(['CG 04 ZZ 1111 assigned']);
   });
 
   it('person switch on this phone: the previous person’s pushes stop (Review Focus 2)', async () => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     await mount();
     await waitRegistered();
-    await act(async () => signInAsDemo(ids.users.ravi));
+    await act(async () => signInAsDemo(ids.users.rohit));
     await waitRegistered(2);
-    await payAsPriya(); // money: Rajesh would be told, Ravi never is
+    await payAsPooja(); // money: Rahul would be told, Rohit never is
     await flush();
     expect(shownTitles()).toEqual([]);
-    await assignAtSiltara('CG 04 ZZ 2222');
+    await assignAtBirchwood('CG 04 ZZ 2222');
     await flush();
     expect(shownTitles()).toEqual(['CG 04 ZZ 2222 assigned']);
   });
 
   it('a tap marks the notification read and opens its screen; a foreign link opens the list', async () => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     const n = (await api('/v1/notifications', { schema: notificationPageSchema })).items.find((x) => x.readAt === null)!;
     await mount();
     await waitRegistered();
@@ -172,12 +172,12 @@ describe('push (simulated, F5 Ruling 1)', () => {
 
   it('the system prompt is shown once per phone, across sign-ins', async () => {
     N.getPermissionsAsync.mockResolvedValue({ status: 'undetermined', granted: false, canAskAgain: true } as never);
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     const view = await mount();
     await waitFor(() => expect(N.requestPermissionsAsync).toHaveBeenCalledTimes(1));
     expect(await AsyncStorage.getItem(ASKED_KEY)).toBe('1');
     await view.unmount();
-    await act(async () => signInAsDemo(ids.users.priya));
+    await act(async () => signInAsDemo(ids.users.pooja));
     await mount();
     await waitRegistered(2);
     await flush();
@@ -185,7 +185,7 @@ describe('push (simulated, F5 Ruling 1)', () => {
   });
 
   it('sign-out says goodbye for this phone, and still signs out when offline', async () => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     await mount();
     await waitRegistered();
     const deviceId = useSession.getState().deviceId;
@@ -195,14 +195,14 @@ describe('push (simulated, F5 Ruling 1)', () => {
     expect(spy.mock.calls.some(([r]) => r.method === 'DELETE' && r.path === `/v1/notifications/push-token/${deviceId}`)).toBe(true);
     spy.mockRestore();
 
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     mock.controls.setOffline(true);
     await act(async () => useSession.getState().signOut());
     expect(useSession.getState().status).toBe('signedOut');
   });
 
   it('Demo tools: someone else acts, and the push shows here (owner: a payment)', async () => {
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     await mount();
     await waitRegistered();
     let said = '';
@@ -210,12 +210,12 @@ describe('push (simulated, F5 Ruling 1)', () => {
       said = await simulateActivity();
     });
     await flush();
-    expect(said).toBe('Priya recorded ₹1,000 cash to R.K. Agarwal.');
-    expect(shownTitles()).toEqual(['₹1,000 paid to R.K. Agarwal']);
+    expect(said).toBe('Pooja recorded ₹1,000 cash to R.K. Mehra.');
+    expect(shownTitles()).toEqual(['₹1,000 paid to R.K. Mehra']);
   });
 
   it('Demo tools: a supervisor gets a truck at their plant, and the phone syncs', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     await mount();
     await waitRegistered();
     let said = '';
@@ -223,8 +223,8 @@ describe('push (simulated, F5 Ruling 1)', () => {
       said = await simulateActivity();
     });
     await flush();
-    expect(said).toMatch(/^Rajesh assigned CG 04 DM \d{4} at Siltara\.$/);
-    expect(shownTitles()).toEqual([`${said.slice('Rajesh assigned '.length, -' at Siltara.'.length)} assigned`]);
+    expect(said).toMatch(/^Rahul assigned CG 04 DM \d{4} at Birchwood\.$/);
+    expect(shownTitles()).toEqual([`${said.slice('Rahul assigned '.length, -' at Birchwood.'.length)} assigned`]);
     expect(requestSync).toHaveBeenCalled();
   });
 });

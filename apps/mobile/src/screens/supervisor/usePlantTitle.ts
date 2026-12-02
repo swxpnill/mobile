@@ -2,7 +2,7 @@ import { useCompanies, usePlants } from '../../api/hooks/companies';
 import { useMe } from '../../api/hooks/me';
 
 /**
- * "Aarav Ispat Pvt Ltd · Siltara": the company and plant the signed-in person weighs at (canvas
+ * "Alpha Ispat Pvt Ltd · Birchwood": the company and plant the signed-in person weighs at (canvas
  * header). Null until the names load; they stay cached when the phone goes offline.
  */
 export function usePlantTitle(): string | null {

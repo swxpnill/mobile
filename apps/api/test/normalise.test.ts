@@ -3,7 +3,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { describe, expect, it } from 'vitest';
 import { normaliseIds } from './support/normalise.ts';
 
-const { AIP, KRM } = SAMPLE_WORLD.ids.companies;
+const { ALP, BRM } = SAMPLE_WORLD.ids.companies;
 
 describe('the parity normaliser (R2)', () => {
   it('renumbers minted ids by first appearance, also inside strings, whatever the key order', () => {
@@ -13,13 +13,13 @@ describe('the parity normaliser (R2)', () => {
   });
 
   it('keeps ids both sides were seeded with, so a wrong company, person or master is a difference', () => {
-    const rajesh = SAMPLE_WORLD.ids.users.rajesh;
-    const shubham = SAMPLE_MASTERS.ids.parties.shubham;
-    expect(normaliseIds({ companyId: AIP, createdBy: rajesh, partyId: shubham })).toEqual({
-      companyId: AIP,
-      createdBy: rajesh,
-      partyId: shubham,
+    const rahul = SAMPLE_WORLD.ids.users.rahul;
+    const sunrise = SAMPLE_MASTERS.ids.parties.sunrise;
+    expect(normaliseIds({ companyId: ALP, createdBy: rahul, partyId: sunrise })).toEqual({
+      companyId: ALP,
+      createdBy: rahul,
+      partyId: sunrise,
     });
-    expect(normaliseIds({ companyId: AIP })).not.toEqual(normaliseIds({ companyId: KRM }));
+    expect(normaliseIds({ companyId: ALP })).not.toEqual(normaliseIds({ companyId: BRM }));
   });
 });
