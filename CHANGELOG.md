@@ -5,6 +5,15 @@ All notable changes to Tonnage are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Sign-up and switching business (TON-62 PR 1), on the mock and the API: anyone can sign up with their phone. A **person** (one per mobile) sits above the per-business memberships (`users` rows); OTP verify gives a **person token** and the session (`GET /v1/session`: businesses by last use, pending invitations), and `POST /v1/session/tenant` gives a business token. New: create a business (`POST /v1/tenants`: default settings, you are owner, the same name within 10 minutes returns the first, at most 5 owned), accept or decline an invitation (expires after 7 days), leave a business (`POST /v1/me/leave`), refresh into a named business (`tenantId: null` when it is no longer yours). Refresh tokens belong to a person on one phone; reuse after the grace window signs out that phone only. Suspension is per business: the person's sessions end only when no active business is left. OTP sends are limited (5 an hour and 10 a day per number, 10 a day per phone; 429 `RATE_LIMITED` with `Retry-After`), and a code is now texted to any number. Migrations 0008–0010 (people, person devices, membership columns, person refresh tokens, OTP sends; everyone signs in once more). The app: screens 47–51 (Sign in notes, New here, Create business, Invitations, Choose business) and Switch business in More / Profile; a person without a business sees only these screens; switching clears cached data and moves push to the new business. Contract suite M5 (identity) is green on both backends; `apiVersion` 0.5.0.
+
+### Changed
+
+- Users list: invitations show Declined and Expired (an expired or declined invitation can be sent again).
+- The old "Which company group?" picker after the code is gone (Choose business replaces it).
+
 ### Fixed
 
 - Weighment sync: the same events in two requests at once (different Idempotency-Keys) are applied once; the second used to fail with 500 on the tare.
