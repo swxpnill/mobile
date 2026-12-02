@@ -1,5 +1,6 @@
 export * from './org.ts';
 export * from './users.ts';
+export * from './people.ts';
 export * from './auth.ts';
 export * from './system.ts';
 export * from './masters.ts';

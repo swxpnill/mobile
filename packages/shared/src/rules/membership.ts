@@ -8,6 +8,9 @@ export const INVITATION_TTL_MS = 7 * DAY_MS;
 /** A person can own at most this many active businesses (422 `TENANT_LIMIT` past it). */
 export const MAX_OWNED_TENANTS = 5;
 
+/** A new business's trial: `trial_ends_at` = creation + 60 days (stored, not enforced yet). */
+export const TRIAL_MS = 60 * DAY_MS;
+
 /** OTP sends allowed, per rolling window; past them request-code answers 429 `RATE_LIMITED`. */
 export const OTP_SEND_LIMITS = { perNumberHour: 5, perNumberDay: 10, perDeviceDay: 10 } as const;
 

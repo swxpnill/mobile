@@ -57,6 +57,13 @@
       "when": 1795947843541,
       "tag": "0007_money_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796109740256,
+      "tag": "0008_people",
+      "breakpoints": true
     }
   ]
 }

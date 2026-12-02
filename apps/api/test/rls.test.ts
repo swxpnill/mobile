@@ -153,6 +153,57 @@ describe('row-level security as tonnage_app', () => {
     expect(rows.map((r) => r.tenantId).sort()).toEqual([tenantA, tenantB].sort());
   });
 
+  it('tonnage_app has no direct access to people or person_devices', async () => {
+    for (const table of ['people', 'person_devices']) {
+      for (const stmt of [
+        `select * from ${table}`,
+        `delete from ${table}`,
+        `update ${table} set id = id`,
+      ]) {
+        await expect(db.$client.query(stmt), stmt).rejects.toMatchObject({ code: '42501' });
+      }
+    }
+    await expect(
+      db.$client.query(`insert into people (id, mobile, created_at, updated_at) values (gen_random_uuid(), '9899900001', now(), now())`),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('person_memberships and person_invitations read across tenants for one person only', async () => {
+    const person = '019a4b1e-0000-7000-8000-0000000000f1';
+    const now = new Date('2026-11-03T04:30:00Z');
+    await t.ownerDb.$client.query(
+      `insert into people (id, mobile, created_at, updated_at) values ($1, '9826100012', $2, $2)`,
+      [person, now],
+    );
+    const a = await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9826100012', name: 'Rajesh' });
+    const b = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9826100012', name: 'Rajesh B' });
+    await t.ownerDb.$client.query(`update users set person_id = $1, joined_at = $2 where id = any($3)`, [person, now, [a, b]]);
+    await t.ownerDb.$client.query(`update users set active = false where id = $1`, [b]);
+    const inviter = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9826100050', name: 'Inviter' });
+    const invite = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9899900002', name: 'New' });
+    await t.ownerDb.$client.query(`update users set person_id = null, joined_at = null, invited_by = $1, invited_at = $2 where id = $3`, [inviter, now, invite]);
+
+    const m = await db.$client.query<{ tenant_name: string; user_id: string; active: boolean }>(
+      'select tenant_name, user_id, active from person_memberships($1) order by tenant_name',
+      [person],
+    );
+    expect(m.rows).toEqual([
+      { tenant_name: 'Tenant A', user_id: a, active: true },
+      { tenant_name: 'Tenant B', user_id: b, active: false },
+    ]);
+
+    const inv = (at: Date) =>
+      db.$client.query<{ user_id: string; tenant_name: string; invited_by_name: string }>(
+        'select user_id, tenant_name, invited_by_name from person_invitations($1, $2)',
+        ['9899900002', at],
+      );
+    expect((await inv(new Date(now.getTime() + 1000))).rows).toEqual([
+      { user_id: invite, tenant_name: 'Tenant B', invited_by_name: 'Inviter' },
+    ]);
+    // Expired exactly 7 days after it was sent.
+    expect((await inv(new Date(now.getTime() + 7 * 24 * 3600 * 1000))).rows).toEqual([]);
+  });
+
   it('tonnage_app cannot turn RLS off', async () => {
     await expect(
       db.$client.query('alter table companies disable row level security'),
