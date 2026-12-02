@@ -20,7 +20,7 @@ import {
   setUserPlants,
   withMobileUniqueness,
 } from '../services/users.ts';
-import { toUser } from '../views/users.ts';
+import { toUser, userStatus } from '../views/users.ts';
 
 /** `GET|POST /v1/users`, `PATCH /v1/users/:id`, `POST /v1/users/:id/deactivate|reactivate`. */
 export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
@@ -28,7 +28,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
     defineRoute(app, 'GET', '/users', {
       action: 'users.manage',
       response: { 200: z.array(userSchema) },
-      handler: async ({ tx, user }) => {
+      handler: async ({ tx, user, now }) => {
         const rows = await tx
           .select()
           .from(users)
@@ -38,7 +38,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
           tx,
           rows.map((r) => r.id),
         );
-        return { body: rows.map((r) => toUser(r, plantIds.get(r.id) ?? [])) };
+        return { body: rows.map((r) => toUser(r, plantIds.get(r.id) ?? [], now)) };
       },
     });
 
@@ -46,15 +46,37 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       action: 'users.manage',
       idempotent: true,
       body: inviteUserBodySchema,
-      response: { 201: userSchema },
+      response: { 200: userSchema, 201: userSchema },
       handler: async ({ tx, user, body, now }) => {
         const plantIds = await checkPlants(tx, user.tenantId, body.role, body.plantIds);
-        const [existing] = await tx
-          .select({ id: users.id })
-          .from(users)
-          .where(and(eq(users.tenantId, user.tenantId), eq(users.mobile, body.mobile)));
-        if (existing) throw new AppError(409, 'MOBILE_EXISTS');
         const at = new Date(now);
+        const [existing] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.tenantId, user.tenantId), eq(users.mobile, body.mobile)))
+          .for('no key update');
+        if (existing) {
+          // A declined or expired invitation is sent again; anything else is a person already here.
+          const status = userStatus(existing, now);
+          if (status !== 'declined' && status !== 'expired') throw new AppError(409, 'MOBILE_EXISTS');
+          const [again] = await tx
+            .update(users)
+            .set({
+              name: body.name,
+              role: body.role,
+              invitedAt: at,
+              declinedAt: null,
+              invitedBy: user.id,
+              version: existing.version + 1,
+              updatedAt: at,
+            })
+            .where(eq(users.id, existing.id))
+            .returning();
+          if (!again) throw new Error('user update returned no row');
+          await setUserPlants(tx, user.tenantId, again.id, plantIds, now);
+          await logActivity(tx, user, now, { entityType: 'user', entityId: again.id, action: 'user.invited' });
+          return { status: 200, body: toUser(again, plantIds, now) };
+        }
         // The existence check above cannot see an invite still in flight; the unique index decides.
         const row = await withMobileUniqueness(async () => {
           const [inserted] = await tx
@@ -66,6 +88,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
               mobile: body.mobile,
               role: body.role,
               invitedAt: at,
+              invitedBy: user.id,
               createdAt: at,
               updatedAt: at,
             })
@@ -75,7 +98,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
         });
         await setUserPlants(tx, user.tenantId, row.id, plantIds, now);
         await logActivity(tx, user, now, { entityType: 'user', entityId: row.id, action: 'user.invited' });
-        return { status: 201, body: toUser(row, plantIds) };
+        return { status: 201, body: toUser(row, plantIds, now) };
       },
     });
 
@@ -108,7 +131,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
           action: 'user.updated',
           ...(roleChanged ? { meta: { role } } : {}),
         });
-        return { body: toUser(row, plantIds) };
+        return { body: toUser(row, plantIds, now) };
       },
     });
 
@@ -118,7 +141,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       handler: async ({ tx, user, params, now }) => {
         const owners = await lockActiveOwners(tx, user.tenantId);
         const current = await lockUser(tx, user.tenantId, params.id);
-        if (!current.active) return { body: toUser(current, await plantIdsOf(tx, current.id)) };
+        if (!current.active) return { body: toUser(current, await plantIdsOf(tx, current.id), now) };
         if (current.role === 'owner') assertNotLastOwner(owners, current.id);
         const [row] = await tx
           .update(users)
@@ -128,7 +151,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
         if (!row) throw new Error('user update returned no row');
         await revokeForDeactivated(tx, tokens, row, now);
         await logActivity(tx, user, now, { entityType: 'user', entityId: row.id, action: 'user.deactivated' });
-        return { body: toUser(row, await plantIdsOf(tx, row.id)) };
+        return { body: toUser(row, await plantIdsOf(tx, row.id), now) };
       },
     });
 
@@ -138,7 +161,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       handler: async ({ tx, user, params, now }) => {
         await lockActiveOwners(tx, user.tenantId); // same lock order as the other user-admin writes
         const current = await lockUser(tx, user.tenantId, params.id);
-        if (current.active) return { body: toUser(current, await plantIdsOf(tx, current.id)) };
+        if (current.active) return { body: toUser(current, await plantIdsOf(tx, current.id), now) };
         const [row] = await tx
           .update(users)
           .set({ active: true, version: current.version + 1, updatedAt: new Date(now) })
@@ -146,7 +169,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
           .returning();
         if (!row) throw new Error('user update returned no row');
         await logActivity(tx, user, now, { entityType: 'user', entityId: row.id, action: 'user.reactivated' });
-        return { body: toUser(row, await plantIdsOf(tx, row.id)) };
+        return { body: toUser(row, await plantIdsOf(tx, row.id), now) };
       },
     });
   };

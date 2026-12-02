@@ -75,7 +75,13 @@ export async function buildParity(start = TEST_NOW): Promise<Parity> {
       deviceId: uuidv7(),
     });
     if (res.status !== 200) throw new Error(`mock verify: ${JSON.stringify(res.body)}`);
-    const token = (res.body as { accessToken: string }).accessToken;
+    // Verify signs the person in (TON-62); entering the business gives the token its routes take.
+    const personToken = (res.body as { accessToken: string }).accessToken;
+    const entered = await send(mockApi.transport, 'POST', '/v1/session/tenant', personToken, {
+      tenantId: SAMPLE_WORLD.tenant.id,
+    });
+    if (entered.status !== 200) throw new Error(`mock session/tenant: ${JSON.stringify(entered.body)}`);
+    const token = (entered.body as { accessToken: string }).accessToken;
     mockTokens.set(p, { token, at: clock.now() });
     return token;
   };
