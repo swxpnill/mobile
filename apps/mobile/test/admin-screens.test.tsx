@@ -1,3 +1,4 @@
+import { enterAfterVerify } from './enterAfterVerify';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -9,7 +10,6 @@ import {
   SAMPLE_WORLD,
   type Transport,
   type TransportRequest,
-  tokenPairSchema,
 } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { UnitBasisProvider } from '../src/api/hooks/me';
@@ -59,7 +59,7 @@ async function signInAs(mobile: string) {
     headers: {},
     body: { mobile, code: '123456', deviceId },
   });
-  await useSession.getState().signIn(tokenPairSchema.parse(res.body));
+  await enterAfterVerify(res.body);
 }
 
 /** Calls the API as the signed-in user, behind the screen's back (another phone). */

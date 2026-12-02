@@ -1,11 +1,12 @@
 // Shared set-up for the onboarding tests: a mock API, a signed-in person, the providers.
+import { enterAfterVerify } from './enterAfterVerify';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { render, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SAMPLE_WORLD, tokenPairSchema } from '@tonnage/shared';
+import { SAMPLE_WORLD } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { ME_KEY, UnitBasisProvider } from '../src/api/hooks/me';
 import { setMockApi, setTransport } from '../src/api/transport';
@@ -58,7 +59,7 @@ export async function signInAs(mock: MockApi, mobile: string): Promise<void> {
     headers: {},
     body: { mobile, code: '123456', deviceId },
   });
-  await useSession.getState().signIn(tokenPairSchema.parse(res.body));
+  await enterAfterVerify(res.body);
 }
 
 export function wrap(client: QueryClient, ui: ReactElement) {

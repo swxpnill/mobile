@@ -1,4 +1,5 @@
 // The real tabs layout under expo-router's test harness: role redirects and the back button.
+import { enterAfterVerify } from './enterAfterVerify';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
@@ -8,7 +9,6 @@ import type { ReactNode } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent } from '@testing-library/react-native';
-import { tokenPairSchema } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import { freshStartOn } from '../src/nav/freshStart';
@@ -31,7 +31,7 @@ async function signInAs(mobile: string) {
     headers: {},
     body: { mobile, code: '123456', deviceId },
   });
-  await useSession.getState().signIn(tokenPairSchema.parse(res.body));
+  await enterAfterVerify(res.body);
 }
 
 function Providers({ children }: { children: ReactNode }) {
