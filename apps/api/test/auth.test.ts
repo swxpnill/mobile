@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { OtpProvider } from '../src/auth/otp-provider.ts';
-import { devices, otpChallenges, refreshTokens, users } from '../src/db/schema/index.ts';
+import { otpChallenges, people, personDevices, refreshTokens, users } from '../src/db/schema/index.ts';
 import {
   TEST_NOW,
   buildTestApp,
@@ -52,7 +52,7 @@ describe('auth: database behaviour', () => {
   let ids: { tenantId: string; userId: string };
 
   beforeEach(async () => {
-    t = await buildTestApp();
+    t = await buildTestApp({ clock: createFakeClock(TEST_NOW) });
     ids = await seed(t);
   });
 
@@ -107,42 +107,34 @@ describe('auth: database behaviour', () => {
     expect(rows.every((r) => r.successorEnc === null)).toBe(true);
   });
 
-  it('verify upserts devices(deviceId) for the user; sign-out clears its push_token', async () => {
+  it('verify creates one person per number and records the phone; a second verify reuses both; sign-out revokes', async () => {
     const p1 = await signIn(t);
-    let [device] = await t.ownerDb.select().from(devices);
-    expect(device).toMatchObject({
-      id: DEVICE,
-      tenantId: ids.tenantId,
-      userId: ids.userId,
-      lastSeenAt: new Date(TEST_NOW),
-    });
+    const [person] = await t.ownerDb.select().from(people);
+    expect(person).toMatchObject({ mobile: RAJESH });
     const [user] = await t.ownerDb.select().from(users).where(eq(users.id, ids.userId));
-    expect(user?.lastSeenAt).toEqual(new Date(TEST_NOW));
+    expect(user?.personId).toBe(person?.id);
+    expect(await t.ownerDb.select().from(personDevices)).toEqual([
+      expect.objectContaining({ id: DEVICE, personId: person?.id, lastSeenAt: new Date(TEST_NOW), revokedAt: null }),
+    ]);
+    const [token] = await t.ownerDb.select().from(refreshTokens);
+    expect(token).toMatchObject({ personId: person?.id, deviceId: DEVICE });
 
-    // The same phone signs in as someone else in the tenant: the row moves to them.
-    const priya = await ownerInsertUser(t.ownerDb, ids.tenantId, {
-      mobile: '+919826100013',
-      name: 'Priya Sharma',
-      role: 'city_staff',
-    });
-    await t.ownerDb.update(devices).set({ pushToken: 'ExponentPushToken[abc]' });
-    const p2 = await signIn(t, '+919826100013');
-    const rows = await t.ownerDb.select().from(devices);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.userId).toBe(priya);
-
-    // Signing out with Rajesh's (now stale) session does not touch Priya's device.
-    expect((await post(t, 'sign-out', { refreshToken: p1.refreshToken })).statusCode).toBe(204);
-    [device] = await t.ownerDb.select().from(devices);
-    expect(device?.pushToken).toBe('ExponentPushToken[abc]');
+    const clock = t.clock as ReturnType<typeof createFakeClock>;
+    clock.advance(31_000);
+    const p2 = await signIn(t);
+    expect(await t.ownerDb.select().from(people)).toHaveLength(1);
+    const phones = await t.ownerDb.select().from(personDevices);
+    expect(phones).toHaveLength(1);
+    expect(phones[0]?.lastSeenAt).toEqual(new Date(TEST_NOW + 31_000));
 
     const out = await post(t, 'sign-out', { refreshToken: p2.refreshToken });
     expect(out.statusCode).toBe(204);
     expect(out.body).toBe('');
-    [device] = await t.ownerDb.select().from(devices);
-    expect(device?.pushToken).toBeNull();
-    const revoked = await t.ownerDb.select().from(refreshTokens);
-    expect(revoked.every((r) => r.revokedAt !== null)).toBe(true);
+    const rows = await t.ownerDb.select().from(refreshTokens).where(eq(refreshTokens.revokedAt, new Date(TEST_NOW + 31_000)));
+    expect(rows).toHaveLength(1);
+    expect((await post(t, 'refresh', { refreshToken: p2.refreshToken, deviceId: DEVICE })).statusCode).toBe(401);
+    // The other session on the phone is untouched by signing out of this one.
+    expect((await post(t, 'refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE })).statusCode).toBe(200);
   });
 
   it('sign-out with an unknown token → 204', async () => {
@@ -150,7 +142,7 @@ describe('auth: database behaviour', () => {
     expect(res.statusCode).toBe(204);
   });
 
-  it('request-code calls the provider only for an active user’s number', async () => {
+  it('request-code texts every number: anyone may sign up', async () => {
     const spy = spyProvider();
     const t2 = await buildTestApp({ otp: spy.otp });
     const { tenantId } = await seed(t2);
@@ -164,7 +156,11 @@ describe('auth: database behaviour', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ resendAfterSeconds: 30 });
     }
-    expect(spy.sent).toEqual([{ mobile: RAJESH, code: '123456' }]);
+    expect(spy.sent).toEqual([
+      { mobile: RAJESH, code: '123456' },
+      { mobile: '+919999999999', code: '123456' },
+      { mobile: '+919826100099', code: '123456' },
+    ]);
     // A challenge is recorded for every number, so resend and lockout behave the same.
     expect(await t2.ownerDb.select().from(otpChallenges)).toHaveLength(3);
   });
@@ -193,5 +189,31 @@ describe('auth: database behaviour', () => {
     for (const secret of [p1.accessToken, p1.refreshToken, p2.accessToken, p2.refreshToken]) {
       expect(all).not.toContain(secret);
     }
+  });
+});
+
+describe('auth: OTP send limits', () => {
+  it('a number gets 5 codes an hour; the 6th is 429 RATE_LIMITED with Retry-After; a phone gets 10 a day', async () => {
+    const clock = createFakeClock(TEST_NOW);
+    const t = await buildTestApp({ clock });
+    await t.reset();
+    const send = (mobile: string, deviceId?: string) =>
+      post(t, 'request-code', deviceId ? { mobile, deviceId } : { mobile });
+    for (let i = 0; i < 5; i++) {
+      expect((await send('9899900001')).statusCode).toBe(200);
+      clock.advance(31_000);
+    }
+    const sixth = await send('9899900001');
+    expect(sixth.statusCode).toBe(429);
+    expect(sixth.json()).toEqual({ code: 'RATE_LIMITED', message: ERROR_MESSAGES.RATE_LIMITED });
+    expect(Number(sixth.headers['retry-after'])).toBeGreaterThan(0);
+
+    // Per phone: 10 codes a day, across numbers.
+    const PHONE = '019a4c00-0000-7000-8000-00000000d0ff';
+    for (let i = 0; i < 10; i++) expect((await send(`98999001${String(i).padStart(2, '0')}`, PHONE)).statusCode).toBe(200);
+    expect((await send('9899900199', PHONE)).statusCode).toBe(429);
+    // A successful verify clears that number's and that phone's sends.
+    expect((await post(t, 'verify', { mobile: '9899900100', code: '123456', deviceId: PHONE })).statusCode).toBe(200);
+    expect((await send('9899900199', PHONE)).statusCode).toBe(200);
   });
 });

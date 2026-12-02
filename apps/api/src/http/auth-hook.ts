@@ -1,5 +1,5 @@
 import type { Role, UnitBasis } from '@tonnage/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { AccessClaims, Tokens } from '../auth/tokens.ts';
 import type { Tx } from '../db/client.ts';
 import { tenants, userPlants, users } from '../db/schema/index.ts';
@@ -29,11 +29,27 @@ export async function bearerClaims(
   return tokens.verifyAccess(token, now);
 }
 
+/** The claims of a tenant token. */
+export type TenantClaims = Extract<AccessClaims, { kind: 'tenant' }>;
+
 /**
- * The token's user, or null when it is missing or inactive. Runs in the tenant's transaction (RLS);
- * no row lock, so reads never queue behind a write to the user.
+ * The token's membership, or null when it is missing, inactive, not joined or not this person's.
+ * Runs in the tenant's transaction (RLS); no row lock, so reads never queue behind a write to it.
  */
-export async function loadAuthedUser(tx: Tx, claims: AccessClaims): Promise<AuthedUser | null> {
+export function loadAuthedUser(tx: Tx, claims: TenantClaims): Promise<AuthedUser | null> {
+  return loadUser(tx, claims.tenantId, claims.userId, claims.personId);
+}
+
+/**
+ * An active membership by id (with `personId`, also joined and that person's), or null. For a
+ * request use `loadAuthedUser`; internal callers (the digest) have no token.
+ */
+export async function loadUser(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  personId?: string,
+): Promise<AuthedUser | null> {
   const [row] = await tx
     .select({
       id: users.id,
@@ -47,7 +63,14 @@ export async function loadAuthedUser(tx: Tx, claims: AccessClaims): Promise<Auth
     })
     .from(users)
     .innerJoin(tenants, eq(tenants.id, users.tenantId))
-    .where(and(eq(users.id, claims.userId), eq(users.tenantId, claims.tenantId)));
+    .where(
+      and(
+        eq(users.id, userId),
+        eq(users.tenantId, tenantId),
+        personId === undefined ? undefined : eq(users.personId, personId),
+        personId === undefined ? undefined : isNotNull(users.joinedAt),
+      ),
+    );
   if (!row?.active) return null;
   const plants = await tx
     .select({ plantId: userPlants.plantId })

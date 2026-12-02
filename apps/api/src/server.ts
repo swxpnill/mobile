@@ -76,8 +76,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const routeUrl = request.routeOptions.url;
     request.log.info(
       {
-        tenantId: request.auth?.claims.tenantId ?? null,
-        userId: request.auth?.claims.userId ?? null,
+        tenantId: request.auth?.claims.kind === 'tenant' ? request.auth.claims.tenantId : null,
+        userId: request.auth?.claims.kind === 'tenant' ? request.auth.claims.userId : null,
         route: routeUrl === undefined ? null : `${request.method} ${routeUrl}`,
         status: reply.statusCode,
         ms: Math.round(reply.elapsedTime),

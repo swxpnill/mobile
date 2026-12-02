@@ -3,10 +3,11 @@ import type { PartyType, Role } from '@tonnage/shared';
 import type { FastifyInstance } from 'fastify';
 import type { DestinationStream } from 'pino';
 import { v7 as uuidv7 } from 'uuid';
+import { eq } from 'drizzle-orm';
 import { inject } from 'vitest';
 import type { Clock } from '../src/clock.ts';
 import { createDb, type Db } from '../src/db/client.ts';
-import { companies, parties, partyAddresses, productCompanies, products, tenants, users } from '../src/db/schema/index.ts';
+import { companies, parties, partyAddresses, people, productCompanies, products, tenants, users } from '../src/db/schema/index.ts';
 import { createTokens } from '../src/auth/tokens.ts';
 import { loadEnv, type Env } from '../src/env.ts';
 import type { OtpProvider } from '../src/auth/otp-provider.ts';
@@ -111,9 +112,11 @@ export async function ownerInsertCompany(
 export async function ownerInsertUser(
   ownerDb: Db,
   tenantId: string,
-  user: { mobile: string; name: string; role?: Role; active?: boolean },
+  user: { mobile: string; name: string; role?: Role; active?: boolean; invited?: boolean },
 ): Promise<string> {
   const id = uuidv7();
+  // A joined member belongs to the number's person (TON-62); `invited: true` leaves a pending invitation.
+  const personId = user.invited ? null : await ownerEnsurePerson(ownerDb, user.mobile, user.name);
   await ownerDb.insert(users).values({
     id,
     tenantId,
@@ -122,9 +125,22 @@ export async function ownerInsertUser(
     role: user.role ?? 'owner',
     active: user.active ?? true,
     invitedAt: seededAt,
+    personId,
+    joinedAt: personId ? seededAt : null,
     ...stamps,
   });
   return id;
+}
+
+/** The person for a number (created on first use), through the owner connection. */
+export async function ownerEnsurePerson(ownerDb: Db, mobile: string, name: string | null): Promise<string> {
+  await ownerDb
+    .insert(people)
+    .values({ id: uuidv7(), mobile, name, ...stamps })
+    .onConflictDoNothing({ target: people.mobile });
+  const [row] = await ownerDb.select({ id: people.id }).from(people).where(eq(people.mobile, mobile));
+  if (!row) throw new Error(`no person for ${mobile}`);
+  return row.id;
 }
 
 /**
@@ -194,8 +210,10 @@ export async function bearerFor(
   tenantId: string,
   userId: string,
 ): Promise<Record<string, string>> {
-  const { token } = await createTokens(testEnv().JWT_SECRET).issueAccess(
-    { id: userId, tenantId },
+  const [row] = await t.ownerDb.select({ personId: users.personId }).from(users).where(eq(users.id, userId));
+  if (!row?.personId) throw new Error(`bearerFor: ${userId} has not joined`);
+  const { token } = await createTokens(testEnv().JWT_SECRET).issueTenantAccess(
+    { id: userId, tenantId, personId: row.personId },
     uuidv7(),
     t.clock.now(),
   );

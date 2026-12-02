@@ -10,10 +10,10 @@ import { describe, expect, inject, it } from 'vitest';
 import { migrate } from '../src/db/migrate.ts';
 
 /**
- * Tables with a tenant_id column that are deliberately not under RLS. refresh_tokens is looked up by
- * token hash before the tenant is known (refresh carries no tenant). Keep in step with rls.sql.
+ * Tables with a tenant_id column that are deliberately not under RLS. None since 0009 (refresh tokens
+ * belong to a person). Keep in step with rls.sql.
  */
-const RLS_EXEMPT = ['refresh_tokens'];
+const RLS_EXEMPT: string[] = [];
 
 /** The tenant tables so far, so the catalog check below can never pass vacuously. */
 const TENANT_TABLES = [
@@ -21,7 +21,6 @@ const TENANT_TABLES = [
   'broker_ledger',
   'companies',
   'contact_numbers',
-  'devices',
   'digest_runs',
   'drafts',
   'idempotency_keys',

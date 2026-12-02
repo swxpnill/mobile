@@ -9,13 +9,16 @@ export class AppError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
   readonly details: unknown;
+  /** Sent as `Retry-After` (seconds), e.g. on 429 RATE_LIMITED from the OTP send limits. */
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(status: number, code: ErrorCode, details?: unknown) {
+  constructor(status: number, code: ErrorCode, details?: unknown, retryAfterSeconds?: number) {
     super(ERROR_MESSAGES[code]);
     this.name = 'AppError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 
   toBody(): ApiErrorBody {
@@ -116,6 +119,8 @@ export function registerErrorHandling(app: FastifyInstance): void {
       // Expected under contention: a warning with the SQLSTATE, and a hint to send it again shortly.
       request.log.warn({ pgCode: pgCode(error), requestId: request.id }, 'database busy');
       void reply.header('retry-after', BUSY_RETRY_AFTER_S);
+    } else if (appError.retryAfterSeconds !== undefined) {
+      void reply.header('retry-after', String(appError.retryAfterSeconds));
     } else if (appError.status >= 500) {
       // The stack goes to the log (with the request id), never to the client.
       request.log.error({ err: error, requestId: request.id }, 'unhandled error');

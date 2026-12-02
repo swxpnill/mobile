@@ -33,8 +33,8 @@ revoke update on public.tenants from tonnage_app;
 grant update (settings, updated_at) on public.tenants to tonnage_app;
 
 -- 3. Tenant isolation, on every public table with a tenant_id column, so a table a later migration
--- adds is covered without anyone listing it. Exempt (keep in step with test/migrate.test.ts):
---   refresh_tokens: looked up by token hash before the tenant is known (refresh carries no tenant).
+-- adds is covered without anyone listing it. Nothing is exempt today (refresh_tokens lost its
+-- tenant_id in 0009: tokens belong to a person); keep the list in step with test/migrate.test.ts.
 -- `tenants` has no tenant_id column. `nullif(..., '')`: once a transaction-local setting has ended,
 -- the session reports '' rather than null, and ''::uuid would raise instead of matching nothing.
 do $$
@@ -158,3 +158,75 @@ as $$
 $$;
 revoke all on function public.create_tenant(uuid, text, jsonb, uuid, timestamptz, timestamptz) from public;
 grant execute on function public.create_tenant(uuid, text, jsonb, uuid, timestamptz, timestamptz) to tonnage_app;
+
+-- 8. Sign-in's reads and writes of people and their phones (TON-62), for the auth code only. The
+-- runtime role has no direct access to these tables (step 6); these functions are the way in.
+
+-- The person for a number, created on first use. `on conflict do update` returns the row in both
+-- cases and takes its row lock, so two first sign-ins of one number make one person.
+drop function if exists public.auth_ensure_person(uuid, text, timestamptz);
+create function public.auth_ensure_person(p_id uuid, p_mobile text, p_now timestamptz)
+returns table(id uuid, mobile text, name text)
+language sql volatile security definer set search_path = public
+as $$
+  insert into public.people as p (id, mobile, name, created_at, updated_at)
+  values (p_id, p_mobile, null, p_now, p_now)
+  on conflict (mobile) do update set mobile = excluded.mobile
+  returning p.id, p.mobile, p.name
+$$;
+revoke all on function public.auth_ensure_person(uuid, text, timestamptz) from public;
+grant execute on function public.auth_ensure_person(uuid, text, timestamptz) to tonnage_app;
+
+-- A person by id; with p_lock, holds the person's row lock for the transaction. That lock orders
+-- every rotation and revoke of the person's refresh tokens (taken before any token row's).
+drop function if exists public.auth_person(uuid, boolean);
+create function public.auth_person(p_id uuid, p_lock boolean)
+returns table(id uuid, mobile text, name text)
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  if p_lock then
+    return query select p.id, p.mobile, p.name from public.people p where p.id = p_id for no key update;
+  else
+    return query select p.id, p.mobile, p.name from public.people p where p.id = p_id;
+  end if;
+end
+$$;
+revoke all on function public.auth_person(uuid, boolean) from public;
+grant execute on function public.auth_person(uuid, boolean) to tonnage_app;
+
+-- Sets the person's name (sign-up's "Your name").
+drop function if exists public.auth_set_person_name(uuid, text, timestamptz);
+create function public.auth_set_person_name(p_id uuid, p_name text, p_now timestamptz)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  update public.people set name = p_name, updated_at = p_now where id = p_id
+$$;
+revoke all on function public.auth_set_person_name(uuid, text, timestamptz) from public;
+grant execute on function public.auth_set_person_name(uuid, text, timestamptz) to tonnage_app;
+
+-- A phone the person signed in on: created, or seen again (and no longer revoked).
+drop function if exists public.auth_touch_device(uuid, uuid, timestamptz);
+create function public.auth_touch_device(p_device uuid, p_person uuid, p_now timestamptz)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  insert into public.person_devices (id, person_id, created_at, last_seen_at)
+  values (p_device, p_person, p_now, p_now)
+  on conflict (id, person_id) do update set last_seen_at = excluded.last_seen_at, revoked_at = null
+$$;
+revoke all on function public.auth_touch_device(uuid, uuid, timestamptz) from public;
+grant execute on function public.auth_touch_device(uuid, uuid, timestamptz) to tonnage_app;
+
+-- Marks the person's phone signed out everywhere (reuse detection, sign out of a phone).
+drop function if exists public.auth_revoke_device(uuid, uuid, timestamptz);
+create function public.auth_revoke_device(p_person uuid, p_device uuid, p_now timestamptz)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  update public.person_devices set revoked_at = coalesce(revoked_at, p_now)
+  where person_id = p_person and id = p_device
+$$;
+revoke all on function public.auth_revoke_device(uuid, uuid, timestamptz) from public;
+grant execute on function public.auth_revoke_device(uuid, uuid, timestamptz) to tonnage_app;

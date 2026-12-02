@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { Clock } from '../src/clock.ts';
 import type { Db } from '../src/db/client.ts';
-import { companies, plants, tenants, users } from '../src/db/schema/index.ts';
+import { companies, people, plants, tenants, users } from '../src/db/schema/index.ts';
 import { ownerInsertTruck } from './support/trucks.ts';
 
 /**
@@ -56,9 +56,17 @@ export function apiFixtures(ownerDb: Db, clock: Clock): ContractFixtures {
           version: 1,
           ...stamps,
         });
+        // The owner has joined (a person by number), as the mock's fixture does; never signed in.
+        await tx
+          .insert(people)
+          .values({ id: uuidv7(), mobile: ownerMobile, name: `${name} Owner`, ...stamps })
+          .onConflictDoNothing({ target: people.mobile });
+        const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.mobile, ownerMobile));
         await tx.insert(users).values({
           id: uuidv7(),
           tenantId,
+          personId: person?.id ?? null,
+          joinedAt: at,
           name: `${name} Owner`,
           mobile: ownerMobile,
           role: 'owner',

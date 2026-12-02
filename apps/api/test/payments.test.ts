@@ -2,7 +2,7 @@ import { type BrokerLedger, type Order, type PaymentResult, SAMPLE_WORLD, istDat
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { withTenant } from '../src/db/client.ts';
-import { loadAuthedUser } from '../src/http/auth-hook.ts';
+import { loadUser } from '../src/http/auth-hook.ts';
 import { recordPayment } from '../src/services/money/payments.ts';
 import { closeTestApps } from './helpers.ts';
 import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
@@ -124,7 +124,7 @@ describe('payments (B4 Task 6)', () => {
     const before = await sql(`select (select count(*) from notifications)::int as n, (select count(*) from notification_outbox)::int as o`);
     await expect(
       withTenant(p.t.db, T, async (tx) => {
-        const user = await loadAuthedUser(tx, { userId: U.priya, tenantId: T, deviceId: '' });
+        const user = await loadUser(tx, T, U.priya);
         await recordPayment(tx, { user: user!, now: p.clock.now() }, broker(p.api), { ...neft(), mode: 'neft' });
         expect((await tx.execute(`select count(*)::int as n from notifications`)).rows).toEqual([{ n: before[0].n + 2 }]);
         throw new Error('fails after notifyPayment');

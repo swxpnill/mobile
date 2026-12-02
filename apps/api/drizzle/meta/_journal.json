@@ -64,6 +64,20 @@
       "when": 1796109740256,
       "tag": "0008_people",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796191265372,
+      "tag": "0009_person_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796191268551,
+      "tag": "0010_otp_sends",
+      "breakpoints": true
     }
   ]
 }

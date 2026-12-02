@@ -1,16 +1,5 @@
-import {
-  boolean,
-  customType,
-  foreignKey,
-  index,
-  integer,
-  pgTable,
-  text,
-  uuid,
-} from 'drizzle-orm/pg-core';
-import { tenantId, timestamps, tstz } from './columns.ts';
-import { tenants } from './org.ts';
-import { users } from './users.ts';
+import { boolean, customType, index, integer, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { timestamps, tstz } from './columns.ts';
 import { people } from './people.ts';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
@@ -27,15 +16,32 @@ export const otpChallenges = pgTable('otp_challenges', {
   ...timestamps,
 });
 
-/** No RLS: looked up by hash before the tenant is known; only `src/auth` touches it. */
+/**
+ * One code sent (TON-62 send limits): kept a day, counted per number and per phone. Codes that led
+ * to a sign-in are removed then (only unused codes count). No tenant, no RLS; `src/auth` only.
+ */
+export const otpSends = pgTable(
+  'otp_sends',
+  {
+    id: uuid('id').primaryKey(),
+    mobile: text('mobile').notNull(),
+    deviceId: uuid('device_id'),
+    sentAt: tstz('sent_at').notNull(),
+  },
+  (t) => [index('otp_sends_mobile_idx').on(t.mobile, t.sentAt), index('otp_sends_device_idx').on(t.deviceId, t.sentAt)],
+);
+
+/**
+ * A person's session on one phone (TON-62): no tenant, so no RLS; looked up by hash, and only
+ * `src/auth` touches it. Each refresh names the business it wants an access token for.
+ */
 export const refreshTokens = pgTable(
   'refresh_tokens',
   {
     id: uuid('id').primaryKey(),
-    tenantId: tenantId().references(() => tenants.id),
-    userId: uuid('user_id').notNull(),
-    /** TON-62: refresh tokens belong to a person on one phone (0009 drops tenant_id and user_id). */
-    personId: uuid('person_id').references(() => people.id),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => people.id),
     deviceId: uuid('device_id').notNull(),
     /** SHA-256 of the token, hex. Never the token itself. */
     tokenHash: text('token_hash').notNull().unique('refresh_tokens_token_hash_key'),
@@ -46,12 +52,5 @@ export const refreshTokens = pgTable(
     successorEnc: bytea('successor_enc'),
     ...timestamps,
   },
-  (t) => [
-    index('refresh_tokens_user_idx').on(t.userId),
-    foreignKey({
-      name: 'refresh_tokens_user_fk',
-      columns: [t.tenantId, t.userId],
-      foreignColumns: [users.tenantId, users.id],
-    }),
-  ],
+  (t) => [index('refresh_tokens_person_device_idx').on(t.personId, t.deviceId)],
 );

@@ -3,8 +3,10 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { personMemberships } from '../auth/people.ts';
 import type { Tokens } from '../auth/tokens.ts';
-import { users } from '../db/schema/index.ts';
+import type { Tx } from '../db/client.ts';
+import { pushDevices, users } from '../db/schema/index.ts';
 import { AppError } from '../http/errors.ts';
 import { defineRoute } from '../http/route.ts';
 import { logActivity } from '../services/activity.ts';
@@ -118,14 +120,13 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
         const current = await lockUser(tx, user.tenantId, params.id);
         if (!current.active) return { body: toUser(current, await plantIdsOf(tx, current.id)) };
         if (current.role === 'owner') assertNotLastOwner(owners, current.id);
-        // The row lock is already held (lockUser); revokeAllForUser requires it before it runs.
         const [row] = await tx
           .update(users)
           .set({ active: false, version: current.version + 1, updatedAt: new Date(now) })
           .where(eq(users.id, current.id))
           .returning();
         if (!row) throw new Error('user update returned no row');
-        await tokens.revokeAllForUser(tx, row.id, now);
+        await revokeForDeactivated(tx, tokens, row, now);
         await logActivity(tx, user, now, { entityType: 'user', entityId: row.id, action: 'user.deactivated' });
         return { body: toUser(row, await plantIdsOf(tx, row.id)) };
       },
@@ -149,4 +150,21 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       },
     });
   };
+}
+
+/**
+ * Decision D5: deactivating refuses this business only. Its phones stop getting this business's
+ * pushes at once; the person's refresh tokens are revoked only when no active business is left
+ * (they may still enter another). Lock order: this user row (held), then the person row.
+ */
+async function revokeForDeactivated(
+  tx: Tx,
+  tokens: Tokens,
+  row: { id: string; personId: string | null },
+  now: number,
+): Promise<void> {
+  await tx.delete(pushDevices).where(eq(pushDevices.userId, row.id));
+  if (row.personId === null) return;
+  const others = (await personMemberships(tx, row.personId)).filter((m) => m.active);
+  if (others.length === 0) await tokens.revokeAllForPerson(tx, row.personId, now);
 }
