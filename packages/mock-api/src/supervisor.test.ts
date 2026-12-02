@@ -5,7 +5,7 @@ import { ALL_ROUTES } from './index.ts';
 import { createPipeline, runEventTransaction } from './pipeline.ts';
 import { buildRouter } from './router.ts';
 import { seedDemoOrders } from './seed-orders.ts';
-import { issueTokens } from './sessions.ts';
+import { issueTokensForUser } from './sessions.ts';
 import { type MockState, createMemoryStorage, createStore, seedState } from './store.ts';
 import { newId } from './views.ts';
 
@@ -24,7 +24,7 @@ async function setup() {
   const { handle } = createPipeline({ router: buildRouter(ALL_ROUTES), store, clock });
   let key = 0;
   const sync = async (userId: string, events: SyncEvent[]) => {
-    const { accessToken } = issueTokens(store.state, userId, PHONE, clock.now());
+    const { accessToken } = issueTokensForUser(store.state, userId, PHONE, clock.now());
     key += 1;
     const res = await handle({
       method: 'POST',

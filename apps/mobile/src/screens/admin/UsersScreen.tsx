@@ -11,6 +11,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import {
   Avatar,
   Badge,
+  type BadgeKind,
   Button,
   Group,
   IconButton,
@@ -35,6 +36,13 @@ function sortPeople(list: readonly User[]): User[] {
 }
 
 /** Canvas "Users & roles": People (active, then deactivated) and Roles (what each can do). */
+/** Invitation states on the Users list (TON-62): not yet joined, declined, or out of date. */
+const USER_STATUS: Partial<Record<User['status'], { label: string; kind: BadgeKind; spoken: string }>> = {
+  invited: { label: 'Invited', kind: 'nu', spoken: 'invited, not signed in yet' },
+  declined: { label: 'Declined', kind: 'dg', spoken: 'declined the invitation' },
+  expired: { label: 'Expired', kind: 'wn', spoken: 'invitation expired, invite again' },
+};
+
 export function UsersScreen() {
   const router = useRouter();
   const { t } = useTheme();
@@ -51,13 +59,13 @@ export function UsersScreen() {
   const row = (u: User) => {
     const scope = userScopeLine(u, companies, plants);
     const line = `${scope} · ${NBSP_MOBILE(u.mobile)}`;
-    const invited = u.status === 'invited';
+    const pending = USER_STATUS[u.status];
     return (
       <Row
         key={u.id}
         onPress={() => router.push(`/users/${u.id}`)}
         accessibilityLabel={`${u.name}, ${ROLE_LABEL[u.role]}, ${scope}${
-          invited ? ', invited, not signed in yet' : ''
+          pending && u.active ? `, ${pending.spoken}` : ''
         }${u.active ? '' : ', deactivated'}`}
       >
         <Avatar name={u.name} tone={u.active ? ROLE_TONE[u.role] : 'nu'} />
@@ -71,7 +79,7 @@ export function UsersScreen() {
         </View>
         <View style={styles.badges}>
           <Badge kind={u.active ? ROLE_TONE[u.role] : 'nu'}>{ROLE_SHORT[u.role]}</Badge>
-          {invited && u.active ? <Badge kind="nu">Invited</Badge> : null}
+          {pending && u.active ? <Badge kind={pending.kind}>{pending.label}</Badge> : null}
         </View>
       </Row>
     );

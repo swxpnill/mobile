@@ -6,6 +6,7 @@ import {
   contactNumbers,
   parties,
   partyAddresses,
+  people,
   partyContacts,
   plants,
   productCompanies,
@@ -69,6 +70,29 @@ describe('seed', () => {
         expect(row.lastSeenAt?.getTime()).toBe(TEST_NOW);
       }
     }
+  });
+
+  it('creates one person per joined user, linked and joined now; Deepak stays an unlinked invitation; idempotent', async () => {
+    await seed(t.ownerDb, t.clock);
+    await seed(t.ownerDb, t.clock);
+    const joined = SAMPLE_WORLD.users.filter((u) => u.status !== 'invited');
+    const personRows = await t.ownerDb.select().from(people);
+    expect(personRows.map((p) => p.mobile).sort()).toEqual(joined.map((u) => u.mobile).sort());
+    const personOf = new Map(personRows.map((p) => [p.mobile, p]));
+    for (const row of await t.ownerDb.select().from(users)) {
+      const sample = SAMPLE_WORLD.users.find((u) => u.id === row.id)!;
+      if (sample.status === 'invited') {
+        expect(row.personId).toBeNull();
+        expect(row.joinedAt).toBeNull();
+      } else {
+        expect(row.personId).toBe(personOf.get(row.mobile)?.id);
+        expect(personOf.get(row.mobile)?.name).toBe(row.name);
+        expect(row.joinedAt?.getTime()).toBe(TEST_NOW);
+      }
+    }
+    const [tenant] = await t.ownerDb.select().from(tenants);
+    expect(tenant?.plan).toBe('trial');
+    expect(tenant?.trialEndsAt?.getTime()).toBe(TEST_NOW + 60 * 24 * 3600 * 1000);
   });
 
   it('inserts SAMPLE_MASTERS with the mock ids, children and company order, once', async () => {

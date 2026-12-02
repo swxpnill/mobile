@@ -2,7 +2,7 @@ import { agedCutoff, istDateOf, plantScope } from '@tonnage/shared';
 import { and, asc, eq, lte } from 'drizzle-orm';
 import { type Db, type Tx, withTenant } from '../../db/client.ts';
 import { digestRuns, orders, users } from '../../db/schema/index.ts';
-import { loadAuthedUser } from '../../http/auth-hook.ts';
+import { loadUser } from '../../http/auth-hook.ts';
 import { toOrderSummary } from '../../views/orders.ts';
 import { loadOrderGraph, orderViewCtx } from '../orderGraph.ts';
 import { loadSettings } from '../settings.ts';
@@ -25,7 +25,7 @@ export async function agedOrders(tx: Tx, tenantId: string, now: number): Promise
     .where(and(eq(users.tenantId, tenantId), eq(users.role, 'owner'), eq(users.active, true)))
     .orderBy(asc(users.createdAt), asc(users.id))
     .limit(1);
-  const user = owner ? await loadAuthedUser(tx, { userId: owner.id, tenantId, deviceId: '' }) : null;
+  const user = owner ? await loadUser(tx, tenantId, owner.id) : null;
   if (!user) return { count: 0, pendingKg: 0 };
   const settings = await loadSettings(tx, tenantId);
   // Only orders old enough can be aged; the shared rule decides the rest, as on the order list.

@@ -11,6 +11,7 @@ import { type MockFixtures, createFixtures } from './fixtures.ts';
 import { authRoutes } from './handlers/auth.ts';
 import { companyRoutes } from './handlers/companies.ts';
 import { meRoutes } from './handlers/me.ts';
+import { sessionRoutes } from './handlers/session.ts';
 import { draftRoutes } from './handlers/drafts.ts';
 import { brokerRoutes } from './handlers/brokers.ts';
 import { reportRoutes } from './handlers/reports.ts';
@@ -74,6 +75,7 @@ export interface CreateMockApiOptions {
 export const ALL_ROUTES = [
   ...authRoutes,
   ...meRoutes,
+  ...sessionRoutes,
   ...metaRoutes,
   ...companyRoutes,
   ...plantRoutes,

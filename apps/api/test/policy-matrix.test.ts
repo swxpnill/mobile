@@ -21,7 +21,11 @@ const t = await buildTestApp();
 afterAll(closeTestApps);
 
 const routes = routeTable(t.app).filter((r) => r.url.startsWith('/v1/'));
-const authed = routes.filter((r): r is RouteTableEntry & { action: NonNullable<RouteTableEntry['action']> } => r.public !== true);
+const authed = routes.filter(
+  (r): r is RouteTableEntry & { action: NonNullable<RouteTableEntry['action']> } => r.public !== true && r.person !== true,
+);
+/** TON-62 person routes: any signed-in person, no business action (covered by the identity contract). */
+const personRoutes = routes.filter((r) => r.person === true);
 const name = (r: RouteTableEntry) => `${r.method} ${r.url}`;
 
 let world: World | undefined;
@@ -46,8 +50,18 @@ const send = async (role: Role, r: RouteTableEntry, path: string) => {
 const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 
 describe('policy matrix', () => {
-  it('covers the M1 + M2 routes, B3 and B4 so far: 5 public, every other one with an action', () => {
-    expect(routes).toHaveLength(64 + 12); // + B4's twelve: six notification routes, five money routes, the reports
+  it('covers the M1 + M2 routes, B3, B4 and identity: 5 public, 5 person, every other one with an action', () => {
+    // + B4's twelve (six notification routes, five money routes, the reports) + identity's six.
+    expect(routes).toHaveLength(64 + 12 + 6);
+    expect(personRoutes.map(name).sort()).toEqual(
+      [
+        'GET /v1/session',
+        'POST /v1/session/tenant',
+        'POST /v1/tenants',
+        'POST /v1/invitations/:id/accept',
+        'POST /v1/invitations/:id/decline',
+      ].sort(),
+    );
     expect(routes.filter((r) => r.public === true).map(name).sort()).toEqual(
       ['GET /v1/meta', 'POST /v1/auth/refresh', 'POST /v1/auth/request-code', 'POST /v1/auth/sign-out', 'POST /v1/auth/verify'].sort(),
     );

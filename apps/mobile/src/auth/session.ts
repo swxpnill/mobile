@@ -1,18 +1,32 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { NetworkError, type TokenPair, tokenPairSchema } from '@tonnage/shared';
+import {
+  NetworkError,
+  type TenantAccess,
+  type TokenPair,
+  type VerifyResponse,
+  tenantAccessSchema,
+  tokenPairSchema,
+} from '@tonnage/shared';
 import { create } from 'zustand';
 import { timed } from '../api/netStatus';
 import { getTransport } from '../api/transport';
-import { getDevicePrefs } from '../prefs/device';
+import { getDevicePrefs, setLastTenant } from '../prefs/device';
 
 export const REFRESH_KEY = 'tonnage.refresh';
 export const DEVICE_KEY = 'tonnage.device';
+/** The business the session is in (refreshed into at the next cold start) and the person's id. */
+export const TENANT_KEY = 'tonnage.tenant';
+export const PERSON_KEY = 'tonnage.person';
 
 /** A cold start never waits longer than this for the server before opening the app. */
 export const STARTUP_REFRESH_WAIT_MS = 8_000;
 
-export type SessionStatus = 'loading' | 'signedOut' | 'signedIn' | 'locked';
+/**
+ * `person`: signed in, no business chosen (TON-62: New here, invitations, Choose business). Tenant
+ * routes refuse a person token; the app shows only the account screens. `signedIn`: in a business.
+ */
+export type SessionStatus = 'loading' | 'signedOut' | 'person' | 'signedIn' | 'locked';
 
 interface SessionState {
   status: SessionStatus;
@@ -29,6 +43,10 @@ interface SessionState {
   identity: number;
   /** True when this session was resumed from storage at launch (not a sign-in on this run). */
   resumed: boolean;
+  /** The business the access token is for; undefined for a person token. */
+  tenantId?: string;
+  /** The signed-in person, once known (verify, or a later `GET /v1/session`). */
+  personId?: string;
 
   /**
    * Cold start: read the device id and any stored refresh token, then try to resume. With
@@ -37,11 +55,29 @@ interface SessionState {
    */
   init(): Promise<void>;
   ensureDeviceId(): Promise<string>;
-  signIn(pair: TokenPair): Promise<void>;
+  /**
+   * A new sign-in. A verify answer (or any pair with `tenantId: null`) leaves the person choosing a
+   * business (`person`); a pair for a business (demo switch) goes straight in (`signedIn`).
+   */
+  signIn(pair: TokenPair | VerifyResponse): Promise<void>;
+  /**
+   * A new sign-in straight into one of the person's businesses: enters it with the verify answer's
+   * person token first, then signs in once (no moment signed in without a business).
+   */
+  signInTo(verified: VerifyResponse, tenantId: string): Promise<void>;
+  /** Enters a business the person has joined (`POST /v1/session/tenant`); bumps `identity`. */
+  chooseTenant(tenantId: string): Promise<void>;
+  /** Enters with an access token already issued (after creating a business or joining one). */
+  enterTenant(access: TenantAccess): Promise<void>;
+  /** Back to the person's account screens (Switch business, or a business that was lost). */
+  leaveToChooser(): Promise<void>;
+  /** Remembers who is signed in once the app learns it (e.g. from `GET /v1/session`). */
+  setPerson(personId: string): void;
   signOut(): Promise<void>;
   /**
-   * Rotates the token pair. Concurrent callers share one request. Resolves `true` on success and
-   * `false` when the server refuses (the user is then signed out) or the session changed meanwhile;
+   * Rotates the token pair, into the business held (if any). Concurrent callers share one request.
+   * Resolves `true` on success and `false` when the server refuses (the user is then signed out),
+   * the business is no longer theirs (back to the chooser) or the session changed meanwhile;
    * rejects with `NetworkError` when offline or on a server error, leaving the session as it is.
    */
   refresh(): Promise<boolean>;
@@ -51,10 +87,15 @@ interface SessionState {
 
 let inflight: Promise<boolean> | null = null;
 /**
- * Bumped by signIn and signOut. A refresh that started in an older epoch must not write its
- * result back — otherwise a sign-out racing a refresh could revive the session.
+ * Bumped by signIn and signOut (a change of person). A refresh that started in an older epoch must
+ * not write its result back — otherwise a sign-out racing a refresh could revive the session.
+ * Switching business does not bump it: the refresh token is the person's, and a rotation the
+ * server made must never be thrown away (the old token would then look stolen).
  */
 let epoch = 0;
+/** `identity` values: bumped on every change of person and of business (cached data is dropped). */
+let identitySeq = 0;
+const nextIdentity = () => (identitySeq += 1);
 /** A refresh token the server issued after the session it belonged to was signed out. */
 let orphan: string | undefined;
 
@@ -88,6 +129,58 @@ export function onSignOut(fn: SignOutListener): () => void {
   return () => signOutListeners.delete(fn);
 }
 
+type TenantChangeListener = (s: { accessToken: string | undefined; deviceId: string; tenantId: string }) => void;
+const tenantChangeListeners = new Set<TenantChangeListener>();
+
+/**
+ * Runs `fn` just before the session leaves a business (switching, or back to the chooser), with
+ * that business's access token, e.g. to stop its pushes to this phone. Returns unsubscribe.
+ */
+export function onTenantChange(fn: TenantChangeListener): () => void {
+  tenantChangeListeners.add(fn);
+  return () => tenantChangeListeners.delete(fn);
+}
+
+/** `POST /v1/session/tenant` with a person (or business) token. */
+async function requestTenant(token: string | undefined, tenantId: string) {
+  const t = await getTransport();
+  return timed(
+    t.request({
+      method: 'POST',
+      path: '/v1/session/tenant',
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      body: { tenantId },
+    }),
+  );
+}
+
+function leavingTenant(s: { accessToken?: string; deviceId: string; tenantId?: string }): void {
+  if (!s.tenantId) return;
+  for (const fn of tenantChangeListeners) {
+    try {
+      fn({ accessToken: s.accessToken, deviceId: s.deviceId, tenantId: s.tenantId });
+    } catch {
+      // a listener's failure must not keep the session in the old business
+    }
+  }
+}
+
+const signedOutState = () => ({
+  status: 'signedOut' as SessionStatus,
+  accessToken: undefined,
+  refreshToken: undefined,
+  tenantId: undefined,
+  personId: undefined,
+  identity: nextIdentity(),
+  resumed: false,
+});
+
+async function forgetStored(): Promise<void> {
+  await SecureStore.deleteItemAsync(REFRESH_KEY);
+  await SecureStore.deleteItemAsync(TENANT_KEY);
+  await SecureStore.deleteItemAsync(PERSON_KEY);
+}
+
 export const useSession = create<SessionState>((set, get) => ({
   ...initial,
 
@@ -109,8 +202,10 @@ export const useSession = create<SessionState>((set, get) => ({
       set({ status: 'signedOut' });
       return;
     }
-    set({ refreshToken });
-    const resumed: SessionStatus = (await getDevicePrefs()).fingerprint ? 'locked' : 'signedIn';
+    const tenantId = (await SecureStore.getItemAsync(TENANT_KEY)) ?? undefined;
+    const personId = (await SecureStore.getItemAsync(PERSON_KEY)) ?? undefined;
+    set({ refreshToken, tenantId, personId });
+    const locked = (await getDevicePrefs()).fingerprint;
 
     const attempt = get()
       .refresh()
@@ -125,22 +220,82 @@ export const useSession = create<SessionState>((set, get) => ({
     });
     const outcome = await Promise.race([attempt, slow]);
     clearTimeout(cap);
-    if (outcome !== 'refused') set({ resumed: true });
-    // Refused → refresh() already signed out. Offline or slow → open with the stored session; the
-    // next request refreshes once the network is back (a slow refresh keeps going meanwhile).
-    if (outcome !== 'refused') set({ status: resumed });
+    if (outcome === 'refused' && get().status !== 'person') return; // signed out by refresh()
+    // Offline or slow → open with the stored session; the next request refreshes once the network
+    // is back (a slow refresh keeps going meanwhile). In a business → the app (locked if fingerprint
+    // unlock is on: reopening the app is not a way past the lock); without one → account screens.
+    set({ resumed: true, status: get().tenantId ? (locked ? 'locked' : 'signedIn') : 'person' });
   },
 
   async signIn(pair) {
     epoch += 1;
+    const personId = 'session' in pair ? pair.session.person.id : undefined;
+    const tenantId = pair.tenantId ?? undefined;
     await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
+    if (tenantId) await SecureStore.setItemAsync(TENANT_KEY, tenantId);
+    else await SecureStore.deleteItemAsync(TENANT_KEY);
+    if (personId) await SecureStore.setItemAsync(PERSON_KEY, personId);
+    else await SecureStore.deleteItemAsync(PERSON_KEY);
     set({
-      status: 'signedIn',
+      status: tenantId ? 'signedIn' : 'person',
       accessToken: pair.accessToken,
       refreshToken: pair.refreshToken,
-      identity: epoch,
+      tenantId,
+      personId,
+      identity: nextIdentity(),
       resumed: false,
     });
+    if (personId && tenantId) await setLastTenant(personId, tenantId);
+  },
+
+  async signInTo(verified, tenantId) {
+    const res = await requestTenant(verified.accessToken, tenantId);
+    if (res.status !== 200) throw new ChooseTenantError(res.status, res.body);
+    const access = tenantAccessSchema.parse(res.body);
+    await get().signIn({
+      ...verified,
+      accessToken: access.accessToken,
+      accessExpiresAt: access.accessExpiresAt,
+      tenantId: access.tenantId,
+    });
+  },
+
+  async chooseTenant(tenantId) {
+    const send = () => requestTenant(get().accessToken, tenantId);
+    let res = await send();
+    // A person token runs out like any other: rotate (staying where we are) and try once more.
+    if (res.status === 401 && (await get().refresh())) res = await send();
+    if (res.status !== 200) throw new ChooseTenantError(res.status, res.body);
+    await get().enterTenant(tenantAccessSchema.parse(res.body));
+  },
+
+  async enterTenant(access) {
+    const before = get();
+    if (before.tenantId && before.tenantId !== access.tenantId) leavingTenant(before);
+    await SecureStore.setItemAsync(TENANT_KEY, access.tenantId);
+    set({
+      status: 'signedIn',
+      accessToken: access.accessToken,
+      tenantId: access.tenantId,
+      identity: nextIdentity(),
+      resumed: false,
+    });
+    const personId = get().personId;
+    if (personId) await setLastTenant(personId, access.tenantId);
+  },
+
+  async leaveToChooser() {
+    const before = get();
+    leavingTenant(before);
+    await SecureStore.deleteItemAsync(TENANT_KEY);
+    // The access token (a tenant token works on the person routes too) stays until it runs out.
+    set({ status: 'person', tenantId: undefined, identity: nextIdentity(), resumed: false });
+  },
+
+  setPerson(personId) {
+    if (get().personId === personId) return;
+    set({ personId });
+    void SecureStore.setItemAsync(PERSON_KEY, personId);
   },
 
   async signOut() {
@@ -156,14 +311,8 @@ export const useSession = create<SessionState>((set, get) => ({
     }
     const pending = inflight;
     // Signed out on this phone at once, whatever the network does next.
-    set({
-      status: 'signedOut',
-      accessToken: undefined,
-      refreshToken: undefined,
-      identity: epoch,
-      resumed: false,
-    });
-    await SecureStore.deleteItemAsync(REFRESH_KEY);
+    set(signedOutState());
+    await forgetStored();
     if (refreshToken) await revoke(refreshToken);
     // A refresh that was in flight may have been rotated by the server: revoke its successor too.
     if (pending) await pending.catch(() => false);
@@ -177,7 +326,7 @@ export const useSession = create<SessionState>((set, get) => ({
   refresh() {
     inflight ??= (async () => {
       const started = epoch;
-      const { refreshToken, deviceId } = get();
+      const { refreshToken, deviceId, tenantId } = get();
       if (!refreshToken) return false;
       const t = await getTransport();
       const res = await timed(
@@ -185,7 +334,7 @@ export const useSession = create<SessionState>((set, get) => ({
           method: 'POST',
           path: '/v1/auth/refresh',
           headers: {},
-          body: { refreshToken, deviceId },
+          body: { refreshToken, deviceId, ...(tenantId ? { tenantId } : {}) },
         }),
       );
       if (started !== epoch) {
@@ -199,24 +348,28 @@ export const useSession = create<SessionState>((set, get) => ({
         await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
         if (started !== epoch) {
           orphan = pair.refreshToken;
-          await SecureStore.deleteItemAsync(REFRESH_KEY);
+          await forgetStored();
           return false;
         }
-        set({ accessToken: pair.accessToken, refreshToken: pair.refreshToken });
+        set({ refreshToken: pair.refreshToken });
+        const now = get();
+        if (now.tenantId && pair.tenantId === null) {
+          // The business held is no longer theirs (left, removed, suspended): back to the chooser,
+          // with the person token. Nothing is resent as them in a business.
+          set({ accessToken: pair.accessToken });
+          await get().leaveToChooser();
+          return false;
+        }
+        // The business may have changed while this was out (a switch): keep the newer access token.
+        if ((pair.tenantId ?? undefined) === now.tenantId) set({ accessToken: pair.accessToken });
         return true;
       }
       if (res.status === 401) {
         // The server refused the token (expired, revoked, reused): sign out on this phone. Not via
         // signOut(), which waits for the in-flight refresh — this one.
         epoch += 1;
-        set({
-          status: 'signedOut',
-          accessToken: undefined,
-          refreshToken: undefined,
-          identity: epoch,
-          resumed: false,
-        });
-        await SecureStore.deleteItemAsync(REFRESH_KEY);
+        set(signedOutState());
+        await forgetStored();
         return false;
       }
       // 5xx and the like: a server hiccup must not sign everyone out.
@@ -236,10 +389,21 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 }));
 
+/** `POST /v1/session/tenant` refused (404: not one of theirs any more). */
+export class ChooseTenantError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(`Could not enter the business (${status})`);
+    this.name = 'ChooseTenantError';
+  }
+}
+
 /** Tests and "app killed" simulations: forget everything held in memory. */
 export function resetSessionForTests(): void {
   inflight = null;
   orphan = undefined;
   epoch += 1;
-  useSession.setState({ ...initial, identity: epoch });
+  useSession.setState({ ...initial, tenantId: undefined, personId: undefined, identity: nextIdentity() });
 }

@@ -10,6 +10,7 @@ import { Group, MenuRow, Row, Screen, SectionLabel, SegmentedControl, Text } fro
 import { messageFor } from './messages';
 import { ProfileCard } from './ProfileCard';
 import { SignOutRow } from './SignOutRow';
+import { SwitchBusinessRow } from './account/SwitchBusinessRow';
 
 export const UNIT_OPTIONS = [
   { value: 'mt', label: 'MT / ₹ per MT' },
@@ -98,6 +99,7 @@ export function ProfileScreen() {
             onPress={() => router.push('/demo-tools')}
           />
         ) : null}
+        <SwitchBusinessRow />
         <SignOutRow />
       </Group>
     </Screen>

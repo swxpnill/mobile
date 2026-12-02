@@ -98,6 +98,9 @@ const ICONS = {
   ban: [{ circle: [12, 12, 10] }, 'm4.9 4.9 14.2 14.2'],
   /** Customer (board 39). */
   building: ['M3 21V9l9-6 9 6v12M9 21v-6h6v6'],
+  mail: [{ rect: [3, 5, 18, 14, 2] }, 'm3 7 9 6 9-6'],
+  refresh: ['M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5'],
+  arrowRight: ['M5 12h14M12 5l7 7-7 7'],
   /** Broker (board 39). */
   userPlus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', { circle: [9, 7, 4] }, 'M19 8v6M22 11h-6'],
   /** Transporter (board 39). */

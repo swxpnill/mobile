@@ -1,4 +1,5 @@
 // Regression tests for the Task 7 review findings.
+import { enterAfterVerify } from './enterAfterVerify';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -8,7 +9,6 @@ import {
   type TransportResponse,
   NetworkError,
   meSchema,
-  tokenPairSchema,
 } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { api } from '../src/api/client';
@@ -17,7 +17,6 @@ import { LOCK_AFTER_MS, useIdleLock } from '../src/auth/lock';
 import { REFRESH_KEY, resetSessionForTests, useSession } from '../src/auth/session';
 import { setDevicePrefs } from '../src/prefs/device';
 import { LockScreen } from '../src/screens/LockScreen';
-import { VerifyScreen } from '../src/screens/VerifyScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 
 jest.mock('expo-router', () => ({
@@ -43,7 +42,7 @@ async function signIn(mobile = '9826100012') {
     headers: {},
     body: { mobile, code: '123456', deviceId },
   });
-  await useSession.getState().signIn(tokenPairSchema.parse(res.body));
+  await enterAfterVerify(res.body);
 }
 
 beforeEach(async () => {
@@ -250,57 +249,6 @@ describe('Upgraded: idle lock', () => {
     now += 60 * MIN;
     await act(async () => emit('active'));
     expect(useSession.getState().status).toBe('signedOut');
-  });
-});
-
-describe('I5: tenant picker is not a dead end', () => {
-  it('an error after choosing a company group goes back to the code screen with the error', async () => {
-    const other = await mock.fixtures.createTenant('Bansal Metals');
-    await mock.transport.request({
-      method: 'POST',
-      path: '/v1/auth/request-code',
-      headers: {},
-      body: { mobile: other.ownerMobile },
-    });
-    const owner = await mock.transport.request({
-      method: 'POST',
-      path: '/v1/auth/verify',
-      headers: {},
-      body: {
-        mobile: other.ownerMobile,
-        code: '123456',
-        deviceId: '019a4c00-00ff-7000-8000-00000000000b',
-      },
-    });
-    await mock.transport.request({
-      method: 'POST',
-      path: '/v1/users',
-      headers: {
-        authorization: `Bearer ${(owner.body as { accessToken: string }).accessToken}`,
-        'idempotency-key': 'k1',
-      },
-      body: { name: 'Rajesh A', mobile: '9826100012', role: 'city_staff', plantIds: [] },
-    });
-    await mock.transport.request({
-      method: 'POST',
-      path: '/v1/auth/request-code',
-      headers: {},
-      body: { mobile: '9826100012' },
-    });
-
-    await render(
-      <ThemeProvider>
-        <VerifyScreen />
-      </ThemeProvider>,
-    );
-    await fireEvent.changeText(await screen.findByLabelText('One-time code'), '123456');
-    await screen.findByText('Which company group?');
-    mock.controls.setOffline(true);
-    await fireEvent.press(screen.getByRole('button', { name: 'Bansal Metals' }));
-    expect(await screen.findByText('Enter the code')).toBeOnTheScreen();
-    expect(
-      screen.getByText("Can't reach the server. Check your connection and try again."),
-    ).toBeOnTheScreen();
   });
 });
 

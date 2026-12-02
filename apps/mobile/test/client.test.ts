@@ -1,3 +1,4 @@
+import { enterAfterVerify } from './enterAfterVerify';
 import * as SecureStore from 'expo-secure-store';
 import {
   type Transport,
@@ -6,7 +7,6 @@ import {
   SAMPLE_WORLD,
   meSchema,
   plantSchema,
-  tokenPairSchema,
 } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { ApiError, api, apiWithDate, needsForceUpdate } from '../src/api/client';
@@ -43,7 +43,7 @@ async function signIn(mobile = '9826100012') {
     headers: {},
     body: { mobile, code: '123456', deviceId },
   });
-  await useSession.getState().signIn(tokenPairSchema.parse(res.body));
+  await enterAfterVerify(res.body);
 }
 
 const of = (path: string) => sent.filter((r) => r.path === path);

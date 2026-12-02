@@ -1,5 +1,6 @@
-import { DEFAULT_TENANT_SETTINGS, SAMPLE_MASTERS, SAMPLE_WORLD } from '@tonnage/shared';
-import { eq } from 'drizzle-orm';
+import { DEFAULT_TENANT_SETTINGS, SAMPLE_MASTERS, SAMPLE_WORLD, TRIAL_MS } from '@tonnage/shared';
+import { eq, inArray } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
 import type { Clock } from '../clock.ts';
 import type { Db, Tx } from './client.ts';
 import { pgError } from './pg-error.ts';
@@ -9,6 +10,7 @@ import {
   parties,
   partyAddresses,
   partyContacts,
+  people,
   plants,
   productCompanies,
   products,
@@ -70,6 +72,8 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
     id: tenantId,
     name: w.tenant.name,
     settings: { ...DEFAULT_TENANT_SETTINGS },
+    plan: 'trial',
+    trialEndsAt: new Date(now.getTime() + TRIAL_MS),
     ...stamps,
   });
   await tx.insert(companies).values(
@@ -97,6 +101,17 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
       ...stamps,
     })),
   );
+  // One person per joined number (TON-62); Deepak's invitation stays unlinked until he accepts.
+  const joined = w.users.filter((u) => u.status !== 'invited');
+  await tx
+    .insert(people)
+    .values(joined.map((u) => ({ id: uuidv7(), mobile: u.mobile, name: u.name, ...stamps })))
+    .onConflictDoNothing({ target: people.mobile });
+  const personRows = await tx
+    .select({ id: people.id, mobile: people.mobile })
+    .from(people)
+    .where(inArray(people.mobile, joined.map((u) => u.mobile)));
+  const personOf = new Map(personRows.map((p) => [p.mobile, p.id]));
   await tx.insert(users).values(
     w.users.map((u) => ({
       id: u.id,
@@ -109,6 +124,8 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
       preferences: { unitBasis: 'mt' as const },
       invitedAt: now,
       lastSeenAt: u.status === 'invited' ? null : now,
+      personId: u.status === 'invited' ? null : (personOf.get(u.mobile) ?? null),
+      joinedAt: u.status === 'invited' ? null : now,
       ...stamps,
     })),
   );

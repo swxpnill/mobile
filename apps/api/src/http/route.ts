@@ -1,6 +1,7 @@
 import { can, plantScope, type Action, type HttpMethod, type PlantScope, type Role } from '@tonnage/shared';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodType } from 'zod';
+import { personById } from '../auth/people.ts';
 import type { AccessClaims, Tokens } from '../auth/tokens.ts';
 import type { Clock } from '../clock.ts';
 import { withTenant, type Db, type Tx } from '../db/client.ts';
@@ -46,6 +47,29 @@ export interface EventRouteCtx<B, Q> extends RouteCtx<B, Q> {
   inOwnTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 
+/** The signed-in person on a `person` route, and the phone the token was issued to. */
+export interface PersonAuth {
+  id: string;
+  mobile: string;
+  name: string | null;
+  deviceId: string;
+}
+
+/**
+ * A `person` route (TON-62: sign-up, choosing and switching business): any valid person or tenant
+ * token; no tenant transaction, the handler opens its own. `claims` says which kind it was.
+ */
+export interface PersonRouteCtx<B, Q> {
+  db: Db;
+  person: PersonAuth;
+  claims: AccessClaims;
+  params: Record<string, string>;
+  query: Q;
+  body: B;
+  now: number;
+  log: FastifyBaseLogger;
+}
+
 /** Public routes run outside any request transaction (auth commits its refusals, Ruling 5). */
 export interface PublicRouteCtx<B, Q> {
   db: Db;
@@ -65,13 +89,23 @@ interface CommonConfig<B, Q> {
 
 export interface PublicRouteConfig<B, Q> extends CommonConfig<B, Q> {
   public: true;
+  person?: never;
   action?: never;
   idempotent?: never;
   handler(ctx: PublicRouteCtx<B, Q>): Promise<RouteResult>;
 }
 
+export interface PersonRouteConfig<B, Q> extends CommonConfig<B, Q> {
+  person: true;
+  public?: never;
+  action?: never;
+  idempotent?: never;
+  handler(ctx: PersonRouteCtx<B, Q>): Promise<RouteResult>;
+}
+
 interface AuthedBase<B, Q> extends CommonConfig<B, Q> {
   public?: never;
+  person?: never;
   action: Action;
   idempotent?: true;
 }
@@ -91,6 +125,8 @@ export interface RouteTableEntry {
   method: HttpMethod;
   url: string;
   public?: true;
+  /** Needs a signed-in person (person or tenant token), not a business. */
+  person?: true;
   action?: Action;
   idempotent?: true;
   /** The route validates a request body (checked after the permission, before the handler). */
@@ -230,6 +266,12 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
   app: FastifyInstance,
   method: HttpMethod,
   url: string,
+  config: PersonRouteConfig<B, Q>,
+): void;
+export function defineRoute<B = unknown, Q = Record<string, string>>(
+  app: FastifyInstance,
+  method: HttpMethod,
+  url: string,
   config: AuthedRouteConfig<B, Q>,
 ): void;
 export function defineRoute<B = unknown, Q = Record<string, string>>(
@@ -242,16 +284,19 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
   app: FastifyInstance,
   method: HttpMethod,
   url: string,
-  config: PublicRouteConfig<B, Q> | AuthedRouteConfig<B, Q> | EventRouteConfig<B, Q>,
+  config: PublicRouteConfig<B, Q> | PersonRouteConfig<B, Q> | AuthedRouteConfig<B, Q> | EventRouteConfig<B, Q>,
 ): void {
   const fullUrl = `${app.prefix}${url}`;
   const name = `${method} ${fullUrl}`;
-  if (!config.public && !config.action) throw new Error(`Route ${name} must declare action or public`);
+  if (!config.public && !config.person && !config.action) {
+    throw new Error(`Route ${name} must declare action, person or public`);
+  }
   if (config.public && config.idempotent) throw new Error(`Route ${name}: public routes cannot be idempotent`);
 
   const pipeline = app.pipeline;
   const entry: RouteTableEntry = { method, url: fullUrl };
   if (config.public) entry.public = true;
+  if (config.person) entry.person = true;
   if (config.action) entry.action = config.action;
   if (config.idempotent) entry.idempotent = true;
   if (config.body) entry.body = true;
@@ -282,6 +327,40 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
     return;
   }
 
+  if (config.person) {
+    const c = config;
+    app.route({
+      method,
+      url,
+      config: routeConfig,
+      ...(schema ? { schema } : {}),
+      onRequest: async (req) => {
+        const now = pipeline.clock.now();
+        const claims = await bearerClaims(pipeline.tokens, req.headers.authorization, now);
+        if (!claims) throw new AppError(401, 'UNAUTHENTICATED');
+        req.auth = { claims, now };
+      },
+      handler: async (req, reply) => {
+        const auth = req.auth;
+        if (!auth) throw new AppError(401, 'UNAUTHENTICATED');
+        const person = await personById(pipeline.db, auth.claims.personId);
+        if (!person) throw new AppError(401, 'UNAUTHENTICATED');
+        const result = await c.handler({
+          db: pipeline.db,
+          person: { ...person, deviceId: auth.claims.deviceId },
+          claims: auth.claims,
+          params: paramsOf(req),
+          query: parseWith(c.query, lastValues(req.query)),
+          body: parseWith(c.body, req.body),
+          now: auth.now,
+          log: req.log,
+        });
+        return reply.code(result.status ?? 200).send(result.body ?? null);
+      },
+    });
+    return;
+  }
+
   const c = config;
   const action = c.action;
   app.route({
@@ -293,13 +372,15 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
     onRequest: async (req) => {
       const now = pipeline.clock.now();
       const claims = await bearerClaims(pipeline.tokens, req.headers.authorization, now);
-      if (!claims) throw new AppError(401, 'UNAUTHENTICATED');
+      // A person token (no business chosen) never reaches a business route.
+      if (claims?.kind !== 'tenant') throw new AppError(401, 'UNAUTHENTICATED');
       req.auth = { claims, now };
     },
     handler: async (req: FastifyRequest, reply: FastifyReply) => {
       const auth = req.auth;
-      if (!auth) throw new AppError(401, 'UNAUTHENTICATED'); // onRequest always sets it
-      const { claims, now } = auth;
+      if (auth?.claims.kind !== 'tenant') throw new AppError(401, 'UNAUTHENTICATED'); // onRequest always sets it
+      const { claims } = auth;
+      const { now } = auth;
       // The aged-orders digest, lazily on the first request of the IST day from 09:00 (B4 Ruling 6a),
       // in its own transaction before this one. Its failure never fails the request.
       try {

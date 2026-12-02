@@ -4,14 +4,14 @@ import { createFakeClock } from './clock.ts';
 import { ALL_ROUTES } from './index.ts';
 import { createPipeline } from './pipeline.ts';
 import { buildRouter } from './router.ts';
-import { issueTokens } from './sessions.ts';
+import { issueTokensForUser } from './sessions.ts';
 import { createMemoryStorage, createStore } from './store.ts';
 
 it('recording and reversing a payment write broker activity entries', async () => {
   const clock = createFakeClock(Date.UTC(2026, 10, 17, 6, 0));
   const store = await createStore({ storage: createMemoryStorage(), storageKey: 'k', clock });
   const { handle } = createPipeline({ router: buildRouter(ALL_ROUTES), store, clock });
-  const token = issueTokens(store.state, SAMPLE_WORLD.ids.users.rajesh, 'd', clock.now()).accessToken;
+  const token = issueTokensForUser(store.state, SAMPLE_WORLD.ids.users.rajesh, 'd', clock.now()).accessToken;
   const broker = SAMPLE_MASTERS.ids.parties.rkAgarwal;
   const post = (path: string, key: string, body: unknown) =>
     handle({ method: 'POST', path, headers: { authorization: `Bearer ${token}`, 'idempotency-key': key }, body });

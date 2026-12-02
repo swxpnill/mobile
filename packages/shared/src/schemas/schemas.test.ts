@@ -18,6 +18,9 @@ import {
   updateUserBodySchema,
   userSchema,
   verifyCodeBodySchema,
+  createTenantBodySchema,
+  sessionSchema,
+  verifyResponseSchema,
 } from '../index.ts';
 
 const id = '3f2b8c1e-5d4a-4e7b-9a10-2c6d8e9f0a1b';
@@ -33,16 +36,50 @@ describe('auth schemas', () => {
     expect(ok.mobile).toBe('+919826012345');
     expect(verifyCodeBodySchema.safeParse({ mobile: '9826012345', code: '12345', deviceId: id }).success).toBe(false);
     expect(verifyCodeBodySchema.safeParse({ mobile: '9826012345', code: '123456', deviceId: 'x' }).success).toBe(false);
-    expect(
-      verifyCodeBodySchema.safeParse({ mobile: '9826012345', code: '123456', deviceId: id, tenantId: id2 }).success,
-    ).toBe(true);
+    // The business is chosen after sign-in (POST /v1/session/tenant), never at verify.
+    expect(verifyCodeBodySchema.parse({ mobile: '9826012345', code: '123456', deviceId: id, tenantId: id2 })).not.toHaveProperty(
+      'tenantId',
+    );
   });
-  it('token pair and refresh', () => {
-    const pair = { accessToken: 'a', refreshToken: 'r', accessExpiresAt: '2026-11-04T10:00:00.000Z' };
+  it('request-code takes an optional device id', () => {
+    expect(requestCodeBodySchema.parse({ mobile: '9826012345', deviceId: id })).toEqual({ mobile: '+919826012345', deviceId: id });
+    expect(requestCodeBodySchema.safeParse({ mobile: '9826012345', deviceId: 'x' }).success).toBe(false);
+  });
+  it('token pair names its tenant, or null for a person token', () => {
+    const pair = { accessToken: 'a', refreshToken: 'r', accessExpiresAt: '2026-11-04T10:00:00.000Z', tenantId: null };
     expect(tokenPairSchema.safeParse(pair).success).toBe(true);
+    expect(tokenPairSchema.safeParse({ ...pair, tenantId: id }).success).toBe(true);
+    expect(tokenPairSchema.safeParse({ ...pair, tenantId: undefined }).success).toBe(false);
     expect(tokenPairSchema.safeParse({ ...pair, accessExpiresAt: 'tomorrow' }).success).toBe(false);
+  });
+  it('refresh may name a tenant', () => {
     expect(refreshBodySchema.safeParse({ refreshToken: 'r', deviceId: id }).success).toBe(true);
+    expect(refreshBodySchema.safeParse({ refreshToken: 'r', deviceId: id, tenantId: id2 }).success).toBe(true);
     expect(refreshBodySchema.safeParse({ refreshToken: 'r' }).success).toBe(false);
+  });
+});
+
+describe('session schemas', () => {
+  it('create business trims names and holds them to 2–60 characters', () => {
+    expect(createTenantBodySchema.parse({ personName: '  Meera Jain ', tenantName: 'Jain Steels' })).toEqual({
+      personName: 'Meera Jain',
+      tenantName: 'Jain Steels',
+    });
+    expect(createTenantBodySchema.safeParse({ personName: 'M', tenantName: 'Jain Steels' }).success).toBe(false);
+    expect(createTenantBodySchema.safeParse({ personName: 'Meera', tenantName: 'x'.repeat(61) }).success).toBe(false);
+    expect(createTenantBodySchema.safeParse({ personName: 'Meera', tenantName: 'x'.repeat(60) }).success).toBe(true);
+  });
+  it('a session lists the person, their businesses and invitations', () => {
+    const session = {
+      person: { id, mobile: '+919826012345', name: null },
+      tenants: [{ tenantId: id2, tenantName: 'Agrawal Group', userId: id, role: 'owner', plantIds: [], lastUsedAt: null }],
+      invitations: [],
+    };
+    expect(sessionSchema.parse(session)).toEqual(session);
+    expect(
+      verifyResponseSchema.safeParse({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: '2026-11-04T10:00:00.000Z', tenantId: null, session })
+        .success,
+    ).toBe(true);
   });
 });
 

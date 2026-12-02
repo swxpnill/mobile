@@ -6,6 +6,7 @@ import {
   signOutBodySchema,
   tokenPairSchema,
   verifyCodeBodySchema,
+  verifyResponseSchema,
 } from '@tonnage/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
@@ -40,13 +41,13 @@ export const authRoutes = (deps: AuthRouteDeps): FastifyPluginAsync => {
       public: true,
       body: requestCodeBodySchema,
       response: { 200: requestCodeResponseSchema },
-      handler: async ({ body, now }) => ({ body: await deps.otp.requestCode(body.mobile, now) }),
+      handler: async ({ body, now }) => ({ body: await deps.otp.requestCode(body.mobile, body.deviceId, now) }),
     });
 
     defineRoute(app, 'POST', '/verify', {
       public: true,
       body: verifyCodeBodySchema,
-      response: { 200: tokenPairSchema },
+      response: { 200: verifyResponseSchema },
       handler: async ({ body, now }) => ({ body: await deps.otp.verify(body, now) }),
     });
 
@@ -55,7 +56,7 @@ export const authRoutes = (deps: AuthRouteDeps): FastifyPluginAsync => {
       body: refreshBodySchema,
       response: { 200: tokenPairSchema },
       handler: async ({ db, body, now }) => ({
-        body: await deps.tokens.rotateRefresh(db, body.refreshToken, body.deviceId, now),
+        body: await deps.tokens.rotateRefresh(db, body.refreshToken, body.deviceId, body.tenantId, now),
       }),
     });
 

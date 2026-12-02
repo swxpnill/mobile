@@ -1,10 +1,11 @@
+import { enterAfterVerify } from './enterAfterVerify';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import type { ReactElement } from 'react';
-import { type Me, SAMPLE_WORLD, type Transport, tokenPairSchema } from '@tonnage/shared';
+import { type Me, SAMPLE_WORLD, type Transport } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { ME_CACHE_KEY, UnitBasisProvider, useMe, useUnitBasis } from '../src/api/hooks/me';
 import { setTransport } from '../src/api/transport';
@@ -44,7 +45,7 @@ async function signInAs(mobile: string) {
     headers: {},
     body: { mobile, code: '123456', deviceId },
   });
-  await useSession.getState().signIn(tokenPairSchema.parse(res.body));
+  await enterAfterVerify(res.body);
 }
 
 const wrap = (ui: ReactElement) =>

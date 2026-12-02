@@ -94,11 +94,11 @@ const insertCompany = (ctx: RouteCtx<unknown, unknown>, code: string) =>
   });
 
 describe('defineRoute', () => {
-  it('a route without action or public fails buildApp', async () => {
+  it('a route without action, person or public fails buildApp', async () => {
     const t = await buildTestApp();
     const handler = async () => ({});
     expect(() => defineRoute(t.app, 'GET', '/v1/test/bare', { handler } as never)).toThrow(
-      'Route GET /v1/test/bare must declare action or public',
+      'Route GET /v1/test/bare must declare action, person or public',
     );
     expect(() =>
       defineRoute(t.app, 'POST', '/v1/test/both', { public: true, idempotent: true, handler } as never),

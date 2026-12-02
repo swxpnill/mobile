@@ -3,7 +3,6 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTokens } from '../src/auth/tokens.ts';
-import { withTenant } from '../src/db/client.ts';
 import { activityLog, plants, refreshTokens, userPlants, users } from '../src/db/schema/index.ts';
 import {
   bearerFor,
@@ -261,8 +260,10 @@ describe('deactivate and reactivate', () => {
   it('deactivate revokes every refresh token, the next request is 401; reactivate restores; repeats are no-ops', async () => {
     const device = uuidv7();
     const tokens = createTokens(testEnv().JWT_SECRET);
-    const pair = await withTenant(t.db, w.tenantId, (tx) =>
-      tokens.issuePair(tx, { id: w.staffId, tenantId: w.tenantId }, device, TEST_NOW),
+    const [staff] = await t.ownerDb.select({ personId: users.personId }).from(users).where(eq(users.id, w.staffId));
+    const personId = staff!.personId!;
+    const pair = await t.db.transaction((tx) =>
+      tokens.issuePair(tx, personId, device, { id: w.staffId, tenantId: w.tenantId, personId }, TEST_NOW),
     );
     const off = await post(`/v1/users/${w.staffId}/deactivate`, w.owner);
     expect(off.statusCode).toBe(200);
@@ -270,7 +271,7 @@ describe('deactivate and reactivate', () => {
     const live = await t.ownerDb
       .select()
       .from(refreshTokens)
-      .where(and(eq(refreshTokens.userId, w.staffId), isNull(refreshTokens.revokedAt)));
+      .where(and(eq(refreshTokens.personId, personId), isNull(refreshTokens.revokedAt)));
     expect(live).toHaveLength(0);
     expect((await get('/v1/me', w.staff)).statusCode).toBe(401);
 

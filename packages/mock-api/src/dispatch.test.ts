@@ -16,7 +16,7 @@ import { orderMath } from './orders-math.ts';
 import { createPipeline } from './pipeline.ts';
 import { buildRouter } from './router.ts';
 import { seedDemoOrders } from './seed-orders.ts';
-import { issueTokens } from './sessions.ts';
+import { issueTokensForUser } from './sessions.ts';
 import { type MockState, type TruckRec, createMemoryStorage, createStore, seedState } from './store.ts';
 import { toTask, toTruck } from './truck-views.ts';
 import { addTruck } from './trucks.ts';
@@ -222,7 +222,7 @@ describe('hard delete', () => {
     const clock = createFakeClock(NOW);
     const store = await createStore({ storage: createMemoryStorage(), storageKey: 'k', clock, seed: () => s });
     const pipeline = createPipeline({ router: buildRouter(ALL_ROUTES), store, clock });
-    const { accessToken } = issueTokens(s, U.rajesh, 'phone-of-rajesh-01', NOW);
+    const { accessToken } = issueTokensForUser(s, U.rajesh, 'phone-of-rajesh-01', NOW);
     const order = s.orders.find((o) => o.id === truck.orderId)!;
     const res = await pipeline.handle({
       method: 'DELETE',

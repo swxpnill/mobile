@@ -13,9 +13,9 @@ it('TON-57: the office approves dispatch and changes weights', () => {
   expect(ACTIONS).not.toContain('weighment.correctAfterDispatch');
 });
 it('city_staff', () =>
-  T('city_staff', ['order.create','order.edit','order.duplicate','order.shortClose','order.view','truck.assign','truck.edit','truck.cancel','dispatch.view','dispatch.approve','weighment.correct','masters.manage','import.run','broker.pay','reports.view','money.view','self.view']));
-it('plant_head', () => T('plant_head', ['order.view','dispatch.view','self.view']));
-it('supervisor', () => T('supervisor', ['weighment.capture','tasks.view','reports.doneToday','self.view']));
+  T('city_staff', ['order.create','order.edit','order.duplicate','order.shortClose','order.view','truck.assign','truck.edit','truck.cancel','dispatch.view','dispatch.approve','weighment.correct','masters.manage','import.run','broker.pay','reports.view','money.view','self.view','me.leave']));
+it('plant_head', () => T('plant_head', ['order.view','dispatch.view','self.view','me.leave']));
+it('supervisor', () => T('supervisor', ['weighment.capture','tasks.view','reports.doneToday','self.view','me.leave']));
 it('scope and plant rules', () => {
   expect(plantRule('supervisor')).toEqual({ min: 1, max: 1 });
   expect(plantRule('plant_head')).toEqual({ min: 1, max: Infinity });
