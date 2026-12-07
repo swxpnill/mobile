@@ -1,4 +1,5 @@
 import {
+  type SetupStepKey,
   type CloseKind,
   type NotificationKind,
   DEFAULT_TENANT_SETTINGS,
@@ -48,6 +49,10 @@ export interface TenantRec {
   lastDigestDate?: string;
   /** The person who created it with sign-up (null for seeded and fixture tenants). */
   createdByPersonId?: string | null;
+  /** TON-62 PR 3a: when the owner hid the setup guide (null: shown). */
+  setupDismissedAt?: string | null;
+  /** Steps the owner skipped (only `partners`, `team`). */
+  setupSkipped?: SetupStepKey[];
 }
 export interface CompanyRec {
   id: string;

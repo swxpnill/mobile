@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { companySchema, createTenantResponseSchema, setupStatusSchema, userSchema, type SetupStatus } from '@tonnage/shared';
+import {
+  companySchema,
+  createTenantResponseSchema,
+  setupStatusSchema,
+  userSchema,
+  type SetupStatus,
+} from '@tonnage/shared';
 import {
   PEOPLE,
   type ContractTarget,
@@ -27,7 +33,10 @@ const state = (s: SetupStatus, key: string) => s.steps.find((x) => x.key === key
 async function newBusiness(t: ContractTarget): Promise<string> {
   const v = await personSignIn(t, MEERA);
   const created = expectOk(
-    await call(t, 'POST', '/v1/tenants', { token: v.accessToken, body: { personName: 'Meera Kumar', tenantName: 'Kumar Steels' } }),
+    await call(t, 'POST', '/v1/tenants', {
+      token: v.accessToken,
+      body: { personName: 'Meera Kumar', tenantName: 'Kumar Steels' },
+    }),
     createTenantResponseSchema,
     201,
   );
@@ -36,13 +45,24 @@ async function newBusiness(t: ContractTarget): Promise<string> {
 
 async function addCompany(t: ContractTarget, owner: string) {
   return expectOk(
-    await post(t, owner, '/v1/companies', { code: 'KSL', name: 'Kumar Steels Pvt Ltd', gstin: '22AAACS1234A1Z5', orderPrefix: 'SO-KSL' }),
+    await post(t, owner, '/v1/companies', {
+      code: 'KSL',
+      name: 'Kumar Steels Pvt Ltd',
+      gstin: '22AAACS1234A1Z5',
+      orderPrefix: 'SO-KSL',
+    }),
     companySchema,
     201,
   );
 }
 
-const partyBase = { gstin: null, city: 'Raipur', paymentTermsText: '', isSelfTransporter: false, contacts: [] };
+const partyBase = {
+  gstin: null,
+  city: 'Raipur',
+  paymentTermsText: '',
+  isSelfTransporter: false,
+  contacts: [],
+};
 const customer = {
   ...partyBase,
   type: 'customer',
@@ -53,7 +73,13 @@ const customer = {
     { kind: 'ship_to', label: 'Site', address: 'Site 1, Raipur 492001', isDefault: true },
   ],
 };
-const broker = { ...partyBase, type: 'broker', name: 'Test Broker', defaultCommissionPerMt: 100, addresses: [] };
+const broker = {
+  ...partyBase,
+  type: 'broker',
+  name: 'Test Broker',
+  defaultCommissionPerMt: 100,
+  addresses: [],
+};
 
 export function register(factory: TargetFactory): void {
   describe('contract: setup', () => {
@@ -62,7 +88,14 @@ export function register(factory: TargetFactory): void {
     it('a business created by sign-up is offered the guide, all todo', async () => {
       const t = target();
       const s = await setup(t, await newBusiness(t));
-      expect(s).toMatchObject({ offered: true, dismissed: false, complete: false, doneCount: 0, total: 7, next: 'company' });
+      expect(s).toMatchObject({
+        offered: true,
+        dismissed: false,
+        complete: false,
+        doneCount: 0,
+        total: 7,
+        next: 'company',
+      });
       expect(s.steps.map((x) => x.state)).toEqual(Array(7).fill('todo'));
     });
 
@@ -73,7 +106,15 @@ export function register(factory: TargetFactory): void {
       let s = await setup(t, owner);
       expect(state(s, 'company')).toMatchObject({ state: 'done', summary: 'Kumar Steels · KSL' });
       expect(s.next).toBe('plant');
-      expect((await post(t, owner, '/v1/plants', { companyId: company.id, name: 'Elmwood', location: 'Raipur' })).status).toBe(201);
+      expect(
+        (
+          await post(t, owner, '/v1/plants', {
+            companyId: company.id,
+            name: 'Elmwood',
+            location: 'Raipur',
+          })
+        ).status,
+      ).toBe(201);
       const product = {
         category: 'TMT',
         grade: 'Fe500D',
@@ -97,10 +138,16 @@ export function register(factory: TargetFactory): void {
     it('skip partners, then a broker makes it done; unskip', async () => {
       const t = target();
       const owner = await newBusiness(t);
-      let s = expectOk(await post(t, owner, '/v1/setup/skip', { step: 'partners' }), setupStatusSchema);
+      let s = expectOk(
+        await post(t, owner, '/v1/setup/skip', { step: 'partners' }),
+        setupStatusSchema,
+      );
       expect(state(s, 'partners').state).toBe('skipped');
       expect(s.doneCount).toBe(1);
-      s = expectOk(await post(t, owner, '/v1/setup/unskip', { step: 'partners' }), setupStatusSchema);
+      s = expectOk(
+        await post(t, owner, '/v1/setup/unskip', { step: 'partners' }),
+        setupStatusSchema,
+      );
       expect(state(s, 'partners').state).toBe('todo');
       await post(t, owner, '/v1/setup/skip', { step: 'partners' });
       expect((await post(t, owner, '/v1/parties', broker)).status).toBe(201);
@@ -111,7 +158,11 @@ export function register(factory: TargetFactory): void {
     it('only partners and team can be skipped', async () => {
       const t = target();
       const owner = await newBusiness(t);
-      const body = expectError(await post(t, owner, '/v1/setup/skip', { step: 'company' }), 422, 'VALIDATION');
+      const body = expectError(
+        await post(t, owner, '/v1/setup/skip', { step: 'company' }),
+        422,
+        'VALIDATION',
+      );
       expect(JSON.stringify(body.details)).toContain('step');
     });
 
@@ -119,22 +170,37 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const owner = await newBusiness(t);
       const inv = expectOk(
-        await post(t, owner, '/v1/users', { name: 'Vijay Rao', mobile: VIJAY, role: 'city_staff', plantIds: [] }),
+        await post(t, owner, '/v1/users', {
+          name: 'Vijay Rao',
+          mobile: VIJAY,
+          role: 'city_staff',
+          plantIds: [],
+        }),
         userSchema,
         201,
       );
-      expect(state(await setup(t, owner), 'team')).toMatchObject({ state: 'done', summary: '1 person' });
+      expect(state(await setup(t, owner), 'team')).toMatchObject({
+        state: 'done',
+        summary: '1 person',
+      });
       const vijay = await personSignIn(t, VIJAY);
-      expect((await call(t, 'POST', `/v1/invitations/${inv.id}/decline`, { token: vijay.accessToken })).status).toBe(204);
+      expect(
+        (await call(t, 'POST', `/v1/invitations/${inv.id}/decline`, { token: vijay.accessToken }))
+          .status,
+      ).toBe(204);
       expect(state(await setup(t, owner), 'team').state).toBe('todo');
     });
 
     it('dismiss then show', async () => {
       const t = target();
       const owner = await newBusiness(t);
-      expect(expectOk(await post(t, owner, '/v1/setup/dismiss'), setupStatusSchema).dismissed).toBe(true);
+      expect(expectOk(await post(t, owner, '/v1/setup/dismiss'), setupStatusSchema).dismissed).toBe(
+        true,
+      );
       expect((await setup(t, owner)).dismissed).toBe(true);
-      expect(expectOk(await post(t, owner, '/v1/setup/show'), setupStatusSchema).dismissed).toBe(false);
+      expect(expectOk(await post(t, owner, '/v1/setup/show'), setupStatusSchema).dismissed).toBe(
+        false,
+      );
     });
 
     it('the sample business is not offered; its first order ticks step 7', async () => {
@@ -151,7 +217,11 @@ export function register(factory: TargetFactory): void {
     it('other roles are refused', async () => {
       const t = target();
       for (const who of [PEOPLE.pooja, PEOPLE.kavya, PEOPLE.rohit]) {
-        expectError(await call(t, 'GET', '/v1/setup', { token: await tokenFor(t, who) }), 403, 'FORBIDDEN');
+        expectError(
+          await call(t, 'GET', '/v1/setup', { token: await tokenFor(t, who) }),
+          403,
+          'FORBIDDEN',
+        );
       }
     });
 
