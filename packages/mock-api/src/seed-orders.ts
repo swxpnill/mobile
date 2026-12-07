@@ -239,7 +239,8 @@ export function seedDemoOrders(state: MockState, clock: Clock): void {
   const now = clock.now();
   const tenant = state.tenants.find((t) => t.id === SAMPLE_WORLD.ids.tenant);
   if (!tenant) throw new Error('seedDemoOrders: sample tenant missing');
-  const companyIdByCode = new Map(state.companies.map((c) => [c.code, c.id]));
+  // By the fixed ids, not the code: the app may show the companies under other codes (local dev data).
+  const companyIdByCode = new Map<string, string>(Object.entries(SAMPLE_WORLD.ids.companies));
   const lastSeqByFy = new Map<string, number>();
 
   for (const d of DEMO) {

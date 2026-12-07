@@ -38,18 +38,22 @@ import {
   createMemoryStorage,
   createStore,
   seedState,
+  type SeedFixtures,
   type MockState,
 } from './store.ts';
 import { seedDemoOrders } from './seed-orders.ts';
 import type { Clock as ClockT } from './clock.ts';
 
-function seedWithDemoOrders(clock: ClockT): MockState {
-  const s = seedState(clock);
-  seedDemoOrders(s, clock);
-  return s;
+function seedFor(opts: CreateMockApiOptions): (clock: ClockT) => MockState {
+  return (clock) => {
+    const s = seedState(clock, opts.fixtures);
+    if (opts.seedOrders) seedDemoOrders(s, clock);
+    return s;
+  };
 }
 
 export { type Clock, createFakeClock, systemClock } from './clock.ts';
+export type { SeedFixtures } from './store.ts';
 export type { ArmedFailure, ControlState, DemoUser, MockControls } from './controls.ts';
 export type { MockFixtures } from './fixtures.ts';
 export type { AddTruckInput } from './trucks.ts';
@@ -68,8 +72,13 @@ export interface CreateMockApiOptions {
   clock?: Clock;
   latencyMs?: number;
   storageKey?: string;
-  /** Add the canvas demo orders to the seed (the app). Contract and unit tests leave it off. */
+  /** Add the demo orders, trucks, payment and vehicle request to the seed (the app). */
   seedOrders?: boolean;
+  /**
+   * The org layer and masters to seed. Default: the neutral sample world that tests use. The app
+   * passes `renameSampleWorld(...)` of its local dev values when it has them (same ids).
+   */
+  fixtures?: SeedFixtures;
 }
 
 export const ALL_ROUTES = [
@@ -105,7 +114,7 @@ export async function createMockApi(opts: CreateMockApiOptions = {}): Promise<Mo
     storage: opts.storage ?? createMemoryStorage(),
     storageKey: opts.storageKey ?? DEFAULT_STORAGE_KEY,
     clock,
-    seed: opts.seedOrders ? seedWithDemoOrders : seedState,
+    seed: seedFor(opts),
   });
   const cs: ControlState = {
     offline: false,

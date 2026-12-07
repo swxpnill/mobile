@@ -11,3 +11,6 @@ build/
 
 .pgdata*
 apps/api/.env
+
+# Local dev data (never committed): values the app swaps into the sample world
+*.local.json

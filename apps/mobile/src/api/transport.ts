@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createMockApi, type MockApi } from '@tonnage/mock-api';
 import { NetworkError, type Transport, type TransportResponse } from '@tonnage/shared';
+import { devWorldFixtures } from '../dev/devWorld';
 
 /** `mock` (default): the in-app mock API. `http`: the real backend at EXPO_PUBLIC_API_URL. */
 export const API_MODE: 'mock' | 'http' =
@@ -15,9 +16,19 @@ let http: Transport | null = null;
  */
 const holder = globalThis as { __tonnageMockApi?: Promise<MockApi> | null };
 
-/** The single in-app mock, persisted to AsyncStorage so demo data survives restarts. */
+/** Where the in-app mock keeps its state. */
+export const MOCK_STORAGE_KEY = 'tonnage.mockState.v3';
+/** Earlier keys (older saved worlds); deleted on start so no stale copy stays on the phone. */
+export const LEGACY_MOCK_STORAGE_KEYS = ['tonnage.mockState', 'tonnage.mockState.v2'] as const;
+
+/**
+ * The single in-app mock, persisted to AsyncStorage, with the demo orders. It shows the local dev
+ * data when `dev-world.local.json` exists (see `src/dev/devWorld.ts`), else the neutral sample world.
+ */
 export function getMockApi(): Promise<MockApi> {
-  holder.__tonnageMockApi ??= createMockApi({ storage: AsyncStorage, seedOrders: true });
+  holder.__tonnageMockApi ??= AsyncStorage.multiRemove([...LEGACY_MOCK_STORAGE_KEYS]).then(() =>
+    createMockApi({ storage: AsyncStorage, storageKey: MOCK_STORAGE_KEY, fixtures: devWorldFixtures(), seedOrders: true }),
+  );
   return holder.__tonnageMockApi;
 }
 

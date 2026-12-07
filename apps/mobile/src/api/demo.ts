@@ -116,7 +116,7 @@ export const DEMO_ACTOR_DEVICE = 'demo-actor-phone';
 /**
  * Demo: someone else does something that notifies the person signed in here, so a push shows on
  * this phone (you are never told about your own actions). Money roles: another money person
- * records a ₹1,000 cash payment to R.K. Mehra. Plant roles: the owner assigns a truck at their
+ * records a ₹1,000 cash payment to the sample broker. Plant roles: the owner assigns a truck at their
  * plant (supervisors also sync). Real business writes, through the normal API rules.
  * Resolves with what happened, in one line.
  */
@@ -126,10 +126,11 @@ export async function simulateActivity(): Promise<string> {
   const me = meSchema.parse(
     (await mock.transport.request({ method: 'GET', path: '/v1/me', headers: auth(useSession.getState().accessToken) })).body,
   );
+  // Ids are the sample world's (local dev data keeps them); names come from the running mock.
   const U = SAMPLE_WORLD.ids.users;
   const money = me.role === 'owner' || me.role === 'city_staff';
   const actorId = money ? ([U.pooja, U.anil, U.rahul].find((id) => id !== me.id) ?? U.pooja) : U.rahul;
-  const actor = SAMPLE_WORLD.users.find((u) => u.id === actorId)!;
+  const actor = (await c.listUsers()).find((u) => u.id === actorId)!;
   const pair = await c.signInAs(actorId, DEMO_ACTOR_DEVICE);
   let n = 0;
   const call = (method: 'GET' | 'POST', path: string, body?: unknown) =>
@@ -142,7 +143,9 @@ export async function simulateActivity(): Promise<string> {
   try {
     const first = actor.name.split(' ')[0];
     if (money) {
-      const res = await call('POST', `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkMehra}/payments`, {
+      const brokerId = SAMPLE_MASTERS.ids.parties.rkMehra;
+      const broker = (await call('GET', `/v1/parties/${brokerId}`)).body as { name: string };
+      const res = await call('POST', `/v1/brokers/${brokerId}/payments`, {
         paidRupees: 1_000,
         tdsRupees: 0,
         mode: 'cash',
@@ -150,7 +153,7 @@ export async function simulateActivity(): Promise<string> {
         paidOn: istDateOf(Date.now()),
       });
       if (res.status !== 201) throw new Error(`payment refused (${res.status})`);
-      return `${first} recorded ₹1,000 cash to R.K. Mehra.`;
+      return `${first} recorded ₹1,000 cash to ${broker.name}.`;
     }
     const plantId = me.plantIds[0];
     const plants = z.array(plantSchema).parse((await call('GET', '/v1/plants')).body);
