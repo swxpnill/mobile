@@ -6,17 +6,20 @@ import {
   type HttpMethod,
   MONEY_KEYS,
   SAMPLE_WORLD,
+  type TenantAccess,
   type TokenPair,
+  type VerifyResponse,
   type Transport,
   type TransportResponse,
   apiErrorBodySchema,
-  tokenPairSchema,
+  tenantAccessSchema,
+  verifyResponseSchema,
 } from '@tonnage/shared';
 
 /** Test-only hooks a target must offer so the suite can set up cross-tenant cases. */
 export interface ContractFixtures {
   /**
-   * A second tenant: one owner (never signed in), one company `TNT`, one plant. `ownerMobile` is
+   * A second tenant: one owner (a joined member who has not signed in yet), one company `TNT`, one plant. `ownerMobile` is
    * normalised (`+91…`), not used by `SAMPLE_WORLD`, and unique across calls until `reset()`.
    */
   createTenant(
@@ -181,7 +184,36 @@ export function expectError(res: TransportResponse, status: number, code: ErrorC
 
 /**
  * The real OTP flow: request-code, then verify with the dev code. If the number asked for a code
- * under 30 s ago, waits out the resend window on the target clock first.
+ * under 30 s ago, waits out the resend window on the target clock first. Returns the person token
+ * pair and the session (no business chosen yet).
+ */
+export async function personSignIn(
+  t: ContractTarget,
+  mobile: string,
+  deviceId: string = DEVICE_A,
+): Promise<VerifyResponse> {
+  let req = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
+  if (req.status === 429 && (req.body as { code?: string }).code === 'OTP_RESEND_TOO_SOON') {
+    t.clock.advance(30 * SECOND);
+    req = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
+  }
+  expect(req.status, `request-code for ${mobile}: ${JSON.stringify(req.body)}`).toBe(200);
+  const res = await call(t, 'POST', '/v1/auth/verify', { body: { mobile, code: DEV_CODE, deviceId } });
+  return expectOk(res, verifyResponseSchema);
+}
+
+/** Exchanges a person (or tenant) access token for an access token into `tenantId`. */
+export async function pickTenant(t: ContractTarget, access: string, tenantId: string): Promise<TenantAccess> {
+  return expectOk(
+    await call(t, 'POST', '/v1/session/tenant', { token: access, body: { tenantId } }),
+    tenantAccessSchema,
+  );
+}
+
+/**
+ * Signs in and enters a business: `tenantId`, or the person's only business. A person with no
+ * business and exactly one pending invitation joins it first (what an invited person does on 50).
+ * The pair's access token is for that business; its refresh token is the person's.
  */
 export async function signIn(
   t: ContractTarget,
@@ -189,19 +221,19 @@ export async function signIn(
   deviceId: string = DEVICE_A,
   tenantId?: string,
 ): Promise<TokenPair> {
-  let req = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
-  if (req.status === 429 && (req.body as { code?: string }).code === 'OTP_RESEND_TOO_SOON') {
-    t.clock.advance(30 * SECOND);
-    req = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
+  const v = await personSignIn(t, mobile, deviceId);
+  const { tenants, invitations } = v.session;
+  if (!tenantId && tenants.length === 0 && invitations.length === 1) {
+    const joined = await call(t, 'POST', `/v1/invitations/${invitations[0]!.id}/accept`, { token: v.accessToken });
+    return { ...expectOk(joined, tenantAccessSchema), refreshToken: v.refreshToken };
   }
-  expect(req.status, `request-code for ${mobile}: ${JSON.stringify(req.body)}`).toBe(200);
-  const res = await call(t, 'POST', '/v1/auth/verify', {
-    body: { mobile, code: DEV_CODE, deviceId, ...(tenantId ? { tenantId } : {}) },
-  });
-  return expectOk(res, tokenPairSchema);
+  const chosen = tenantId ?? (tenants.length === 1 ? tenants[0]!.tenantId : undefined);
+  if (!chosen) throw new Error(`${mobile} has ${v.session.tenants.length} businesses; name one`);
+  const access = await pickTenant(t, v.accessToken, chosen);
+  return { ...access, refreshToken: v.refreshToken };
 }
 
-/** Access token for a sample-world person. */
+/** Access token for a sample-world person, in their only business. */
 export async function tokenFor(t: ContractTarget, who: { mobile: string }): Promise<string> {
   return (await signIn(t, who.mobile)).accessToken;
 }

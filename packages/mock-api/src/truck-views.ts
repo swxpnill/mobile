@@ -47,7 +47,7 @@ export function plantSupervisors(state: MockState, t: Pick<TruckRec, 'tenantId' 
   return state.users
     .filter((u) => u.tenantId === t.tenantId && u.active && u.role === 'supervisor' && u.plantIds.includes(t.plantId))
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
-    .map((u) => ({ id: u.id, name: u.name, mobile: u.mobile, invited: u.lastSeenAt === null }));
+    .map((u) => ({ id: u.id, name: u.name, mobile: u.mobile, invited: u.joinedAt === null }));
 }
 
 // Serializers build fresh plain objects (never state references), so responses can't alias state.

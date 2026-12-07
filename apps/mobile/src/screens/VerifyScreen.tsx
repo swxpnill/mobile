@@ -1,17 +1,13 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  type TenantChoiceDetails,
-  requestCodeResponseSchema,
-  tenantChoiceDetailsSchema,
-  tokenPairSchema,
-} from '@tonnage/shared';
+import { requestCodeResponseSchema, verifyResponseSchema } from '@tonnage/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ApiError, api } from '../api/client';
+import { api } from '../api/client';
 import { useSession } from '../auth/session';
+import { nextAccountRoute } from '../nav/accountRoute';
 import { useTheme } from '../theme/ThemeProvider';
-import { Button, Group, OtpInput, Row, Screen, Switch, Text } from '../ui';
+import { Button, OtpInput, Screen, Switch, Text } from '../ui';
 import { Brand } from './Brand';
 import { messageFor } from './messages';
 import { maskMobile } from './SignInScreen';
@@ -26,7 +22,6 @@ export function VerifyScreen() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const [tenants, setTenants] = useState<TenantChoiceDetails | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_AFTER_S);
   const [canUseBiometrics, setCanUseBiometrics] = useState(false);
   const [useFingerprint, setUseFingerprint] = useState(false);
@@ -53,32 +48,30 @@ export function VerifyScreen() {
     return () => clearTimeout(id);
   }, [secondsLeft]);
 
-  async function verify(value: string, tenantId?: string) {
+  async function verify(value: string) {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
       const deviceId = await useSession.getState().ensureDeviceId();
-      const pair = await api('/v1/auth/verify', {
+      const signedIn = await api('/v1/auth/verify', {
         method: 'POST',
         auth: false,
-        body: { mobile, code: value, deviceId, ...(tenantId ? { tenantId } : {}) },
-        schema: tokenPairSchema,
+        body: { mobile, code: value, deviceId },
+        schema: verifyResponseSchema,
       });
       await setPrefs({ fingerprint: canUseBiometrics && useFingerprint });
-      await useSession.getState().signIn(pair);
-      router.replace('/');
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'TENANT_CHOICE_REQUIRED') {
-        const parsed = tenantChoiceDetailsSchema.safeParse(e.details);
-        if (parsed.success) {
-          setTenants(parsed.data); // keep the code: the 409 does not use it up
-          return;
-        }
+      // TON-62: one business → straight in; otherwise the account screens (invitations, Choose
+      // business, New here) take over.
+      const next = nextAccountRoute(signedIn.session);
+      if (next.kind === 'tenant') {
+        await useSession.getState().signInTo(signedIn, next.tenantId);
+        router.replace('/');
+      } else {
+        await useSession.getState().signIn(signedIn);
+        router.replace(next.href);
       }
-      // Back to the code screen (with resend) — the company picker would be a dead end, since the
-      // code it needs has just been cleared.
-      setTenants(null);
+    } catch (e) {
       setError(messageFor(e));
       setCode('');
     } finally {
@@ -89,7 +82,6 @@ export function VerifyScreen() {
   async function resend() {
     setError(undefined);
     setCode('');
-    setTenants(null);
     try {
       await api('/v1/auth/request-code', {
         method: 'POST',
@@ -101,41 +93,6 @@ export function VerifyScreen() {
     } catch (e) {
       setError(messageFor(e));
     }
-  }
-
-  if (tenants) {
-    return (
-      <Screen>
-        <Brand />
-        <View style={styles.intro}>
-          <Text variant="title" accessibilityRole="header">
-            Which company group?
-          </Text>
-          <Text color="tx2" style={styles.lead}>
-            {maskMobile(mobile)} is set up in more than one group. Choose where to sign in.
-          </Text>
-        </View>
-        <Group>
-          {tenants.map((x) => (
-            <Row
-              key={x.tenantId}
-              accessibilityLabel={x.tenantName}
-              onPress={() => void verify(code, x.tenantId)}
-              disabled={busy}
-            >
-              <Text weight="medium" style={styles.fill}>
-                {x.tenantName}
-              </Text>
-            </Row>
-          ))}
-        </Group>
-        {error ? (
-          <Text color="dgt" accessibilityLiveRegion="assertive" accessibilityRole="alert">
-            {error}
-          </Text>
-        ) : null}
-      </Screen>
-    );
   }
 
   const mm = Math.floor(secondsLeft / 60);

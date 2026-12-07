@@ -14,8 +14,8 @@ import { type AddTruckInput, addTruck } from './trucks.ts';
 import { type Clock, toIso } from './clock.ts';
 import { errorBody } from './errors.ts';
 import type { PushBus } from './notifications.ts';
-import { issueTokens } from './sessions.ts';
-import type { Store } from './store.ts';
+import { isJoinedActive, issueTokens } from './sessions.ts';
+import { type Store, ensurePerson } from './store.ts';
 
 /** A person as the demo "Sign in as" list shows them (mock only; not part of the API). */
 export interface DemoUser {
@@ -187,7 +187,7 @@ export function createControls(deps: {
         const rec = store.state.refreshTokens[refreshToken];
         if (rec && rec.revokedAt === null) {
           rec.revokedAt = toIso(clock.now());
-          dropDevice(store.state, rec.userId, rec.deviceId);
+          for (const u of store.state.users) if (u.personId === rec.personId) dropDevice(store.state, u.id, rec.deviceId);
           store.schedulePersist();
         }
       }),
@@ -222,10 +222,12 @@ export function createControls(deps: {
     signInAs: (userId, deviceId) =>
       enqueue(async () => {
         const now = clock.now();
-        const user = store.state.users.find((u) => u.id === userId);
+        const state = store.state;
+        const user = state.users.find((u) => u.id === userId);
         if (!user || !user.active) throw new Error(`signInAs: no active user ${userId}`);
-        user.lastSeenAt = toIso(now);
-        const pair = issueTokens(store.state, user.id, deviceId, now);
+        // A pending invitation signs in as the person only (no business yet), as the real flow does.
+        const personId = user.personId ?? ensurePerson(state, user.mobile, null, toIso(now)).id;
+        const pair = issueTokens(state, personId, deviceId, isJoinedActive(user) ? user : null, now);
         store.schedulePersist();
         return pair;
       }),

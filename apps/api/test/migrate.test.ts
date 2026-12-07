@@ -1,12 +1,19 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SAMPLE_WORLD } from '@tonnage/shared';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate as drizzleMigrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
 import { migrate } from '../src/db/migrate.ts';
 
 /**
- * Tables with a tenant_id column that are deliberately not under RLS. refresh_tokens is looked up by
- * token hash before the tenant is known (refresh carries no tenant). Keep in step with rls.sql.
+ * Tables with a tenant_id column that are deliberately not under RLS. None since 0009 (refresh tokens
+ * belong to a person). Keep in step with rls.sql.
  */
-const RLS_EXEMPT = ['refresh_tokens'];
+const RLS_EXEMPT: string[] = [];
 
 /** The tenant tables so far, so the catalog check below can never pass vacuously. */
 const TENANT_TABLES = [
@@ -14,7 +21,6 @@ const TENANT_TABLES = [
   'broker_ledger',
   'companies',
   'contact_numbers',
-  'devices',
   'digest_runs',
   'drafts',
   'idempotency_keys',
@@ -136,6 +142,9 @@ describe('migrate', () => {
       'UPDATE(settings)': true,
       'UPDATE(created_at)': false,
       'UPDATE(updated_at)': true,
+      'UPDATE(created_by_person_id)': false,
+      'UPDATE(plan)': false,
+      'UPDATE(trial_ends_at)': false,
     };
     expect(await check()).toEqual(expected);
     // rls.sql re-grants DML on every table each run, then narrows tenants again: still the same.
@@ -199,5 +208,121 @@ describe('migrate', () => {
     const app = new pg.Client({ connectionString: inject('appDatabaseUrl') });
     await app.connect();
     await app.end();
+  });
+});
+
+const MIGRATIONS = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
+const otherDb = (url: string, name: string) => {
+  const u = new URL(url);
+  u.pathname = `/${name}`;
+  return u.toString();
+};
+
+/** A fresh database migrated only up to `lastIdx` (a copy of the migrations with a cut journal). */
+async function databaseAt(name: string, lastIdx: number): Promise<{ owner: string; app: string }> {
+  const owner = otherDb(inject('ownerDatabaseUrl'), name);
+  const app = otherDb(inject('appDatabaseUrl'), name);
+  await withOwner(async (c) => {
+    await c.query(`drop database if exists ${name} with (force)`);
+    await c.query(`create database ${name}`);
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'tonnage-migrations-'));
+  try {
+    cpSync(MIGRATIONS, dir, { recursive: true });
+    const journalPath = join(dir, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { idx: number }[] };
+    journal.entries = journal.entries.filter((e) => e.idx <= lastIdx);
+    writeFileSync(journalPath, JSON.stringify(journal));
+    const client = new pg.Client({ connectionString: owner });
+    await client.connect();
+    try {
+      await drizzleMigrate(drizzle({ client }), { migrationsFolder: dir });
+    } finally {
+      await client.end();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return { owner, app };
+}
+
+describe('migration 0008 (people) on a B4 database', () => {
+  it('links joined users to one person per mobile, leaves invitations unlinked, moves phones and drops refresh tokens', async () => {
+    const db = await databaseAt('tonnage_migrate_0008', 7);
+    const w = SAMPLE_WORLD;
+    const rajesh = w.users.find((u) => u.name === 'Rajesh Agrawal')!;
+    const deepak = w.users.find((u) => u.name === 'Deepak Sahu')!;
+    const other = '019a4b1e-0000-7000-8000-00000000b001';
+    const rajeshInOther = '019a4b1e-0000-7000-8000-00000000b002';
+    const invitedOnly = '019a4b1e-0000-7000-8000-00000000b003';
+    const phone = '019a4b1e-0000-7000-8000-00000000d001';
+    const created = new Date('2026-11-01T00:00:00Z');
+    const later = new Date('2026-11-20T00:00:00Z');
+
+    const c = new pg.Client({ connectionString: db.owner });
+    await c.connect();
+    try {
+      // The B4 seed's org layer (no plants needed here), plus a second business holding Rajesh's
+      // number and an invitation for a number that never signed in anywhere.
+      for (const [id, name] of [[w.tenant.id, w.tenant.name], [other, 'Other Group']]) {
+        await c.query(
+          `insert into tenants (id, name, settings, created_at, updated_at) values ($1, $2, '{}', $3, $3)`,
+          [id, name, created],
+        );
+      }
+      const insertUser = (id: string, tenantId: string, u: { name: string; mobile: string; role: string }, seen: Date | null) =>
+        c.query(
+          `insert into users (id, tenant_id, name, mobile, role, invited_at, last_seen_at, created_at, updated_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $6, $6)`,
+          [id, tenantId, u.name, u.mobile, u.role, created, seen],
+        );
+      for (const u of w.users) await insertUser(u.id, w.tenant.id, u, u.status === 'invited' ? null : created);
+      await insertUser(rajeshInOther, other, { ...rajesh, name: 'Rajesh A.' }, later);
+      await insertUser(invitedOnly, other, { name: 'New Person', mobile: '9899900002', role: 'supervisor' }, null);
+      // The same phone registered in both businesses (B4 kept devices per tenant).
+      await c.query(
+        `insert into devices (id, tenant_id, user_id, last_seen_at, created_at, updated_at)
+         values ($1, $2, $3, $4, $4, $4), ($1, $5, $6, $7, $7, $7)`,
+        [phone, w.tenant.id, rajesh.id, created, other, rajeshInOther, later],
+      );
+      await c.query(
+        `insert into refresh_tokens (id, tenant_id, user_id, device_id, token_hash, expires_at, created_at, updated_at)
+         values (gen_random_uuid(), $1, $2, $3, 'h1', $4, $4, $4)`,
+        [w.tenant.id, rajesh.id, phone, later],
+      );
+
+      await migrate(db.owner, db.app);
+
+      const joinedMobiles = new Set(w.users.filter((u) => u.status !== 'invited').map((u) => u.mobile));
+      const people = await c.query<{ id: string; mobile: string }>('select id, mobile from people');
+      expect(people.rows.map((p) => p.mobile).sort()).toEqual([...joinedMobiles].sort());
+
+      const users = await c.query<{ id: string; mobile: string; person_id: string | null; joined_at: Date | null }>(
+        'select id, mobile, person_id, joined_at from users',
+      );
+      const byId = new Map(users.rows.map((u) => [u.id, u]));
+      const personOf = new Map(people.rows.map((p) => [p.mobile, p.id]));
+      for (const u of w.users.filter((x) => x.status !== 'invited')) {
+        expect(byId.get(u.id)?.person_id, u.name).toBe(personOf.get(u.mobile));
+        expect(byId.get(u.id)?.joined_at?.getTime(), u.name).toBe(created.getTime());
+      }
+      // One person for Rajesh's number across both businesses.
+      expect(byId.get(rajeshInOther)?.person_id).toBe(personOf.get(rajesh.mobile));
+      expect(byId.get(deepak.id)).toMatchObject({ person_id: null, joined_at: null });
+      expect(byId.get(invitedOnly)).toMatchObject({ person_id: null, joined_at: null });
+
+      const devices = await c.query('select id, person_id, last_seen_at from person_devices');
+      expect(devices.rows).toEqual([{ id: phone, person_id: personOf.get(rajesh.mobile), last_seen_at: later }]);
+      expect((await c.query('select * from refresh_tokens')).rows).toEqual([]);
+
+      const tenants = await c.query<{ plan: string; trial_ends_at: Date }>('select plan, trial_ends_at from tenants');
+      for (const t of tenants.rows) {
+        expect(t.plan).toBe('trial');
+        expect(t.trial_ends_at.getTime()).toBe(created.getTime() + 60 * 24 * 3600 * 1000);
+      }
+    } finally {
+      await c.end();
+      await withOwner((o) => o.query('drop database if exists tonnage_migrate_0008 with (force)'));
+    }
   });
 });

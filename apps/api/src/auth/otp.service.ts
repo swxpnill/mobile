@@ -1,14 +1,18 @@
-import type { ErrorCode, TokenPair } from '@tonnage/shared';
-import { and, eq, sql } from 'drizzle-orm';
-import { withTenant, type Db, type Tx } from '../db/client.ts';
-import { devices, otpChallenges, users } from '../db/schema/index.ts';
+import { OTP_SEND_LIMITS, type ErrorCode, type VerifyResponse } from '@tonnage/shared';
+import { and, asc, eq, gte, lt, or } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
+import type { Db, Tx } from '../db/client.ts';
+import { otpChallenges, otpSends } from '../db/schema/index.ts';
 import type { Env } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { createOtpHasher } from './crypto.ts';
 import { newOtpCode, type OtpProvider } from './otp-provider.ts';
+import { ensurePerson, loadSession, touchDevice } from './people.ts';
 import type { Tokens } from './tokens.ts';
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /** Same values as the mock (`mock-api/src/handlers/auth.ts`). Every window is half-open. */
 export const OTP_TTL_MS = 5 * MINUTE;
@@ -20,13 +24,13 @@ export interface VerifyInput {
   mobile: string;
   code: string;
   deviceId: string;
-  tenantId?: string | undefined;
 }
 
 export interface OtpService {
-  /** Records a challenge for any number; texts a code only when an active user has it (Ruling 6). */
-  requestCode(mobile: string, now: number): Promise<{ resendAfterSeconds: number }>;
-  verify(input: VerifyInput, now: number): Promise<TokenPair>;
+  /** Texts a code to any number (anyone may sign up), within the send limits (TON-62). */
+  requestCode(mobile: string, deviceId: string | undefined, now: number): Promise<{ resendAfterSeconds: number }>;
+  /** Signs the person in on the phone: a person token pair and where they can go. */
+  verify(input: VerifyInput, now: number): Promise<VerifyResponse>;
 }
 
 /** A refusal, returned from the transaction so its writes commit, then thrown (Ruling 5). */
@@ -34,10 +38,10 @@ class Refusal {
   constructor(
     readonly status: number,
     readonly code: ErrorCode,
-    readonly details?: unknown,
+    readonly retryAfterSeconds?: number,
   ) {}
   toError(): AppError {
-    return new AppError(this.status, this.code, this.details);
+    return new AppError(this.status, this.code, undefined, this.retryAfterSeconds);
   }
 }
 
@@ -61,19 +65,38 @@ async function lockChallenge(tx: Tx, mobile: string, now: number): Promise<Chall
   return rec;
 }
 
-interface LookupRow extends Record<string, unknown> {
-  tenant_id: string;
-  user_id: string;
-  active: boolean;
-  tenant_name: string;
-}
-
-/** Active users with this mobile across tenants (`auth_lookup_mobile`, before any tenant is set). */
-async function activeAccounts(tx: Tx, mobile: string): Promise<LookupRow[]> {
-  const res = await tx.execute<LookupRow>(
-    sql`select tenant_id, user_id, active, tenant_name from auth_lookup_mobile(${mobile})`,
-  );
-  return res.rows.filter((r) => r.active);
+/**
+ * Seconds until a send limit allows one more, or null when every limit has room. Only unused codes
+ * count (a sign-in clears its number's and phone's sends), against SMS pumping (Task 3 ruling).
+ */
+async function sendLimitWait(tx: Tx, mobile: string, deviceId: string | undefined, now: number): Promise<number | null> {
+  const since = new Date(now - DAY);
+  await tx.delete(otpSends).where(lt(otpSends.sentAt, since));
+  const byNumber = await tx
+    .select({ at: otpSends.sentAt })
+    .from(otpSends)
+    .where(and(eq(otpSends.mobile, mobile), gte(otpSends.sentAt, since)))
+    .orderBy(asc(otpSends.sentAt));
+  const byPhone = deviceId
+    ? await tx
+        .select({ at: otpSends.sentAt })
+        .from(otpSends)
+        .where(and(eq(otpSends.deviceId, deviceId), gte(otpSends.sentAt, since)))
+        .orderBy(asc(otpSends.sentAt))
+    : [];
+  const waits: number[] = [];
+  const check = (sends: { at: Date }[], windowMs: number, limit: number) => {
+    const inWindow = sends.filter((s) => now - s.at.getTime() < windowMs);
+    if (inWindow.length < limit) return;
+    // One more is allowed once enough of the oldest have left the window.
+    const leaving = inWindow[inWindow.length - limit];
+    if (leaving) waits.push(leaving.at.getTime() + windowMs - now);
+  };
+  check(byNumber, HOUR, OTP_SEND_LIMITS.perNumberHour);
+  check(byNumber, DAY, OTP_SEND_LIMITS.perNumberDay);
+  check(byPhone, DAY, OTP_SEND_LIMITS.perDeviceDay);
+  if (waits.length === 0) return null;
+  return Math.max(1, Math.ceil(Math.max(...waits) / 1000));
 }
 
 export function createOtpService(deps: {
@@ -85,35 +108,38 @@ export function createOtpService(deps: {
   const { db, otp, tokens } = deps;
   const hasher = createOtpHasher(deps.env.JWT_SECRET);
 
-  async function requestCode(mobile: string, now: number) {
-    const outcome = await db.transaction(async (tx): Promise<Refusal | { code: string; send: boolean }> => {
+  async function requestCode(mobile: string, deviceId: string | undefined, now: number) {
+    const outcome = await db.transaction(async (tx): Promise<Refusal | { code: string }> => {
       const at = new Date(now);
-      // Identical for known and unknown numbers: a challenge row exists either way.
       await tx
         .insert(otpChallenges)
         .values({ mobile, createdAt: at, updatedAt: at })
         .onConflictDoNothing({ target: otpChallenges.mobile });
+      // The row lock serialises this number's sends, so its limits are counted exactly.
       const rec = await lockChallenge(tx, mobile, now);
       if (!rec) throw new Error('otp challenge row missing after upsert');
       if (rec.lockedUntil !== null) return otpLocked();
       if (rec.issuedAt !== null && now - rec.issuedAt.getTime() < RESEND_AFTER_SECONDS * 1000) {
         return new Refusal(429, 'OTP_RESEND_TOO_SOON');
       }
+      const wait = await sendLimitWait(tx, mobile, deviceId, now);
+      if (wait !== null) return new Refusal(429, 'RATE_LIMITED', wait); // not recorded
+      await tx.insert(otpSends).values({ id: uuidv7(), mobile, deviceId: deviceId ?? null, sentAt: at });
       const code = newOtpCode(deps.env);
       await tx
         .update(otpChallenges)
         .set({ codeHash: hasher.hashCode(mobile, code), issuedAt: at, consumed: false, updatedAt: at })
         .where(eq(otpChallenges.mobile, mobile));
-      return { code, send: (await activeAccounts(tx, mobile)).length > 0 };
+      return { code };
     });
     if (outcome instanceof Refusal) throw outcome.toError();
     // After the commit: the provider is never called while the row is locked.
-    if (outcome.send) await otp.send(mobile, outcome.code);
+    await otp.send(mobile, outcome.code);
     return { resendAfterSeconds: RESEND_AFTER_SECONDS };
   }
 
-  async function verify(input: VerifyInput, now: number): Promise<TokenPair> {
-    const outcome = await db.transaction(async (tx): Promise<Refusal | TokenPair> => {
+  async function verify(input: VerifyInput, now: number): Promise<VerifyResponse> {
+    const outcome = await db.transaction(async (tx): Promise<Refusal | VerifyResponse> => {
       // The row lock serialises concurrent verifies, so no failure is lost (Review Focus 3).
       const rec = await lockChallenge(tx, input.mobile, now);
       if (!rec) return otpInvalid();
@@ -132,46 +158,19 @@ export function createOtpService(deps: {
         return lockedUntil ? otpLocked() : otpInvalid();
       }
 
-      const accounts = await activeAccounts(tx, input.mobile);
-      let account: LookupRow | undefined;
-      if (input.tenantId !== undefined) {
-        account = accounts.find((a) => a.tenant_id === input.tenantId);
-      } else if (accounts.length > 1) {
-        const choices = accounts
-          .map((a) => ({ tenantId: a.tenant_id, tenantName: a.tenant_name }))
-          .sort((a, b) => a.tenantName.localeCompare(b.tenantName));
-        return new Refusal(409, 'TENANT_CHOICE_REQUIRED', choices);
-      } else {
-        account = accounts[0];
-      }
-      if (!account) return otpInvalid();
-      const { tenant_id: tenantId, user_id: userId } = account;
-
-      // Users and devices have RLS: written with the tenant set (ledger ruling P1).
-      return withTenant(tx, tenantId, async (ttx): Promise<Refusal | TokenPair> => {
-        // `activeAccounts` read without a lock. This takes the user row lock (before any refresh
-        // token's, the lock order) and re-checks `active` on the latest row: a deactivation that
-        // committed meanwhile wins, and the code stays unconsumed, as when the lookup finds no one.
-        const seen = await ttx
-          .update(users)
-          .set({ lastSeenAt: at })
-          .where(and(eq(users.id, userId), eq(users.active, true)))
-          .returning({ id: users.id });
-        if (seen.length === 0) return otpInvalid();
-        await ttx
-          .update(otpChallenges)
-          .set({ consumed: true, failures: 0, updatedAt: at })
-          .where(eq(otpChallenges.mobile, input.mobile));
-        // The phone moves to whoever signed in on it (Ruling 9).
-        await ttx
-          .insert(devices)
-          .values({ id: input.deviceId, tenantId, userId, lastSeenAt: at, createdAt: at, updatedAt: at })
-          .onConflictDoUpdate({
-            target: [devices.tenantId, devices.id],
-            set: { userId, lastSeenAt: at, updatedAt: at },
-          });
-        return tokens.issuePair(ttx, { id: userId, tenantId }, input.deviceId, now);
-      });
+      await tx
+        .update(otpChallenges)
+        .set({ consumed: true, failures: 0, updatedAt: at })
+        .where(eq(otpChallenges.mobile, input.mobile));
+      // The code was used: its number's and phone's sends no longer count against the limits.
+      await tx
+        .delete(otpSends)
+        .where(or(eq(otpSends.mobile, input.mobile), eq(otpSends.deviceId, input.deviceId)));
+      // Anyone may sign up: the number's person, created on first sign-in.
+      const person = await ensurePerson(tx, uuidv7(), input.mobile, now);
+      await touchDevice(tx, input.deviceId, person.id, now);
+      const pair = await tokens.issuePair(tx, person.id, input.deviceId, null, now);
+      return { ...pair, session: await loadSession(tx, person, now) };
     });
     if (outcome instanceof Refusal) throw outcome.toError();
     return outcome;

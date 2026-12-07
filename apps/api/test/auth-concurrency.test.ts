@@ -1,8 +1,9 @@
 import { ERROR_MESSAGES, tokenPairSchema } from '@tonnage/shared';
 import { createFakeClock } from '@tonnage/mock-api';
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { eq, isNotNull, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { otpChallenges, refreshTokens } from '../src/db/schema/index.ts';
+import { otpChallenges, people, refreshTokens } from '../src/db/schema/index.ts';
+import { v7 as uuidv7 } from 'uuid';
 import {
   TEST_NOW,
   bearerFor,
@@ -68,7 +69,7 @@ describe('auth under concurrency', () => {
     );
 
     const [a, b] = await raceBehindRowLock(
-      'select 1 from refresh_tokens where user_id = (select id from users where mobile = $1) for update',
+      'select 1 from refresh_tokens where person_id = (select id from people where mobile = $1) for update',
       [RAJESH],
       () => [
         post('refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE }),
@@ -109,60 +110,50 @@ describe('auth under concurrency', () => {
     expect(right.json()).toEqual({ code: 'OTP_LOCKED', message: ERROR_MESSAGES.OTP_LOCKED });
   });
 
-  it('revoke-all cannot miss a token another device is rotating at that moment', async () => {
+  it('revoke-all (deactivating the last business) cannot miss a token another phone is rotating', async () => {
+    const PRIYA = '+919826100013';
+    const priyaId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: PRIYA, name: 'Priya Sharma', role: 'city_staff' });
     const signInOn = async (deviceId: string) => {
-      expect((await post('request-code', { mobile: RAJESH })).statusCode).toBe(200);
-      const res = await post('verify', { mobile: RAJESH, code: '123456', deviceId });
+      expect((await post('request-code', { mobile: PRIYA, deviceId })).statusCode).toBe(200);
+      const res = await post('verify', { mobile: PRIYA, code: '123456', deviceId });
       return tokenPairSchema.parse(res.json());
     };
-    const phone = await signInOn(DEVICE);
-    expect((await post('refresh', { refreshToken: phone.refreshToken, deviceId: DEVICE })).statusCode).toBe(200);
-    clock.advance(30_000);
+    await signInOn(DEVICE);
+    clock.advance(31_000);
     const tablet = await signInOn(DEVICE_B);
-    clock.advance(1_000); // the phone's old token is now past its grace window
+    const owner = await bearerFor(t, tenantId, ownerId);
 
-    // Stage 1: the tablet's rotation starts first and is held on the user row. (Without the user
-    // lock it would get further: its new token inserted but uncommitted, its old row locked, blocked
-    // in the foreign-key check.) Stage 2: the stolen phone token is replayed, triggering revoke-all.
-    const [rotation, reuse] = await raceBehindRowLock(
-      'select 1 from users where mobile = $1 for update',
-      [RAJESH],
-      () => [post('refresh', { refreshToken: tablet.refreshToken, deviceId: DEVICE_B })],
-      () => [post('refresh', { refreshToken: phone.refreshToken, deviceId: DEVICE })],
+    // Stage 1: the tablet's rotation waits on Priya's person row. Stage 2: her deactivation (her only
+    // business, so every refresh token of hers goes) queues on the same row.
+    const [rotation, deactivate] = await raceBehindRowLock(
+      'select 1 from people where mobile = $1 for update',
+      [PRIYA],
+      () => [post('refresh', { refreshToken: tablet.refreshToken, deviceId: DEVICE_B, tenantId })],
+      () => [t.app.inject({ method: 'POST', url: `/v1/users/${priyaId}/deactivate`, headers: owner })],
     );
-    expect(reuse?.statusCode).toBe(401);
+    expect(deactivate?.statusCode).toBe(200);
     expect([200, 401]).toContain(rotation?.statusCode);
-    // Whichever ran first, theft detection leaves this person no live refresh token.
     expect(await t.ownerDb.select().from(refreshTokens).where(isNull(refreshTokens.revokedAt))).toEqual([]);
   });
 
-  it('a sign-in racing a deactivation that commits first → 401 OTP_INVALID and no live refresh token', async () => {
-    const PRIYA = '+919826100013';
-    const priyaId = await ownerInsertUser(t.ownerDb, tenantId, {
-      mobile: PRIYA,
-      name: 'Priya Sharma',
-      role: 'city_staff',
-    });
-    expect((await post('request-code', { mobile: PRIYA })).statusCode).toBe(200);
-    const owner = await bearerFor(t, tenantId, ownerId);
+  it('two verifies of one new number at once → one 200, one 401, one person', async () => {
+    const NEW = '+919899900001';
+    expect((await post('request-code', { mobile: NEW })).statusCode).toBe(200);
+    const results = await Promise.all([
+      post('verify', { mobile: NEW, code: '123456', deviceId: DEVICE }),
+      post('verify', { mobile: NEW, code: '123456', deviceId: DEVICE_B }),
+    ]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 401]);
+    expect(await t.ownerDb.select().from(people).where(eq(people.mobile, NEW))).toHaveLength(1);
+  });
 
-    // Stage 1: the owner's deactivation queues on Priya's row first. Stage 2: her verify has already
-    // read her as active (no lock yet) and queues behind it on the same row. The deactivation commits
-    // first; the verify must notice, not issue a token to someone no longer active.
-    const [deactivate, verify] = await raceBehindRowLock(
-      'select 1 from users where id = $1 for update',
-      [priyaId],
-      () => [t.app.inject({ method: 'POST', url: `/v1/users/${priyaId}/deactivate`, headers: owner })],
-      () => [post('verify', { mobile: PRIYA, code: '123456', deviceId: DEVICE })],
-    );
-    expect(deactivate?.statusCode).toBe(200);
-    expect(verify?.statusCode).toBe(401);
-    expect(verify?.json()).toEqual({ code: 'OTP_INVALID', message: ERROR_MESSAGES.OTP_INVALID });
-    expect(
-      await t.ownerDb
-        .select()
-        .from(refreshTokens)
-        .where(and(eq(refreshTokens.userId, priyaId), isNull(refreshTokens.revokedAt))),
-    ).toEqual([]);
+  it('the person row is created once even when two transactions ensure it at the same moment', async () => {
+    const NEW = '+919899900002';
+    const ensure = (id: string) =>
+      t.db.$client.query<{ id: string }>('select id from auth_ensure_person($1, $2, $3)', [id, NEW, new Date(TEST_NOW)]);
+    const [a, b] = await Promise.all([ensure(uuidv7()), ensure(uuidv7())]);
+    expect(a.rows[0]?.id).toBeDefined();
+    expect(a.rows[0]?.id).toBe(b.rows[0]?.id);
+    expect(await t.ownerDb.select().from(people).where(eq(people.mobile, NEW))).toHaveLength(1);
   });
 });

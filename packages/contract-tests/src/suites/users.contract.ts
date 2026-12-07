@@ -12,6 +12,7 @@ import {
   expectError,
   expectOk,
   newKey,
+  personSignIn,
   signIn,
   tokenFor,
   useTarget,
@@ -366,11 +367,14 @@ export function register(factory: TargetFactory): void {
         );
       });
 
-      it('Deepak status invited; after he signs in → active', async () => {
+      it('Deepak status invited; signing in alone keeps it invited; accepting → active', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rajesh);
         expect((await userById(t, owner, PEOPLE.deepak.id)).status).toBe('invited');
-        await signIn(t, PEOPLE.deepak.mobile);
+        const deepak = await personSignIn(t, PEOPLE.deepak.mobile);
+        expect((await userById(t, owner, PEOPLE.deepak.id)).status).toBe('invited');
+        expect(deepak.session.invitations.map((i) => i.id)).toEqual([PEOPLE.deepak.id]);
+        await call(t, 'POST', `/v1/invitations/${PEOPLE.deepak.id}/accept`, { token: deepak.accessToken });
         expect((await userById(t, owner, PEOPLE.deepak.id)).status).toBe('active');
       });
 

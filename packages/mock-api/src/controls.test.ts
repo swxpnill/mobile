@@ -100,7 +100,14 @@ describe('controls', () => {
       deviceId: device,
     });
     expect(v.status).toBe(200);
-    const token = (v.body as { accessToken: string }).accessToken;
+    const entered = await api.transport.request({
+      method: 'POST',
+      path: '/v1/session/tenant',
+      headers: { authorization: `Bearer ${(v.body as { accessToken: string }).accessToken}` },
+      body: { tenantId: t.tenantId },
+    });
+    expect(entered.status).toBe(200);
+    const token = (entered.body as { accessToken: string }).accessToken;
     const companies = await api.transport.request({
       method: 'GET',
       path: '/v1/companies',

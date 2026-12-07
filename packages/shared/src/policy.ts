@@ -7,7 +7,7 @@ export const ACTIONS = [
   'weighment.capture', 'weighment.correct', 'rejections.manage',
   'dispatch.view', 'dispatch.approve', 'tasks.view', 'masters.manage', 'import.run', 'broker.pay',
   'reports.view', 'reports.doneToday', 'money.view',
-  'users.manage', 'companies.manage', 'settings.manage', 'self.view',
+  'users.manage', 'companies.manage', 'settings.manage', 'self.view', 'me.leave',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -16,10 +16,10 @@ const ALLOWED: Record<Role, ReadonlySet<Action>> = {
   city_staff: new Set<Action>([
     'order.create', 'order.edit', 'order.duplicate', 'order.shortClose', 'order.view',
     'truck.assign', 'truck.edit', 'truck.cancel', 'dispatch.view', 'dispatch.approve', 'weighment.correct', 'masters.manage',
-    'import.run', 'broker.pay', 'reports.view', 'money.view', 'self.view',
+    'import.run', 'broker.pay', 'reports.view', 'money.view', 'self.view', 'me.leave',
   ]),
-  plant_head: new Set<Action>(['order.view', 'dispatch.view', 'self.view']),
-  supervisor: new Set<Action>(['weighment.capture', 'tasks.view', 'reports.doneToday', 'self.view']),
+  plant_head: new Set<Action>(['order.view', 'dispatch.view', 'self.view', 'me.leave']),
+  supervisor: new Set<Action>(['weighment.capture', 'tasks.view', 'reports.doneToday', 'self.view', 'me.leave']),
 };
 
 export function can(role: Role, action: Action): boolean {

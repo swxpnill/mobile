@@ -128,7 +128,7 @@ describe('verify', () => {
     expect((await getDevicePrefs()).fingerprint).toBe(false);
   });
 
-  it('a number in two company groups asks which one, then signs in to the choice', async () => {
+  it('a number with a pending invitation signs in as the person and goes to the invitations (TON-62)', async () => {
     const other = await mock.fixtures.createTenant('Bansal Metals');
     // Bansal's owner invites Rajesh's number.
     await mock.transport.request({
@@ -147,20 +147,28 @@ describe('verify', () => {
         deviceId: '019a4c00-00ff-7000-8000-00000000000b',
       },
     });
-    await mock.transport.request({
+    // The owner enters Bansal (TON-62: verify signs in the person only).
+    const entered = await mock.transport.request({
+      method: 'POST',
+      path: '/v1/session/tenant',
+      headers: { authorization: `Bearer ${(owner.body as { accessToken: string }).accessToken}` },
+      body: { tenantId: other.tenantId },
+    });
+    const invited = await mock.transport.request({
       method: 'POST',
       path: '/v1/users',
       headers: {
-        authorization: `Bearer ${(owner.body as { accessToken: string }).accessToken}`,
+        authorization: `Bearer ${(entered.body as { accessToken: string }).accessToken}`,
         'idempotency-key': 'k1',
       },
       body: { name: 'Rajesh A', mobile: '9826100012', role: 'city_staff', plantIds: [] },
     });
+    expect(invited.status).toBe(201);
 
     await wrap(<VerifyScreen />);
     await fireEvent.changeText(screen.getByLabelText('One-time code'), '123456');
-    expect(await screen.findByText('Which company group?')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Bansal Metals' }));
-    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/invitations'));
+    expect(useSession.getState().status).toBe('person');
+    expect(useSession.getState().tenantId).toBeUndefined();
   });
 });

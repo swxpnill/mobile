@@ -19,6 +19,7 @@ import {
   type UnitBasis,
   type VehicleRequestChannel,
 } from '@tonnage/shared';
+import { v7 } from 'uuid';
 import { type Clock, toIso } from './clock.ts';
 import { errorMessage } from './errors.ts';
 
@@ -26,7 +27,8 @@ import { errorMessage } from './errors.ts';
  * Bump when the shape of `MockState` changes; older snapshots are discarded for the seed, except
  * the previous version, which `parseSnapshot` migrates.
  */
-export const SNAPSHOT_VERSION = 6;
+/** v7 (TON-62): people and person tokens; older snapshots are dropped and the demo re-seeds. */
+export const SNAPSHOT_VERSION = 7;
 export const DEFAULT_STORAGE_KEY = 'tonnage.mockState';
 const PERSIST_DEBOUNCE_MS = 250;
 
@@ -43,6 +45,8 @@ export interface TenantRec {
   createdAt: string;
   /** IST date of the last aged-orders digest (F5 Ruling 6). */
   lastDigestDate?: string;
+  /** The person who created it with sign-up (null for seeded and fixture tenants). */
+  createdByPersonId?: string | null;
 }
 export interface CompanyRec {
   id: string;
@@ -78,9 +82,29 @@ export interface UserRec {
   version: number;
   preferences: { unitBasis: UnitBasis };
   invitedAt: string;
+  /** Last time this membership was entered (session/tenant, refresh into it); "Last used". */
   lastSeenAt: string | null;
+  /** The person this membership belongs to; null while it is a pending invitation. */
+  personId: string | null;
+  joinedAt: string | null;
+  declinedAt: string | null;
+  /** The user who sent (or last re-sent) the invitation. */
+  invitedBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+/** One per mobile number, across every business (TON-62). */
+export interface PersonRec {
+  id: string;
+  mobile: string;
+  name: string | null;
+  createdAt: string;
+}
+/** One OTP send, kept a day for the send limits. */
+export interface OtpSendRec {
+  mobile: string;
+  deviceId: string | null;
+  at: string;
 }
 /** Per-mobile OTP state (kept for unknown numbers too, so responses never reveal existence). */
 export interface OtpRec {
@@ -89,13 +113,16 @@ export interface OtpRec {
   failures: number;
   lockedUntil: string | null;
 }
+/** A person token has `userId: null`; a tenant token names the membership. */
 export interface AccessTokenRec {
-  userId: string;
+  personId: string;
+  userId: string | null;
   deviceId: string;
   expiresAt: string;
 }
+/** Refresh tokens belong to a person on one phone; the business is named at each refresh. */
 export interface RefreshTokenRec {
-  userId: string;
+  personId: string;
   deviceId: string;
   expiresAt: string;
   revokedAt: string | null;
@@ -392,6 +419,8 @@ export interface MockState {
   companies: CompanyRec[];
   plants: PlantRec[];
   users: UserRec[];
+  people: PersonRec[];
+  otpSends: OtpSendRec[];
   otp: Record<string, OtpRec>;
   accessTokens: Record<string, AccessTokenRec>;
   refreshTokens: Record<string, RefreshTokenRec>;
@@ -425,6 +454,8 @@ export function emptyState(): MockState {
     companies: [],
     plants: [],
     users: [],
+    people: [],
+    otpSends: [],
     otp: {},
     accessTokens: {},
     refreshTokens: {},
@@ -469,6 +500,8 @@ export function seedState(clock: Clock): MockState {
     s.plants.push({ ...p, tenantId, active: true, version: 1, createdAt: now, updatedAt: now });
   }
   for (const u of w.users) {
+    const joined = u.status !== 'invited';
+    const personId = joined ? ensurePerson(s, u.mobile, u.name, now).id : null;
     s.users.push({
       id: u.id,
       tenantId,
@@ -480,7 +513,11 @@ export function seedState(clock: Clock): MockState {
       version: 1,
       preferences: { unitBasis: 'mt' },
       invitedAt: now,
-      lastSeenAt: u.status === 'invited' ? null : now,
+      lastSeenAt: joined ? now : null,
+      personId,
+      joinedAt: joined ? now : null,
+      declinedAt: null,
+      invitedBy: joined ? null : w.ids.users.rajesh,
       createdAt: now,
       updatedAt: now,
     });
@@ -514,6 +551,15 @@ function seedMasters(s: MockState, tenantId: string, now: string): void {
   }
 }
 
+/** The person for a mobile, created (with `name`) when there is none yet. */
+export function ensurePerson(s: MockState, mobile: string, name: string | null, now: string): PersonRec {
+  const found = s.people.find((p) => p.mobile === mobile);
+  if (found) return found;
+  const rec: PersonRec = { id: v7(), mobile, name, createdAt: now };
+  s.people.push(rec);
+  return rec;
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -527,11 +573,6 @@ export function parseSnapshot(raw: string | null): MockState | null {
     return null;
   }
   if (!isObj(v)) return null;
-  // v6 (Request vehicle): a v5 snapshot starts with no vehicle requests.
-  if (v.schemaVersion === 5) {
-    v.vehicleRequests ??= [];
-    v.schemaVersion = SNAPSHOT_VERSION;
-  }
   if (v.schemaVersion !== SNAPSHOT_VERSION) return null;
   // Added within v4: a snapshot saved before it has none yet.
   v.truckTombstones ??= [];
@@ -547,6 +588,8 @@ export function parseSnapshot(raw: string | null): MockState | null {
     'companies',
     'plants',
     'users',
+    'people',
+    'otpSends',
     'activity',
     'parties',
     'products',

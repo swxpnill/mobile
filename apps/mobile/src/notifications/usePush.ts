@@ -6,7 +6,7 @@ import { api } from '../api/client';
 import { useDisplayBasis, useMe } from '../api/hooks/me';
 import { refreshNotifications } from '../api/hooks/notifications';
 import { getTransport } from '../api/transport';
-import { onSignOut, useSession } from '../auth/session';
+import { onSignOut, onTenantChange, useSession } from '../auth/session';
 import { requestSync } from '../offline/useSync';
 import { localData, showLocal } from './localNotify';
 import { openNotificationLink } from './openLink';
@@ -14,9 +14,8 @@ import { dismissWelcome } from '../onboarding/tourStore';
 import { ensurePermission } from './permission';
 import { getPushChannel } from './pushChannel';
 
-// Sign-out says goodbye with the old credentials, in the background (F5 Ruling 7). The server
-// also drops the phone when the session is revoked, so an offline sign-out loses nothing.
-onSignOut(({ accessToken, deviceId }) => {
+/** Stops a business pushing to this phone, with that business's token, in the background. */
+function goodbye({ accessToken, deviceId }: { accessToken: string | undefined; deviceId: string }): void {
   if (!accessToken || !deviceId) return;
   void getTransport()
     .then((t) =>
@@ -27,7 +26,14 @@ onSignOut(({ accessToken, deviceId }) => {
       }),
     )
     .catch(() => undefined);
-});
+}
+
+// Sign-out says goodbye with the old credentials, in the background (F5 Ruling 7). The server
+// also drops the phone when the session is revoked, so an offline sign-out loses nothing.
+onSignOut(goodbye);
+// Switching business (TON-62): the old business stops pushing here; the new identity re-registers
+// below (the effect re-runs on every identity change).
+onTenantChange(goodbye);
 
 /**
  * Push for the signed-in person (F5 Task 6): registers this phone, shows alerts as phone

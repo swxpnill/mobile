@@ -9,6 +9,7 @@ import { demoToolsEnabled } from '../api/demo';
 import { Group, MenuRow, Screen, SectionLabel } from '../ui';
 import { ProfileCard } from './ProfileCard';
 import { SignOutRow } from './SignOutRow';
+import { SwitchBusinessRow } from './account/SwitchBusinessRow';
 
 /**
  * Canvas "More menu". Sections follow the shared policy, so each role sees what it may use:
@@ -155,6 +156,7 @@ export function MoreScreen() {
           value={`v${Constants.expoConfig?.version ?? '1.0.0'}`}
           onPress={() => router.push('/design-kit')}
         />
+        <SwitchBusinessRow />
         <SignOutRow />
       </Group>
     </Screen>

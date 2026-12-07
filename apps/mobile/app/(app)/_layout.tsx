@@ -19,6 +19,8 @@ export default function AppLayout() {
   usePush();
   useVehicleRequestFlusher();
   if (status === 'signedOut') return <Redirect href="/sign-in" />;
+  // Back to choosing a business (left, removed, or Switch business): the entry routes the person.
+  if (status === 'person') return <Redirect href="/" />;
   return (
     <View style={styles.fill}>
       {/* Welcome, intro, tours and tips (canvas 41–46) over everything signed in; toasts stay on top. */}

@@ -73,3 +73,26 @@ export function setDevicePrefs(patch: Partial<DevicePrefs>): Promise<DevicePrefs
     return next;
   });
 }
+
+/** personId → the business they last entered on this phone (TON-62: Choose business, cold start). */
+export const LAST_TENANT_KEY = 'tonnage.lastTenant';
+
+async function lastTenants(): Promise<Record<string, string>> {
+  try {
+    const raw: unknown = JSON.parse((await AsyncStorage.getItem(LAST_TENANT_KEY)) ?? '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+export async function getLastTenant(personId: string): Promise<string | undefined> {
+  return (await lastTenants())[personId];
+}
+
+export async function setLastTenant(personId: string, tenantId: string): Promise<void> {
+  const all = await lastTenants();
+  all[personId] = tenantId;
+  await AsyncStorage.setItem(LAST_TENANT_KEY, JSON.stringify(all));
+}

@@ -47,11 +47,14 @@ const FILTERED = [
   '/v1/orders?status=partly_dispatched&q=Shubham',
   '/v1/orders?status=all&aged=false&sort=oldest&limit=5',
 ];
-const allowed = (role: Role, r: RouteTableEntry) => r.public === true || (r.action !== undefined && can(role, r.action));
+const allowed = (role: Role, r: RouteTableEntry) =>
+  r.public === true || r.person === true || (r.action !== undefined && can(role, r.action));
 
 describe('money leak', () => {
   it('walks the GET routes of M1 and M2', () => {
-    expect(gets.map(name)).toEqual(expect.arrayContaining(['GET /v1/home', 'GET /v1/orders', 'GET /v1/orders/:id', 'GET /v1/orders/:id/activity']));
+    expect(gets.map(name)).toEqual(
+      expect.arrayContaining(['GET /v1/home', 'GET /v1/orders', 'GET /v1/orders/:id', 'GET /v1/orders/:id/activity', 'GET /v1/session']),
+    );
   });
 
   it('B4: the walk covers the notifications, which hold a real dispatch row for the plant head, with no money key', async () => {

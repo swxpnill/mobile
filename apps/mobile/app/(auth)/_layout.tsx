@@ -5,5 +5,7 @@ import { useSession } from '../../src/auth/session';
 export default function AuthLayout() {
   const status = useSession((s) => s.status);
   if (status === 'signedIn') return <Redirect href="/home" />;
+  // Signed in without a business (TON-62): the entry picks the account screen.
+  if (status === 'person') return <Redirect href="/" />;
   return <Stack screenOptions={{ headerShown: false }} />;
 }

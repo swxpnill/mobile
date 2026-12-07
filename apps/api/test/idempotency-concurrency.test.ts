@@ -1,6 +1,5 @@
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTokens } from '../src/auth/tokens.ts';
 import { companies } from '../src/db/schema/index.ts';
 import { AppError } from '../src/http/errors.ts';
 import { defineRoute } from '../src/http/route.ts';
@@ -9,7 +8,7 @@ import {
   closeTestApps,
   ownerInsertTenant,
   ownerInsertUser,
-  testEnv,
+  bearerFor,
   type TestApp,
 } from './helpers.ts';
 import { gate } from './support/gate.ts';
@@ -29,12 +28,7 @@ describe('idempotency under concurrency', () => {
     await t.reset();
     const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
     const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9826100012', name: 'Rajesh Agrawal' });
-    const { token } = await createTokens(testEnv().JWT_SECRET).issueAccess(
-      { id: ownerId, tenantId },
-      uuidv7(),
-      t.clock.now(),
-    );
-    headers = { authorization: `Bearer ${token}`, 'idempotency-key': 'same-key' };
+    headers = { ...(await bearerFor(t, tenantId, ownerId)), 'idempotency-key': 'same-key' };
     runs = 0;
     firstRun = gate();
     failFirst = false;

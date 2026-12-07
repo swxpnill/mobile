@@ -245,7 +245,8 @@ describe('push devices (B4 Task 2, Review Focus 5)', () => {
     await register(U.ravi, DEVICE_A, 'ExponentPushToken[aaa]');
     await withTenant(t.db, T, async (tx) => {
       const { createTokens } = await import('../src/auth/tokens.ts');
-      await createTokens('test-secret-test-secret-test-secret-0123').revokeAllForUser(tx, U.ravi, t.clock.now());
+      const [ravi] = await t.ownerDb.select({ personId: users.personId }).from(users).where(eq(users.id, U.ravi));
+      await createTokens('test-secret-test-secret-test-secret-0123').revokeAllForPerson(tx, ravi!.personId!, t.clock.now());
     });
     expect(await devices()).toEqual([]);
   });

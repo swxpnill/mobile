@@ -30,6 +30,7 @@ import { rejectionRoutes } from './routes/rejections.ts';
 import { truckRoutes } from './routes/trucks.ts';
 import { vehicleRequestRoutes } from './routes/vehicleRequests.ts';
 import { supervisorRoutes } from './routes/supervisor.ts';
+import { sessionRoutes } from './routes/session.ts';
 import { userRoutes } from './routes/users.ts';
 
 export interface AppDeps {
@@ -76,8 +77,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const routeUrl = request.routeOptions.url;
     request.log.info(
       {
-        tenantId: request.auth?.claims.tenantId ?? null,
-        userId: request.auth?.claims.userId ?? null,
+        tenantId: request.auth?.claims.kind === 'tenant' ? request.auth.claims.tenantId : null,
+        userId: request.auth?.claims.kind === 'tenant' ? request.auth.claims.userId : null,
         route: routeUrl === undefined ? null : `${request.method} ${routeUrl}`,
         status: reply.statusCode,
         ms: Math.round(reply.elapsedTime),
@@ -102,6 +103,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(settingsRoutes, { prefix: '/v1' });
   await app.register(meRoutes, { prefix: '/v1' });
   await app.register(userRoutes({ tokens }), { prefix: '/v1' });
+  await app.register(sessionRoutes({ tokens }), { prefix: '/v1' });
   await app.register(partyRoutes, { prefix: '/v1' });
   await app.register(productRoutes, { prefix: '/v1' });
   await app.register(draftRoutes, { prefix: '/v1' });

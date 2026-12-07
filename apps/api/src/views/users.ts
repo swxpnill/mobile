@@ -1,17 +1,27 @@
-import type { Me, User } from '@tonnage/shared';
+import { membershipStatus, type Me, type User } from '@tonnage/shared';
 import type { users } from '../db/schema/index.ts';
 import type { AuthedUser } from '../http/auth-hook.ts';
 
 type UserRow = typeof users.$inferSelect;
 
-/** `inactive` if not active; else `invited` until the person first signs in; else `active`. */
-export function userStatus(u: Pick<UserRow, 'active' | 'lastSeenAt'>): User['status'] {
-  if (!u.active) return 'inactive';
-  return u.lastSeenAt === null ? 'invited' : 'active';
+/** The membership's status at `now` (shared `membershipStatus`: derived, never stored). */
+export function userStatus(
+  u: Pick<UserRow, 'active' | 'joinedAt' | 'declinedAt' | 'invitedAt'>,
+  now: number,
+): User['status'] {
+  return membershipStatus(
+    {
+      active: u.active,
+      joinedAt: u.joinedAt?.toISOString() ?? null,
+      declinedAt: u.declinedAt?.toISOString() ?? null,
+      invitedAt: u.invitedAt.toISOString(),
+    },
+    now,
+  );
 }
 
 /** A user row and its plant ids as `userSchema`. */
-export function toUser(u: UserRow, plantIds: readonly string[]): User {
+export function toUser(u: UserRow, plantIds: readonly string[], now: number): User {
   return {
     id: u.id,
     name: u.name,
@@ -19,7 +29,7 @@ export function toUser(u: UserRow, plantIds: readonly string[]): User {
     role: u.role,
     plantIds: [...plantIds],
     active: u.active,
-    status: userStatus(u),
+    status: userStatus(u, now),
     version: u.version,
   };
 }

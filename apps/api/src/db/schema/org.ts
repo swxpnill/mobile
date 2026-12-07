@@ -8,13 +8,18 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { tenantId, timestamps } from './columns.ts';
+import { tenantId, timestamps, tstz } from './columns.ts';
 
 /** No RLS: read by id only, from auth and the pipeline. */
 export const tenants = pgTable('tenants', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   settings: jsonb('settings').notNull(),
+  /** Who created it with sign-up; null for seeded and provisioned tenants. */
+  createdByPersonId: uuid('created_by_person_id'),
+  /** Stored now, enforced later (TON-62 §8). */
+  plan: text('plan').notNull().default('trial'),
+  trialEndsAt: tstz('trial_ends_at'),
   ...timestamps,
 });
 

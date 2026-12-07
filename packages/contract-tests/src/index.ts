@@ -17,6 +17,7 @@ import { register as settings } from './suites/settings.contract.ts';
 import { register as users } from './suites/users.contract.ts';
 import { register as notifications } from './suites/notifications.contract.ts';
 import { register as vehicleRequests } from './suites/vehicle-requests.contract.ts';
+import { register as identity } from './suites/identity.contract.ts';
 
 export type { ContractFixtures, ContractTarget, TargetFactory } from './harness.ts';
 
@@ -40,6 +41,7 @@ export const CONTRACT_SUITES: readonly ((factory: TargetFactory) => void)[] = [
   ledger,
   reports,
   notifications,
+  identity,
 ];
 
 /** The M1 suites (B1): sign-in, the request pipeline, companies and plants, users, /me, settings. */
@@ -67,6 +69,9 @@ export const M3_SUITES: readonly ((factory: TargetFactory) => void)[] = [
 
 /** The M4 suites (B4): broker money, the seven reports, notifications. */
 export const M4_SUITES: readonly ((factory: TargetFactory) => void)[] = [ledger, reports, notifications];
+
+/** The M5 suites (TON-62 PR 1): people, sign-up, businesses, invitations and switching business. */
+export const M5_SUITES: readonly ((factory: TargetFactory) => void)[] = [identity];
 
 /** Declares the given suites against the target the factory builds. */
 export function registerSuites(

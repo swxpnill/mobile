@@ -172,14 +172,12 @@ describe('store', () => {
     expect(parseSnapshot(JSON.stringify({ ...old, truckTombstones: 'x' }))).toBeNull();
   });
 
-  it('a version 5 snapshot (before vehicle requests) loads as version 6 with none', () => {
-    const old: Record<string, unknown> = { ...seedState(createFakeClock(START)), schemaVersion: 5 };
-    delete old.vehicleRequests;
-    const parsed = parseSnapshot(JSON.stringify(old));
-    expect(parsed?.schemaVersion).toBe(6);
-    expect(parsed?.vehicleRequests).toEqual([]);
-    expect(parsed?.users).toHaveLength(8);
-    expect(parseSnapshot(JSON.stringify({ ...old, schemaVersion: 4 }))).toBeNull();
+  it('a snapshot from before people (v6 or older) is dropped, so the demo re-seeds', () => {
+    const old = { ...seedState(createFakeClock(START)), schemaVersion: 6 };
+    expect(parseSnapshot(JSON.stringify(old))).toBeNull();
+    expect(parseSnapshot(JSON.stringify({ ...old, schemaVersion: 5 }))).toBeNull();
+    const fresh = seedState(createFakeClock(START));
+    expect(parseSnapshot(JSON.stringify(fresh))?.people).toHaveLength(7); // everyone but Deepak, who is invited
   });
 
   it('TON-57: a truck saved before approval existed was weighed when it was dispatched', () => {

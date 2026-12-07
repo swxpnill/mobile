@@ -3,12 +3,9 @@ import {
   apiErrorBodySchema,
   metaSchema,
   requestCodeResponseSchema,
-  tenantChoiceDetailsSchema,
   validationDetailsSchema,
 } from '../index.ts';
 
-const T1 = '019a4c00-0000-7000-8000-000000000001';
-const T2 = '019a4c00-0000-7000-8000-000000000002';
 
 describe('response schemas', () => {
   it('apiErrorBodySchema accepts { code, message, details? } with a known code only', () => {
@@ -30,17 +27,6 @@ describe('response schemas', () => {
     expect(validationDetailsSchema.safeParse([{ path: 'code', message: 'x' }]).success).toBe(false);
   });
 
-  it('tenantChoiceDetailsSchema lists tenants by id and name', () => {
-    const d = [
-      { tenantId: T1, tenantName: 'Agrawal Group' },
-      { tenantId: T2, tenantName: 'Bansal Metals' },
-    ];
-    expect(tenantChoiceDetailsSchema.parse(d)).toEqual(d);
-    expect(tenantChoiceDetailsSchema.safeParse(d.slice(0, 1)).success).toBe(false); // no choice with one
-    expect(tenantChoiceDetailsSchema.safeParse([{ tenantId: 'x', tenantName: 'A' }]).success).toBe(
-      false,
-    );
-  });
 
   it('requestCodeResponseSchema and metaSchema', () => {
     expect(requestCodeResponseSchema.parse({ resendAfterSeconds: 30 })).toEqual({
