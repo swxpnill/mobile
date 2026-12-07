@@ -1,6 +1,6 @@
 # TON-62 PR 2: Quick unlock with the phone's own lock — design
 
-Status: draft for approval (2026-12-07). Replaces the PIN-first design of screens 56–60 on the TON-62 card and decision D3 of `docs/superpowers/plans/signup-fresh-start.md` (D3 now applies only to the fallback Tonnage PIN).
+Status: approved (2026-12-07), with sync while locked (§5.6, §7.1). Replaces the PIN-first design of screens 56–60 on the TON-62 card and decision D3 of `docs/superpowers/plans/signup-fresh-start.md` (D3 now applies only to the fallback Tonnage PIN).
 
 ## 1. Intent
 
@@ -15,7 +15,8 @@ The owner's decision (2026-12-07): **Tonnage unlocks the way the phone unlocks.*
 ### Goals
 
 1. A signed-in person reopens Tonnage with one face, fingerprint or phone-PIN check. There is no OTP, and it works offline.
-2. No network call, and no read of the refresh token, before a successful unlock.
+2. No network call for the app, and no read of the refresh token by the app, before a successful unlock. The one exception is the sync-only path (§5.6), which never reaches the screens.
+2a. A supervisor's saved weighments keep syncing while Tonnage is locked, using a **sync-only token** the server limits to the sync routes (§7.1).
 3. Auto-lock after the app has been in the background for the chosen time (default 5 minutes).
 4. Owner and city staff can't use Tonnage on a phone without a screen lock.
 5. "Confirm it's you" before risky actions, for owner and city staff.
@@ -138,7 +139,12 @@ The OTP itself counts as the unlock for that run (no prompt straight after it).
 
 ### 5.6 What runs while locked
 
-- **Background sync** (`tonnage-sync` task, foreground 60 s loop): it needs an access token. While `locked`, the foreground loop pauses. The background task already runs only "while signed in", and `locked` with no token in memory means it skips. The device store (outbox) persists, so nothing is lost; it syncs after unlock. This is a deliberate trade-off: a supervisor's queued weighments wait for the next unlock rather than leaving while the phone sits locked in a pocket.
+- **Sync keeps running while locked** (owner's decision, 2026-12-07), for people who capture weights (`weighment.capture`: supervisors). It runs through a separate, least-privilege path:
+  - The sync engine (foreground 60 s loop, `tonnage-sync` background task, silent `sync` push) asks `syncAuth.getSyncToken()` instead of the session. While unlocked, that's the normal access token. While locked, `syncAuth` reads the refresh token itself and calls `POST /v1/auth/refresh` with `scope: 'sync'`. The server answers with a rotated refresh token (written back to SecureStore as usual) and a **sync-scoped access token** (15 minutes), held in a private module variable that the session store, screens and query client never see.
+  - The server accepts a sync-scoped token only on routes marked `sync: true`: `POST /v1/weighments/sync` and `GET /v1/supervisor/tasks`. Everything else returns `401 SCOPE` (§7.1). So even a bug in the app can't use it to read orders, money or people.
+  - The app's screens, the query cache and every other hook stay locked. The lock screen shows nothing synced.
+  - People without `weighment.capture` (owner, city staff, plant head) don't sync while locked: they have no outbox. Their path is never taken (checked by the stored role; the server enforces it again, and a sync-scope refresh for a person with no capture membership in the business is `403`).
+  - Refresh rotation is shared with the unlocked path through the existing single-flight `inflight` promise and `epoch` guard, so a locked-sync refresh and an unlock happening together never both rotate the same token (that would trip reuse detection).
 - **Push notifications** are still shown by Android (their text is already written to show nothing sensitive). Tapping one opens the lock first, then the deep link (the existing `dismissWelcome` path plus a pending-link holder).
 - **Deep links** wait behind the lock the same way.
 - **Back button** is swallowed by the lock screen (exists today).
@@ -163,7 +169,7 @@ The OTP itself counts as the unlock for that run (no prompt straight after it).
 - Not yet built, so not wired: deleting the business and changing your own phone number. The hook is ready for them.
 - Client-side only, by design. The server's permission checks are unchanged. This guards a borrowed, unlocked phone, not a hostile client.
 
-## 7. Server: signed-in phones (contract first)
+## 7. Server: signed-in phones and the sync scope (contract first)
 
 Two person routes (`person: true`, so either token works and they run without a tenant transaction), in the mock and the API, with a new contract suite **M6 devices** (`packages/contract-tests/src/suites/devices.contract.ts`):
 
@@ -182,6 +188,21 @@ Contract cases (each a test, run against both backends):
 5. A revoked phone that signs in again with OTP reappears (the existing `auth_touch_device` clears `revoked_at`).
 6. `deviceName` validation: too long or control characters → 422 `VALIDATION` (`deviceName`).
 7. A business token and a person token both work on these routes.
+
+### 7.1 Sync-scoped tokens
+
+- `POST /v1/auth/refresh` accepts optional `scope: 'sync'` (together with `tenantId`, which is required for it). It rotates the refresh token exactly as today and returns `{ accessToken, accessExpiresAt, refreshToken, tenantId, scope: 'sync' }`, where the access token carries `scp: 'sync'`.
+  - It's refused with `403 FORBIDDEN` when the membership can't `weighment.capture`.
+  - It's refused with `422 VALIDATION` without `tenantId`.
+  - Without `scope`, the answer is unchanged (`scope` absent, which means full).
+- Routes declare `sync: true` (the two sync routes). The router (mock and API) refuses a `scp: 'sync'` token on any other route with `401 { code: 'SCOPE' }`, checked before the handler, like `person` routes refuse business tokens today.
+- Contract cases (M6, part 2):
+  1. A sync-scoped token pushes weighments and pulls tasks.
+  2. It gets 401 `SCOPE` on `GET /v1/orders`, `/v1/me`, `/v1/brokers/dues`, `/v1/devices`.
+  3. A sync-scope refresh for a city staff or plant head membership → 403.
+  4. A sync-scope refresh rotates (the old refresh token then behaves as rotated, with the grace window and reuse detection unchanged).
+  5. A revoked phone's sync refresh → 401.
+- `ErrorCode` gains `SCOPE`. The app's client treats `SCOPE` as a programming error (logged, never retried).
 
 API work:
 - RLS functions in `rls.sql` (security definer, as `people` / `person_devices` already are):
@@ -233,7 +254,8 @@ Sign out (all paths) deletes every `tonnage.unlock.*` key and the session keys. 
 | Shoulder-surfed Tonnage PIN | Plant roles only (no money data); 5 tries; Forgot PIN needs an OTP |
 | Person removes the phone lock to bypass | Rule 4: lockless phone → money role blocked, plant role must OTP before setting a PIN |
 | Borrowed phone used for a destructive action | Confirm it's you (2-minute window) |
-| Background code (sync, push) acting while locked | No access token in memory until unlock; sync pauses |
+| Background code (sync, push) acting while locked | Only the sync path runs, with a sync-scoped token the server limits to two routes; it lives outside the session store, so screens and queries stay locked |
+| A thief with a locked phone harvesting data through sync | The sync scope can only push this phone's own queued events and pull the plant's open tasks (no prices or people), the same as the supervisor sees; signing the phone out from another phone stops it at the next refresh |
 | Rooted phone reads SecureStore | Out of scope in Expo Go; the dev-build upgrade path (§11) binds the token to the hardware key |
 | Server-side theft of refresh tokens | Unchanged from PR 1: only SHA-256 hashes are stored, rotation with reuse detection |
 
@@ -244,7 +266,7 @@ The refresh token goes into a SecureStore entry with `requireAuthentication: tru
 ## 12. Testing
 
 - **shared (vitest):** `lockNeed`, `unlockMethod` (all 4 outcomes, strictest role, rule 1), the PIN rules (every refusal reason, the mobile-suffix rule), PIN hash round-trip and constant-time compare (with low iterations in tests).
-- **contract (M6, both backends):** §7 cases 1–7.
+- **contract (M6, both backends):** §7 cases 1–7 and §7.1 cases 1–5.
 - **API:** RLS: `tonnage_app` can't read `person_devices` directly; the functions return only the caller's rows.
 - **mobile (jest, `expo-local-authentication` and `expo-screen-capture` mocked):**
   - cold start makes no request before unlock (transport spy) and reads `tonnage.refresh` only after success (SecureStore spy)
@@ -253,6 +275,7 @@ The refresh token goes into a SecureStore entry with `requireAuthentication: tru
   - Tonnage PIN set (mismatch, weak PIN reasons), unlock, 5 wrong → signed out and wiped, Forgot PIN path
   - auto-lock thresholds (0 / 1 / 5 / 15 min, inactive doesn't lock, a killed app counts)
   - offline unlock (transport offline) opens the stored session
+  - sync while locked: a supervisor's outbox drains with a sync-scoped token; no screen query runs; the session store never holds that token; an owner's locked phone never takes the path; unlock during a locked sync shares one refresh
   - Confirm it's you: the prompt, the 2-minute window, plant roles not prompted, wired on the four actions
   - Security screen rows per method, Signed-in phones list and sign-out of another phone
   - deep link and notification tap wait behind the lock
@@ -263,7 +286,7 @@ The refresh token goes into a SecureStore entry with `requireAuthentication: tru
 
 One PR, `feat/quick-unlock`, from `main` after PR #20, in this order (each step test-first, one commit each):
 
-1. shared: policy, PIN rules, device schemas, `verify.deviceName`
+1. shared: policy, PIN rules, device schemas, `verify.deviceName`, refresh `scope`, `SCOPE` error code
 2. contract suite M6
 3. mock
 4. API
@@ -281,9 +304,9 @@ One PR, `feat/quick-unlock`, from `main` after PR #20, in this order (each step 
 
 - Unlock is **always on** for a stored session. There's no "turn off quick unlock" (the old fingerprint switch goes).
 - Foreground idle no longer locks; only background time does (the TON-62 card said 5 minutes in the background).
-- Sync pauses while locked (§5.6).
+- Sync keeps running while locked through a sync-only token (owner's decision; §5.6, §7.1).
 - Becoming a money role anywhere makes this phone need a screen lock, even inside a plant-role business.
 - The Tonnage PIN is deleted once the phone gets a screen lock.
 - Confirm it's you guards 4 existing actions; "sign out another phone" is added to the card's list.
 - The phone name is collected from the OS model, with no prompt asking the person to name their phone.
-- `apiVersion` 0.6.0 for the two device routes and `deviceName`.
+- `apiVersion` 0.6.0 for the two device routes, `deviceName` and the sync scope.
