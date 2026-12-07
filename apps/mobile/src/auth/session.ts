@@ -11,7 +11,8 @@ import {
 import { create } from 'zustand';
 import { timed } from '../api/netStatus';
 import { getTransport } from '../api/transport';
-import { getDevicePrefs, setLastTenant } from '../prefs/device';
+import { setLastTenant } from '../prefs/device';
+import { SESSION_PRESENT_KEY, forgetUnlock } from './unlock/storage';
 
 export const REFRESH_KEY = 'tonnage.refresh';
 export const DEVICE_KEY = 'tonnage.device';
@@ -49,9 +50,8 @@ interface SessionState {
   personId?: string;
 
   /**
-   * Cold start: read the device id and any stored refresh token, then try to resume. With
-   * fingerprint unlock on, a resumed session starts locked — reopening the app is not a way past
-   * the lock.
+   * Cold start (TON-62 PR 2): a stored session always starts `locked`. Reads only the non-secret
+   * markers: no network call and no read of the refresh token before `unlock()`.
    */
   init(): Promise<void>;
   ensureDeviceId(): Promise<string>;
@@ -82,7 +82,12 @@ interface SessionState {
    */
   refresh(): Promise<boolean>;
   lock(): void;
-  unlock(): void;
+  /**
+   * After the person proved who they are (phone lock or Tonnage PIN): reads the refresh token, then
+   * resumes like a cold start used to (refresh with an 8 s cap; offline or slow opens the stored
+   * session; a refused token signs out; a lost business goes to the chooser).
+   */
+  unlock(): Promise<void>;
 }
 
 let inflight: Promise<boolean> | null = null;
@@ -176,6 +181,8 @@ const signedOutState = () => ({
 });
 
 async function forgetStored(): Promise<void> {
+  await SecureStore.deleteItemAsync(SESSION_PRESENT_KEY);
+  await forgetUnlock();
   await SecureStore.deleteItemAsync(REFRESH_KEY);
   await SecureStore.deleteItemAsync(TENANT_KEY);
   await SecureStore.deleteItemAsync(PERSON_KEY);
@@ -197,16 +204,36 @@ export const useSession = create<SessionState>((set, get) => ({
 
   async init() {
     await get().ensureDeviceId();
-    const refreshToken = (await SecureStore.getItemAsync(REFRESH_KEY)) ?? undefined;
-    if (!refreshToken) {
+    let present = (await SecureStore.getItemAsync(SESSION_PRESENT_KEY)) === '1';
+    if (!present) {
+      // An install from before PR 2 has a token but no marker: mark it once, then never again.
+      present = (await SecureStore.getItemAsync(REFRESH_KEY)) !== null;
+      if (present) await SecureStore.setItemAsync(SESSION_PRESENT_KEY, '1');
+    }
+    if (!present) {
       set({ status: 'signedOut' });
       return;
     }
     const tenantId = (await SecureStore.getItemAsync(TENANT_KEY)) ?? undefined;
     const personId = (await SecureStore.getItemAsync(PERSON_KEY)) ?? undefined;
-    set({ refreshToken, tenantId, personId });
-    const locked = (await getDevicePrefs()).fingerprint;
+    // Killing and reopening the app is never a way past the lock.
+    set({ tenantId, personId, resumed: true, status: 'locked' });
+  },
 
+  async unlock() {
+    if (get().status !== 'locked') return;
+    if (get().accessToken) {
+      // Locked by auto-lock while in use: the session in memory is still good.
+      set({ status: get().tenantId ? 'signedIn' : 'person', resumed: true });
+      return;
+    }
+    const refreshToken = (await SecureStore.getItemAsync(REFRESH_KEY)) ?? undefined;
+    if (!refreshToken) {
+      set(signedOutState());
+      await forgetStored();
+      return;
+    }
+    set({ refreshToken });
     const attempt = get()
       .refresh()
       .then((ok) => (ok ? 'ok' : 'refused'))
@@ -222,13 +249,13 @@ export const useSession = create<SessionState>((set, get) => ({
     clearTimeout(cap);
     if (outcome === 'refused' && get().status !== 'person') return; // signed out by refresh()
     // Offline or slow → open with the stored session; the next request refreshes once the network
-    // is back (a slow refresh keeps going meanwhile). In a business → the app (locked if fingerprint
-    // unlock is on: reopening the app is not a way past the lock); without one → account screens.
-    set({ resumed: true, status: get().tenantId ? (locked ? 'locked' : 'signedIn') : 'person' });
+    // is back (a slow refresh keeps going meanwhile). In a business → the app; else account screens.
+    set({ resumed: true, status: get().tenantId ? 'signedIn' : 'person' });
   },
 
   async signIn(pair) {
     epoch += 1;
+    await SecureStore.setItemAsync(SESSION_PRESENT_KEY, '1');
     const personId = 'session' in pair ? pair.session.person.id : undefined;
     const tenantId = pair.tenantId ?? undefined;
     await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
@@ -381,11 +408,8 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   lock() {
-    if (get().status === 'signedIn') set({ status: 'locked' });
-  },
-
-  unlock() {
-    if (get().status === 'locked') set({ status: 'signedIn' });
+    const { status } = get();
+    if (status === 'signedIn' || status === 'person') set({ status: 'locked' });
   },
 }));
 

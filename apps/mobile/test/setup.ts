@@ -14,6 +14,7 @@ jest.mock('expo-secure-store', () => {
     deleteItemAsync: jest.fn(async (k: string) => {
       store.delete(k);
     }),
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 5,
     __reset: () => store.clear(),
   };
 });

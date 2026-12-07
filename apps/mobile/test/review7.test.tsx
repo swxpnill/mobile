@@ -68,10 +68,12 @@ describe('C1: fingerprint lock cannot be skipped by reopening the app', () => {
     expect(useSession.getState().status).toBe('locked');
   });
 
-  it('cold start with fingerprint unlock off resumes signed in', async () => {
+  it('cold start is locked even with fingerprint unlock off (TON-62 PR 2), and unlock resumes signed in', async () => {
     await signIn();
     resetSessionForTests();
     await useSession.getState().init();
+    expect(useSession.getState().status).toBe('locked');
+    await useSession.getState().unlock();
     expect(useSession.getState().status).toBe('signedIn');
   });
 
@@ -150,9 +152,10 @@ describe('I2: refresh cannot hang the app', () => {
     resetSessionForTests();
     jest.useFakeTimers();
     setTransport({ request: () => new Promise<TransportResponse>(() => {}) });
-    const init = useSession.getState().init();
+    await useSession.getState().init();
+    const unlock = useSession.getState().unlock();
     await jest.advanceTimersByTimeAsync(8_000);
-    await init;
+    await unlock;
     expect(useSession.getState().status).toBe('signedIn');
   });
 });

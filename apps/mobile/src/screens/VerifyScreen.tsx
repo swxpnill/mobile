@@ -1,3 +1,4 @@
+import { deviceName } from '../auth/unlock/deviceName';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { requestCodeResponseSchema, verifyResponseSchema } from '@tonnage/shared';
@@ -57,7 +58,7 @@ export function VerifyScreen() {
       const signedIn = await api('/v1/auth/verify', {
         method: 'POST',
         auth: false,
-        body: { mobile, code: value, deviceId },
+        body: { mobile, code: value, deviceId, ...(deviceName() ? { deviceName: deviceName() } : {}) },
         schema: verifyResponseSchema,
       });
       await setPrefs({ fingerprint: canUseBiometrics && useFingerprint });
