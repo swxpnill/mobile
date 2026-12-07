@@ -1,5 +1,7 @@
 import { type Role, lockNeed } from '@tonnage/shared';
+import { useSession } from '../session';
 import { readNeed, rememberPerson, writeNeed } from './storage';
+import { useUnlock } from './store';
 
 /** The parts of a session (`GET /v1/session`, the verify answer) the lock needs. */
 export interface SessionForLock {
@@ -13,12 +15,22 @@ export interface SessionForLock {
  */
 export async function rememberSession(s: SessionForLock): Promise<void> {
   await rememberPerson({ name: s.person.name, mobile: s.person.mobile });
-  await writeNeed(lockNeed(s.tenants.map((t) => t.role)));
+  const before = await readNeed();
+  const need = lockNeed(s.tenants.map((t) => t.role));
+  await writeNeed(need);
+  if (need !== before) recheckWhileIn();
 }
 
 /** A role seen in one business (e.g. `/v1/me`): can only make the rule stricter, never looser. */
 export async function tightenFor(role: Role): Promise<void> {
   if (lockNeed([role]) === 'phone_lock_required' && (await readNeed()) !== 'phone_lock_required') {
     await writeNeed('phone_lock_required');
+    recheckWhileIn();
   }
+}
+
+/** The rule changed while the person is in the app: a lockless phone may now need a lock or a PIN. */
+function recheckWhileIn(): void {
+  const { status } = useSession.getState();
+  if (status === 'signedIn' || status === 'person') void useUnlock.getState().checkSetup();
 }

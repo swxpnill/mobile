@@ -4,6 +4,7 @@ import { unlockCopy } from '../../copy/unlock';
 import { useSession } from '../session';
 import { authenticateWithPhone, phoneSecurity } from './phoneLock';
 import { hasPinRecord, readNeed } from './storage';
+import { deletePin } from './tonnagePin';
 
 export type UnlockPhase = 'idle' | 'prompting' | 'pin' | 'set_pin' | 'set_phone_lock' | 'lockout' | 'error';
 
@@ -16,8 +17,11 @@ interface UnlockState {
   evaluate(): Promise<void>;
   /** Asks Android: face, fingerprint or the phone's PIN. */
   unlockWithPhone(): Promise<void>;
-  /** Called after any successful unlock (phone or Tonnage PIN). */
-  onUnlocked: Array<() => Promise<void> | void>;
+  /**
+   * After a fresh sign-in (the OTP was the proof): a plant role on a phone without a screen lock
+   * sets a Tonnage PIN (`set_pin`); a money role sets a phone lock (`set_phone_lock`). No prompt.
+   */
+  checkSetup(): Promise<void>;
 }
 
 const initial = { method: null, phase: 'idle' as UnlockPhase, notice: null };
@@ -25,7 +29,6 @@ let evaluating: Promise<void> | null = null;
 
 export const useUnlock = create<UnlockState>((set, get) => ({
   ...initial,
-  onUnlocked: [],
 
   evaluate() {
     evaluating ??= (async () => {
@@ -55,12 +58,22 @@ export const useUnlock = create<UnlockState>((set, get) => ({
     return evaluating;
   },
 
+  async checkSetup() {
+    const [security, need, hasTonnagePin] = await Promise.all([phoneSecurity(), readNeed(), hasPinRecord()]);
+    const method = unlockMethod({ security, need, hasTonnagePin });
+    set({
+      method,
+      phase: method.kind === 'set_tonnage_pin' ? 'set_pin' : method.kind === 'set_phone_lock' ? 'set_phone_lock' : 'idle',
+    });
+  },
+
   async unlockWithPhone() {
     if (get().phase === 'prompting') return;
     set({ phase: 'prompting' });
     const r = await authenticateWithPhone(unlockCopy.prompt);
     if (r === 'ok') {
-      for (const fn of get().onUnlocked) await fn();
+      // The phone's own lock now protects Tonnage: a leftover Tonnage PIN is only a liability.
+      if (await hasPinRecord()) await deletePin();
       await useSession.getState().unlock();
       set({ phase: 'idle' });
       return;

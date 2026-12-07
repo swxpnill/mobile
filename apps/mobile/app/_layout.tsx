@@ -21,6 +21,7 @@ import { useSession } from '../src/auth/session';
 import { holdSplash, shouldHoldSplash } from '../src/onboarding/splashGate';
 import { WelcomeHost } from '../src/onboarding/WelcomeHost';
 import { LockScreen } from '../src/screens/LockScreen';
+import { SetupGate } from '../src/screens/unlock/SetupGate';
 import { UpdateRequiredScreen } from '../src/screens/UpdateRequiredScreen';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 import { WakingBanner } from '../src/ui/WakingBanner';
@@ -84,6 +85,7 @@ function AppShell({ updateRequired }: { updateRequired: boolean }) {
       </View>
       {/* Above the router so its slide-in never moves it; below the lock screen. */}
       <WelcomeHost />
+      <SetupGate />
       {locked ? <LockScreen /> : null}
     </View>
   );

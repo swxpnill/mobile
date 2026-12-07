@@ -14,6 +14,28 @@ export const unlockCopy = {
   openSettings: 'Open phone settings',
   signOut: 'Sign out',
   lockRemoved: 'Your phone no longer has a screen lock. Sign in again with a code.',
+  pinEnter: 'Enter your Tonnage PIN',
+  pinSetTitle: 'Set a 4-digit PIN',
+  pinSetLead: "You'll use it to open Tonnage on this phone.",
+  pinAgain: 'Enter it again',
+  pinMismatch: "The PINs don't match. Start again.",
+  pinProblems: {
+    length: 'Use 4 digits',
+    digits: 'Use digits only',
+    repeated: 'Avoid the same digit four times',
+    sequence: 'Avoid 1234-style runs',
+    mobile_suffix: 'Avoid the end of your mobile number',
+  },
+  triesLeft: (n: number) => (n === 1 ? '1 try left' : `${n} tries left`),
+  forgotPin: 'Forgot PIN?',
+  forgotTitle: 'Forgot your PIN?',
+  forgotBody: 'Sign in again with a code sent to your number, then set a new PIN. Your businesses stay as they are.',
+  forgotGo: 'Sign in with a code',
+  cancel: 'Cancel',
+  wiped: 'Too many wrong PINs. Sign in again with a code.',
+  digitEntered: (i: number) => `PIN digit ${i} of 4 entered`,
+  deleteDigit: 'Delete digit',
+  checking: 'Checking…',
 } as const;
 
 /** "+91 ••••• ••012" from "+919100000012": only the last three digits show. */

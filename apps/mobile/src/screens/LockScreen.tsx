@@ -7,6 +7,7 @@ import { maskedMobile, unlockCopy } from '../copy/unlock';
 import { useTheme } from '../theme/ThemeProvider';
 import { Button, Screen, Text } from '../ui';
 import { Brand } from './Brand';
+import { PinScreen } from './unlock/PinScreen';
 import { SetPhoneLockScreen } from './unlock/SetPhoneLockScreen';
 
 /**
@@ -41,6 +42,7 @@ export function LockScreen() {
 
   const { t } = useTheme();
   if (phase === 'set_phone_lock') return <SetPhoneLockScreen />;
+  if (phase === 'pin') return <PinScreen greeting={unlockCopy.welcome(who.first)} />;
   const line =
     phase === 'lockout' ? unlockCopy.lockout : phase === 'error' ? unlockCopy.failed : null;
   return (
