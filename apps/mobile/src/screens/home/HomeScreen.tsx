@@ -19,6 +19,10 @@ import { TourTarget } from '../../onboarding/TourTarget';
 import { useSetup, useShowSetup } from '../../api/hooks/setup';
 import { setupCopy } from '../../copy/setup';
 import { SetupHome } from '../setup/SetupHome';
+import { YoureIn, showYoureIn } from '../setup/YoureIn';
+import { useProgress } from '../../onboarding/store';
+import { useTour } from '../../onboarding/useTour';
+import { usePlants } from '../../api/hooks/companies';
 
 const short = (name: string) => name.split(/\s+/)[0] ?? name;
 
@@ -49,6 +53,18 @@ export function HomeScreen() {
     const id = setTimeout(() => setJustHidden(false), 5_000);
     return () => clearTimeout(id);
   }, [justHidden]);
+
+  const progress = useProgress();
+  const tour = useTour();
+  const plantHead = me?.role === 'plant_head';
+  const { data: plants } = usePlants(plantHead);
+  const plantName = (plants ?? []).filter((p) => me?.plantIds.includes(p.id)).map((p) => p.name).join(', ');
+  // Screen 55: a plant head with no orders yet, who has not taken the tour.
+  const youreIn =
+    plantHead &&
+    h !== undefined &&
+    progress.hydrated &&
+    showYoureIn({ empty: h.openOrders === 0 && h.inPlant.length === 0, tourDone: progress.tourDone });
 
   const s = setup.data;
   if (s && s.offered && !s.dismissed && !s.complete) {
@@ -109,7 +125,15 @@ export function HomeScreen() {
         </Text>
       </View>
 
-      {!h ? (
+      {youreIn && me ? (
+        <YoureIn
+          role="plant_head"
+          firstName={short(me.name)}
+          plantName={plantName}
+          businessName={me.tenant.name}
+          onTour={tour.startTour}
+        />
+      ) : !h ? (
         home.isError ? (
           <View style={styles.gap}>
             <Text color="tx2" accessibilityRole="alert">

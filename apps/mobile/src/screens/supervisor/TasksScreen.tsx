@@ -1,4 +1,7 @@
 import { formatMobile, toDisplayQty } from '@tonnage/shared';
+import { YoureIn, showYoureIn } from '../setup/YoureIn';
+import { useProgress } from '../../onboarding/store';
+import { useTour } from '../../onboarding/useTour';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -31,6 +34,8 @@ export function TasksScreen() {
   const { t } = useTheme();
   const { data: me } = useMe();
   const title = usePlantTitle();
+  const progress = useProgress();
+  const tour = useTour();
   const snap = useDeviceSnapshot();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -93,6 +98,15 @@ export function TasksScreen() {
       <SectionLabel>My tasks · trucks assigned by sales</SectionLabel>
       {snap === null ? (
         <ActivityIndicator color={t.br} accessibilityLabel="Loading tasks" />
+      ) : shown.length === 0 && me && showYoureIn({ empty: doneCount === 0, tourDone: progress.tourDone }) && progress.hydrated ? (
+        // Screen 55: a supervisor with nothing assigned yet, who has not taken the tour.
+        <YoureIn
+          role="supervisor"
+          firstName={me.name.trim().split(/\s+/)[0] ?? me.name}
+          plantName={title?.split(' · ').pop() ?? ''}
+          businessName={me.tenant.name}
+          onTour={tour.startTour}
+        />
       ) : shown.length === 0 ? (
         <EmptyState
           icon="scales"
