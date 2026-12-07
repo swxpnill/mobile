@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
-import { api, apiWithDate } from '../api/client';
+import { syncApi } from './syncAuth';
 import { useMe } from '../api/hooks/me';
 import { refreshRejections } from '../api/hooks/rejections';
 import { useSession } from '../auth/session';
@@ -219,7 +219,7 @@ export function engineFor(store: DeviceStore, identity: number): SyncEngine {
     store,
     async push(body: SyncBody) {
       same();
-      const res = await apiWithDate('/v1/weighments/sync', {
+      const res = await syncApi('/v1/weighments/sync', {
         method: 'POST',
         body,
         idempotent: true,
@@ -231,11 +231,11 @@ export function engineFor(store: DeviceStore, identity: number): SyncEngine {
     async pull(cursor) {
       same();
       const q = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
-      return api(`/v1/supervisor/tasks${q}`, { schema: tasksPageSchema });
+      return (await syncApi(`/v1/supervisor/tasks${q}`, { schema: tasksPageSchema })).body;
     },
     async pullDoneToday() {
       same();
-      return api('/v1/supervisor/done-today', { schema: doneTodaySchema });
+      return (await syncApi('/v1/supervisor/done-today', { schema: doneTodaySchema })).body;
     },
     now: Date.now,
     random: Math.random,

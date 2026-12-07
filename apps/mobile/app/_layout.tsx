@@ -22,6 +22,7 @@ import { useSession } from '../src/auth/session';
 import { holdSplash, shouldHoldSplash } from '../src/onboarding/splashGate';
 import { WelcomeHost } from '../src/onboarding/WelcomeHost';
 import { LockScreen } from '../src/screens/LockScreen';
+import { LockedSync } from '../src/offline/LockedSync';
 import { SetupGate } from '../src/screens/unlock/SetupGate';
 import { UpdateRequiredScreen } from '../src/screens/UpdateRequiredScreen';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
@@ -62,6 +63,7 @@ function AppShell({ updateRequired }: { updateRequired: boolean }) {
   if (locked && !hasSession) {
     return (
       <View style={styles.fill}>
+        <LockedSync />
         <LockScreen />
       </View>
     );

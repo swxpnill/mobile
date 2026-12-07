@@ -82,6 +82,13 @@ interface SessionState {
    * rejects with `NetworkError` when offline or on a server error, leaving the session as it is.
    */
   refresh(): Promise<boolean>;
+  /**
+   * A sync-only access token for a locked phone's sync (TON-62 PR 2; the server accepts it on the
+   * sync routes alone). Rotates the stored refresh token like `refresh()`, one rotation at a time
+   * with it, and never puts the access token in this store. Null when the server refuses it (a
+   * refused token signs out, as in `refresh()`) or there is no business.
+   */
+  rotateForSync(): Promise<{ accessToken: string; accessExpiresAt: string } | null>;
   lock(): void;
   /**
    * After the person proved who they are (phone lock or Tonnage PIN): reads the refresh token, then
@@ -92,6 +99,22 @@ interface SessionState {
 }
 
 let inflight: Promise<boolean> | null = null;
+let syncInflight: Promise<{ accessToken: string; accessExpiresAt: string } | null> | null = null;
+/**
+ * Every rotation of the refresh token (a full refresh, a locked phone's sync refresh) runs after
+ * the one before it, and each reads the newest stored token first. Two rotations of one token in
+ * parallel would look like a stolen token to the server and sign the phone out.
+ */
+let rotation: Promise<unknown> = Promise.resolve();
+function serially<T>(fn: () => Promise<T>): Promise<T> {
+  const run = rotation.then(fn, fn);
+  rotation = run.catch(() => undefined);
+  return run;
+}
+/** The newest refresh token: SecureStore is written before any use, so it is the source of truth. */
+async function currentRefreshToken(fallback: string | undefined): Promise<string | undefined> {
+  return (await SecureStore.getItemAsync(REFRESH_KEY)) ?? fallback;
+}
 /**
  * Bumped by signIn and signOut (a change of person). A refresh that started in an older epoch must
  * not write its result back — otherwise a sign-out racing a refresh could revive the session.
@@ -338,7 +361,7 @@ export const useSession = create<SessionState>((set, get) => ({
         // a listener's failure must not keep the person signed in
       }
     }
-    const pending = inflight;
+    const pending = inflight ?? syncInflight;
     // Signed out on this phone at once, whatever the network does next.
     set(signedOutState());
     await forgetStored();
@@ -353,10 +376,11 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   refresh() {
-    inflight ??= (async () => {
+    inflight ??= serially(async () => {
       const started = epoch;
-      const { refreshToken, deviceId, tenantId } = get();
-      if (!refreshToken) return false;
+      const { deviceId, tenantId } = get();
+      const refreshToken = await currentRefreshToken(get().refreshToken);
+      if (!refreshToken || started !== epoch) return false;
       const t = await getTransport();
       const res = await timed(
         t.request({
@@ -403,10 +427,56 @@ export const useSession = create<SessionState>((set, get) => ({
       }
       // 5xx and the like: a server hiccup must not sign everyone out.
       throw new NetworkError(`Refresh failed (${res.status})`);
-    })().finally(() => {
+    }).finally(() => {
       inflight = null;
     });
     return inflight;
+  },
+
+  rotateForSync() {
+    syncInflight ??= serially(async () => {
+      const started = epoch;
+      const { deviceId, tenantId } = get();
+      const refreshToken = await currentRefreshToken(get().refreshToken);
+      if (!refreshToken || !tenantId || started !== epoch) return null;
+      const t = await getTransport();
+      const res = await timed(
+        t.request({
+          method: 'POST',
+          path: '/v1/auth/refresh',
+          headers: {},
+          body: { refreshToken, deviceId, tenantId, scope: 'sync' },
+        }),
+      );
+      if (started !== epoch) {
+        if (res.status === 200) orphan = tokenPairSchema.parse(res.body).refreshToken;
+        return null;
+      }
+      if (res.status === 200) {
+        const pair = tokenPairSchema.parse(res.body);
+        await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
+        if (started !== epoch) {
+          orphan = pair.refreshToken;
+          await forgetStored();
+          return null;
+        }
+        // Unlocked meanwhile: the store's copy follows the rotation (its access token stays full).
+        if (get().refreshToken !== undefined) set({ refreshToken: pair.refreshToken });
+        if (pair.scope !== 'sync') return null; // never treat a full token as the sync one, or the reverse
+        return { accessToken: pair.accessToken, accessExpiresAt: pair.accessExpiresAt };
+      }
+      if (res.status === 401) {
+        epoch += 1;
+        set(signedOutState());
+        await forgetStored();
+        return null;
+      }
+      if (res.status === 403) return null; // no capture role in this business: nothing to sync
+      throw new NetworkError(`Sync refresh failed (${res.status})`);
+    }).finally(() => {
+      syncInflight = null;
+    });
+    return syncInflight;
   },
 
   lock() {
@@ -429,6 +499,8 @@ export class ChooseTenantError extends Error {
 /** Tests and "app killed" simulations: forget everything held in memory. */
 export function resetSessionForTests(): void {
   inflight = null;
+  syncInflight = null;
+  rotation = Promise.resolve();
   orphan = undefined;
   epoch += 1;
   useSession.setState({ ...initial, tenantId: undefined, personId: undefined, identity: nextIdentity() });
