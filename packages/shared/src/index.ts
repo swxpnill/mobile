@@ -12,6 +12,7 @@ export * from './gstin.ts';
 export * from './products.ts';
 export * from './schemas/common.ts';
 export * from './schemas/auth.ts';
+export * from './schemas/devices.ts';
 export * from './schemas/me.ts';
 export * from './schemas/session.ts';
 export * from './schemas/org.ts';
