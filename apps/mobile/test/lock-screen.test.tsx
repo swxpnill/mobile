@@ -9,6 +9,7 @@ import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api'
 import { LockedError, api } from '../src/api/client';
 import { setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
+import '../src/auth/unlock/lockInfo'; // the app's root imports it: the rule is remembered at sign-in
 import { openWhenUnlocked } from '../src/auth/unlock/pendingLink';
 import { NEED_KEY } from '../src/auth/unlock/storage';
 import { resetUnlockForTests } from '../src/auth/unlock/store';

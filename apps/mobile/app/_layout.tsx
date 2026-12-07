@@ -24,6 +24,7 @@ import { WelcomeHost } from '../src/onboarding/WelcomeHost';
 import { LockScreen } from '../src/screens/LockScreen';
 import { LockedSync } from '../src/offline/LockedSync';
 import { SetupGate } from '../src/screens/unlock/SetupGate';
+import '../src/auth/unlock/lockInfo'; // remembers the lock rule at every sign-in
 import { UpdateRequiredScreen } from '../src/screens/UpdateRequiredScreen';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 import { WakingBanner } from '../src/ui/WakingBanner';

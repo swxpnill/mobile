@@ -9,6 +9,7 @@ import { setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
 import { NEED_KEY, PIN_FAILS_KEY, PIN_KEY } from '../src/auth/unlock/storage';
 import { resetUnlockForTests, useUnlock } from '../src/auth/unlock/store';
+import '../src/auth/unlock/lockInfo'; // the app's root imports it: the rule is remembered at sign-in
 import { checkPin, hasPin, savePin } from '../src/auth/unlock/tonnagePin';
 import { LockScreen } from '../src/screens/LockScreen';
 import { SetPinScreen } from '../src/screens/unlock/SetPinScreen';

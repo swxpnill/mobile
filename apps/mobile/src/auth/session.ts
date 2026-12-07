@@ -12,7 +12,6 @@ import { create } from 'zustand';
 import { timed } from '../api/netStatus';
 import { getTransport } from '../api/transport';
 import { setLastTenant } from '../prefs/device';
-import { rememberSession } from './unlock/lockInfo';
 import { SESSION_PRESENT_KEY, forgetUnlock } from './unlock/storage';
 
 export const REFRESH_KEY = 'tonnage.refresh';
@@ -158,6 +157,19 @@ export function onSignOut(fn: SignOutListener): () => void {
   return () => signOutListeners.delete(fn);
 }
 
+type SignInListener = (session: VerifyResponse['session']) => Promise<void> | void;
+const signInListeners = new Set<SignInListener>();
+
+/**
+ * Runs `fn` on every sign-in that carries the person's session (a verify answer), before the
+ * session status changes; awaited. The lock (TON-62 PR 2) remembers the person and rule this way,
+ * without this module importing it. Returns unsubscribe.
+ */
+export function onSignedIn(fn: SignInListener): () => void {
+  signInListeners.add(fn);
+  return () => signInListeners.delete(fn);
+}
+
 type TenantChangeListener = (s: { accessToken: string | undefined; deviceId: string; tenantId: string }) => void;
 const tenantChangeListeners = new Set<TenantChangeListener>();
 
@@ -280,7 +292,15 @@ export const useSession = create<SessionState>((set, get) => ({
   async signIn(pair) {
     epoch += 1;
     await SecureStore.setItemAsync(SESSION_PRESENT_KEY, '1');
-    if ('session' in pair) await rememberSession(pair.session);
+    if ('session' in pair) {
+      for (const fn of signInListeners) {
+        try {
+          await fn(pair.session);
+        } catch {
+          // a listener's failure must not stop the sign-in
+        }
+      }
+    }
     const personId = 'session' in pair ? pair.session.person.id : undefined;
     const tenantId = pair.tenantId ?? undefined;
     await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);

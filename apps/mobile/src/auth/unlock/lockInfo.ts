@@ -1,5 +1,5 @@
 import { type Role, lockNeed } from '@tonnage/shared';
-import { useSession } from '../session';
+import { onSignedIn, useSession } from '../session';
 import { readNeed, rememberPerson, writeNeed } from './storage';
 import { useUnlock } from './store';
 
@@ -20,6 +20,9 @@ export async function rememberSession(s: SessionForLock): Promise<void> {
   await writeNeed(need);
   if (need !== before) recheckWhileIn();
 }
+
+// Every sign-in with a verify answer remembers who it is and the rule (registered once, on import).
+onSignedIn((s) => rememberSession(s));
 
 /** A role seen in one business (e.g. `/v1/me`): can only make the rule stricter, never looser. */
 export async function tightenFor(role: Role): Promise<void> {
