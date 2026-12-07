@@ -36,6 +36,13 @@ export const unlockCopy = {
   digitEntered: (i: number) => `PIN digit ${i} of 4 entered`,
   deleteDigit: 'Delete digit',
   checking: 'Checking…',
+  confirm: {
+    deleteOrder: "Confirm it's you to delete this order",
+    reversePayment: "Confirm it's you to reverse this payment",
+    deactivate: (first: string) => `Confirm it's you to deactivate ${first}`,
+    signOutPhone: "Confirm it's you to sign out that phone",
+    notConfirmed: 'Not confirmed. Nothing was changed.',
+  },
 } as const;
 
 /** "+91 ••••• ••012" from "+919100000012": only the last three digits show. */

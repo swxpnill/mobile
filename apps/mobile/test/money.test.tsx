@@ -346,6 +346,27 @@ describe('Reverse payment (Ruling 6)', () => {
     expect(screen.getByText('Payment reversed · NEFT')).toBeOnTheScreen();
     expect(screen.getByText('Wrong UTR')).toBeOnTheScreen();
   });
+
+  it("reverse waits for Confirm it's you; a cancel changes nothing", async () => {
+    const LA = jest.requireMock('expo-local-authentication') as { authenticateAsync: jest.Mock };
+    await api(`/v1/brokers/${BROKER}/payments`, {
+      method: 'POST',
+      idempotent: true,
+      body: { paidRupees: 10_000, tdsRupees: 500, mode: 'neft', utr: '223614', paidOn: '2026-11-14' },
+    });
+    await openProfile();
+    await fireEvent.press(screen.getByText('Payment · NEFT'));
+    await press('Reverse payment');
+    await fireEvent.changeText(screen.getByLabelText('Reason'), 'Wrong UTR');
+    jest.requireActual('../src/auth/unlock/confirmIdentity').resetConfirmWindow(); // a test before may have confirmed
+    LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
+    await press('Reverse ₹10,500');
+    expect(await screen.findByText('Not confirmed. Nothing was changed.')).toBeOnTheScreen();
+    expect(LA.authenticateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ promptMessage: "Confirm it's you to reverse this payment" }),
+    );
+    expect(dueCard().getByText('₹4,899')).toBeOnTheScreen();
+  });
 });
 
 describe('Ledger paging', () => {

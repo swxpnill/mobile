@@ -278,6 +278,20 @@ describe('Users & roles', () => {
     expect(screen.getByText('Inactive')).toBeOnTheScreen();
   });
 
+  it("detail: deactivate waits for Confirm it's you; a cancel changes nothing", async () => {
+    const LA = jest.requireMock('expo-local-authentication') as { authenticateAsync: jest.Mock };
+    jest.requireActual('../src/auth/unlock/confirmIdentity').resetConfirmWindow(); // a test before may have confirmed
+    LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
+    await wrap(<UserDetailScreen id={ids.users.rohit} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Deactivate' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, deactivate Rohit' }));
+    expect(await screen.findByText('Not confirmed. Nothing was changed.')).toBeOnTheScreen();
+    expect(LA.authenticateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ promptMessage: "Confirm it's you to deactivate Rohit" }),
+    );
+    expect(sent.some((r) => r.method === 'PATCH' || r.path.endsWith('/deactivate'))).toBe(false);
+  });
+
   it('detail: your own account cannot be deactivated or have its role changed here', async () => {
     await wrap(<UserDetailScreen id={ids.users.rahul} />);
     expect(await screen.findByText(/This is you/)).toBeOnTheScreen();

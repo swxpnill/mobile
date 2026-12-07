@@ -1,4 +1,6 @@
 import { type Order, toDisplayQty } from '@tonnage/shared';
+import { useConfirmIdentity } from '../../auth/unlock/confirmIdentity';
+import { unlockCopy } from '../../copy/unlock';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -29,6 +31,7 @@ export function DeleteOrderSheet({
 }) {
   const { t } = useTheme();
   const basis = useDisplayBasis();
+  const confirmIdentity = useConfirmIdentity();
   const preview = useDeletePreview(order.id, visible);
   const del = useDeleteOrder();
   const once = useSingleFlight();
@@ -46,6 +49,10 @@ export function DeleteOrderSheet({
 
   const run = async () => {
     setError(undefined);
+    if (!(await confirmIdentity(unlockCopy.confirm.deleteOrder))) {
+      setError(unlockCopy.confirm.notConfirmed);
+      return;
+    }
     try {
       await del.mutateAsync({ id: order.id, confirmNumber: typed });
       onDeleted();

@@ -134,6 +134,25 @@ describe('OrderDetailScreen', () => {
     expect(list.items.some((x) => x.number === o.number)).toBe(false);
   });
 
+  it("delete forever waits for Confirm it's you; a cancel deletes nothing", async () => {
+    const { resetConfirmWindow } = jest.requireActual('../src/auth/unlock/confirmIdentity');
+    const LA = jest.requireMock('expo-local-authentication') as { authenticateAsync: jest.Mock };
+    resetConfirmWindow();
+    const o = await orderNo('SO-2611-0142');
+    await wrap(<OrderDetailScreen id={o.id} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'More actions' }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Delete forever/ }));
+    await screen.findByText('2 sub-orders and 4 order lines');
+    await fireEvent.changeText(screen.getByLabelText(`Type ${o.number} to confirm`), o.number);
+    LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete forever' }));
+    expect(await screen.findByText('Not confirmed. Nothing was changed.')).toBeOnTheScreen();
+    expect(LA.authenticateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ promptMessage: "Confirm it's you to delete this order" }),
+    );
+    expect((await api('/v1/orders', { schema: orderListSchema })).items.some((x) => x.number === o.number)).toBe(true);
+  });
+
   it('city staff: no Delete forever and no Reopen', async () => {
     await signIn(ids.users.pooja);
     client.clear();

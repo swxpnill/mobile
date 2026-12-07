@@ -10,6 +10,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useReversePayment } from '../../api/hooks/money';
+import { useConfirmIdentity } from '../../auth/unlock/confirmIdentity';
+import { unlockCopy } from '../../copy/unlock';
 import { useSingleFlight, useSubmitKey } from '../../api/submitKey';
 import { dateLabel, istClock } from '../../format/time';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -53,6 +55,7 @@ export function LedgerEntrySheet({
 }) {
   const { t } = useTheme();
   const reverse = useReversePayment();
+  const confirmIdentity = useConfirmIdentity();
   const once = useSingleFlight();
   const key = useSubmitKey();
   const [asking, setAsking] = useState(false);
@@ -80,6 +83,10 @@ export function LedgerEntrySheet({
     if (!reasonOk) return;
     setError(undefined);
     const r = reason.trim();
+    if (!(await confirmIdentity(unlockCopy.confirm.reversePayment))) {
+      setError(unlockCopy.confirm.notConfirmed);
+      return;
+    }
     try {
       await reverse.mutateAsync({ entryId: entry.id, reason: r, key: key.key(JSON.stringify({ id: entry.id, r })) });
       key.settle();

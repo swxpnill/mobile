@@ -1,4 +1,6 @@
 import { formatMobile, type Role, type User } from '@tonnage/shared';
+import { useConfirmIdentity } from '../../auth/unlock/confirmIdentity';
+import { unlockCopy } from '../../copy/unlock';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -27,6 +29,7 @@ type Draft = { role: Role; plantIds: string[]; base: User };
 export function UserDetailScreen({ id }: { id: string }) {
   const { t } = useTheme();
   const qc = useQueryClient();
+  const confirmIdentity = useConfirmIdentity();
   const users = useUsers();
   const { data: me } = useMe();
   const { data: companies } = useCompanies();
@@ -103,6 +106,10 @@ export function UserDetailScreen({ id }: { id: string }) {
   async function toggleActive(active: boolean) {
     setMessage(undefined);
     setConfirming(false);
+    if (!active && !(await confirmIdentity(unlockCopy.confirm.deactivate(first)))) {
+      setMessage(unlockCopy.confirm.notConfirmed);
+      return;
+    }
     try {
       await setActive.mutateAsync({ id: user!.id, active });
       showToast(active ? `${first} can sign in again` : `${first} is signed out everywhere`);
