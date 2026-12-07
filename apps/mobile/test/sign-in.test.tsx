@@ -77,6 +77,14 @@ describe('sign-in', () => {
     expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
+  it('after the app signed this phone out (lock removed, too many PINs), Sign in says why', async () => {
+    const { useUnlock } = jest.requireActual('../src/auth/unlock/store');
+    useUnlock.setState({ notice: 'Too many wrong PINs. Sign in again with a code.' });
+    await wrap(<SignInScreen />);
+    expect(screen.getByText('Too many wrong PINs. Sign in again with a code.')).toBeOnTheScreen();
+    useUnlock.setState({ notice: null });
+  });
+
   it('masks the number like the canvas: +91 98260 ••345', () => {
     expect(maskMobile('+919826012345')).toBe('+91 98260 ••345');
   });

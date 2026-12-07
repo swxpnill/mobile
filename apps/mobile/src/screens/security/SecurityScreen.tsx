@@ -119,7 +119,7 @@ function Phones() {
     );
   }
   const items = [...(devices.data?.items ?? [])].sort((a, b) => Number(b.current) - Number(a.current));
-  const out = async (d: Device, name: string) => {
+  const out = async (d: Device) => {
     setError(null);
     if (!(await confirm(unlockCopy.confirm.signOutPhone))) {
       setError(unlockCopy.confirm.notConfirmed);
@@ -130,7 +130,6 @@ function Phones() {
     } catch (e) {
       setError(messageFor(e));
     }
-    void name;
   };
   return (
     <>
@@ -151,7 +150,7 @@ function Phones() {
                   variant="secondary"
                   accessibilityLabel={C.signOutPhone(name)}
                   disabled={signOut.isPending}
-                  onPress={() => void out(d, name)}
+                  onPress={() => void out(d)}
                 >
                   {unlockCopy.signOut}
                 </Button>

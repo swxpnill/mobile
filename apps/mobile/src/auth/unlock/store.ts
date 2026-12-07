@@ -63,6 +63,7 @@ export const useUnlock = create<UnlockState>((set, get) => ({
     const method = unlockMethod({ security, need, hasTonnagePin });
     set({
       method,
+      notice: null, // signed in again: the reason for the last sign-out is no longer news
       phase: method.kind === 'set_tonnage_pin' ? 'set_pin' : method.kind === 'set_phone_lock' ? 'set_phone_lock' : 'idle',
     });
   },

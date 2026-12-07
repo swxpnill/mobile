@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError, api } from '../api/client';
 import { demoToolsEnabled } from '../api/demo';
+import { useUnlock } from '../auth/unlock/store';
 import { ACCOUNT_COPY } from '../copy/account';
 import { useTheme } from '../theme/ThemeProvider';
 import { Button, Screen, Text, TextField } from '../ui';
@@ -23,6 +24,8 @@ export function SignInScreen() {
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  // Why the app signed this phone out (its screen lock was removed, too many wrong PINs).
+  const notice = useUnlock((s) => s.notice);
 
   const mobile = normalizeIndianMobile(raw);
   const fieldError = touched && raw.trim() !== '' && !mobile ? MSG.invalidMobile : undefined;
@@ -61,6 +64,11 @@ export function SignInScreen() {
         <Text color="tx2" style={styles.lead}>
           Enter your mobile number. We&apos;ll send a 6-digit code to it.
         </Text>
+        {notice ? (
+          <Text color="wnt" accessibilityLiveRegion="polite">
+            {notice}
+          </Text>
+        ) : null}
       </View>
       <TextField
         label="Mobile number"
