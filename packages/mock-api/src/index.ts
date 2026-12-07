@@ -12,6 +12,7 @@ import { authRoutes } from './handlers/auth.ts';
 import { companyRoutes } from './handlers/companies.ts';
 import { meRoutes } from './handlers/me.ts';
 import { sessionRoutes } from './handlers/session.ts';
+import { deviceRoutes } from './handlers/devices.ts';
 import { draftRoutes } from './handlers/drafts.ts';
 import { brokerRoutes } from './handlers/brokers.ts';
 import { reportRoutes } from './handlers/reports.ts';
@@ -85,6 +86,7 @@ export const ALL_ROUTES = [
   ...authRoutes,
   ...meRoutes,
   ...sessionRoutes,
+  ...deviceRoutes,
   ...metaRoutes,
   ...companyRoutes,
   ...plantRoutes,

@@ -30,6 +30,11 @@ export interface RouteConfig<B = unknown, Q = Record<string, string>> {
   public?: true;
   /** Needs a signed-in person (a person or tenant token), not a business: sign-up and switching. */
   person?: true;
+  /**
+   * Also accepts a sync-scoped token (a locked phone's sync, TON-62 PR 2). Every other route
+   * refuses one with 401 `SCOPE`.
+   */
+  sync?: true;
   action?: Action;
   idempotent?: true;
   /**
