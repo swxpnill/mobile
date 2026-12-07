@@ -1,4 +1,5 @@
 import { type Notification, istDateOf } from '@tonnage/shared';
+import { FirstRunEmpty } from '../setup/FirstRunEmpty';
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import { dayGroupLabel } from '../../format/time';
 import { openNotificationLink } from '../../notifications/openLink';
 import { useTheme } from '../../theme/ThemeProvider';
 import { MIN_TOUCH } from '../../theme/tokens';
-import { Button, EmptyState, Group, Header, Screen, Text } from '../../ui';
+import { Button, Group, Header, Screen, Text } from '../../ui';
 import { messageFor } from '../messages';
 import { NotificationRow } from './NotificationRow';
 import { TourTarget } from '../../onboarding/TourTarget';
@@ -85,7 +86,7 @@ export function NotificationsScreen() {
           </Button>
         </View>
       ) : items.length === 0 ? (
-        <EmptyState icon="bell" title="No notifications yet" body="Orders, trucks and payments that need you show here." />
+        <FirstRunEmpty icon="bell" title="No notifications yet" body="Orders, trucks and payments that need you show here." />
       ) : (
         <>
           {groups.map((g, gi) => (

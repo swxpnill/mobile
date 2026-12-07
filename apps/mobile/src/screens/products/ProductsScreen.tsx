@@ -1,11 +1,12 @@
 import { type Product, formatLength, toDisplayRate, unitLabel } from '@tonnage/shared';
+import { FirstRunEmpty } from '../setup/FirstRunEmpty';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useDisplayBasis } from '../../api/hooks/me';
 import { useProducts } from '../../api/hooks/masters';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Badge, Button, Chip, EmptyState, Group, Row, Screen, SearchField, Text, useDebouncedValue } from '../../ui';
+import { Badge, Button, Chip, Group, Row, Screen, SearchField, Text, useDebouncedValue } from '../../ui';
 import { messageFor } from '../messages';
 import { BackHeader } from '../admin/parts';
 
@@ -68,7 +69,11 @@ export function ProductsScreen() {
         q !== '' ? (
           <Text color="tx2" style={styles.empty}>{`No products match “${q}”`}</Text>
         ) : (
-          <EmptyState icon="box" title="Add your products" body="Each product's conversion is added to the basic rate on orders." />
+          <FirstRunEmpty
+            icon="box"
+            title="Add your products"
+            body="Each product's conversion is added to the basic rate on orders."
+          />
         )
       ) : (
         <>

@@ -1,4 +1,5 @@
 import { type PartySummary, type PartyType, toDisplayQty, unitLabel } from '@tonnage/shared';
+import { FirstRunEmpty } from '../setup/FirstRunEmpty';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -11,7 +12,6 @@ import {
   type AvatarTone,
   Badge,
   Button,
-  EmptyState,
   Group,
   Row,
   Screen,
@@ -98,7 +98,7 @@ export function PartiesScreen({ initialType = 'customer' }: { initialType?: Part
         q !== '' ? (
           <Text color="tx2" style={styles.empty}>{`No parties match “${q}”`}</Text>
         ) : (
-          <EmptyState
+          <FirstRunEmpty
             icon="users"
             title={`No ${PARTY_TYPE_LABEL[shown].many.toLowerCase()} yet`}
             body={
