@@ -241,11 +241,10 @@ describe('Dispatch board (canvas 08)', () => {
     await view.unmount();
   });
 
-  it('owner: Request vehicle and Assign vehicle buttons open the picker', async () => {
+  it('owner: Assign vehicle opens the picker; there is no Request vehicle on the board', async () => {
     await wrap(<DispatchScreen />);
     await screen.findByLabelText(/^CG 04 MK 2291/);
-    await fireEvent.press(screen.getByRole('button', { name: 'Request vehicle' }));
-    expect(mockRouter.push).toHaveBeenCalledWith('/pick-loading?mode=request');
+    expect(screen.queryByRole('button', { name: 'Request vehicle' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Assign vehicle' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/pick-loading');
   });
