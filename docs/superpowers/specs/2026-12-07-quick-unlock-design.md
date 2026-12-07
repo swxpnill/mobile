@@ -141,7 +141,7 @@ The OTP itself counts as the unlock for that run (no prompt straight after it).
 
 - **Sync keeps running while locked** (owner's decision, 2026-12-07), for people who capture weights (`weighment.capture`: supervisors). It runs through a separate, least-privilege path:
   - The sync engine (foreground 60 s loop, `tonnage-sync` background task, silent `sync` push) asks `syncAuth.getSyncToken()` instead of the session. While unlocked, that's the normal access token. While locked, `syncAuth` reads the refresh token itself and calls `POST /v1/auth/refresh` with `scope: 'sync'`. The server answers with a rotated refresh token (written back to SecureStore as usual) and a **sync-scoped access token** (15 minutes), held in a private module variable that the session store, screens and query client never see.
-  - The server accepts a sync-scoped token only on routes marked `sync: true`: `POST /v1/weighments/sync` and `GET /v1/supervisor/tasks`. Everything else returns `401 SCOPE` (§7.1). So even a bug in the app can't use it to read orders, money or people.
+  - The server accepts a sync-scoped token only on routes marked `sync: true`: `POST /v1/weighments/sync`, `GET /v1/supervisor/tasks` and `GET /v1/supervisor/done-today` (the phone pulls all three). Everything else returns `401 SCOPE` (§7.1). So even a bug in the app can't use it to read orders, money or people.
   - The app's screens, the query cache and every other hook stay locked. The lock screen shows nothing synced.
   - People without `weighment.capture` (owner, city staff, plant head) don't sync while locked: they have no outbox. Their path is never taken (checked by the stored role; the server enforces it again, and a sync-scope refresh for a person with no capture membership in the business is `403`).
   - Refresh rotation is shared with the unlocked path through the existing single-flight `inflight` promise and `epoch` guard, so a locked-sync refresh and an unlock happening together never both rotate the same token (that would trip reuse detection).
@@ -195,7 +195,7 @@ Contract cases (each a test, run against both backends):
   - It's refused with `403 FORBIDDEN` when the membership can't `weighment.capture`.
   - It's refused with `422 VALIDATION` without `tenantId`.
   - Without `scope`, the answer is unchanged (`scope` absent, which means full).
-- Routes declare `sync: true` (the two sync routes). The router (mock and API) refuses a `scp: 'sync'` token on any other route with `401 { code: 'SCOPE' }`, checked before the handler, like `person` routes refuse business tokens today.
+- Routes declare `sync: true` (the three sync routes). The router (mock and API) refuses a `scp: 'sync'` token on any other route with `401 { code: 'SCOPE' }`, checked before the handler, like `person` routes refuse business tokens today.
 - Contract cases (M6, part 2):
   1. A sync-scoped token pushes weighments and pulls tasks.
   2. It gets 401 `SCOPE` on `GET /v1/orders`, `/v1/me`, `/v1/brokers/dues`, `/v1/devices`.
