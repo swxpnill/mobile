@@ -7,7 +7,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export interface DevicePrefs {
   themeMode: 'light' | 'dark' | 'auto';
   textSize: 'normal' | 'large';
-  fingerprint: boolean;
 }
 
 export const DEVICE_PREFS_KEY = 'tonnage.devicePrefs';
@@ -15,7 +14,6 @@ export const DEVICE_PREFS_KEY = 'tonnage.devicePrefs';
 export const DEFAULT_DEVICE_PREFS: DevicePrefs = {
   themeMode: 'auto',
   textSize: 'normal',
-  fingerprint: false,
 };
 
 const THEME_MODES = ['light', 'dark', 'auto'] as const;
@@ -32,8 +30,7 @@ function sanitize(raw: unknown): DevicePrefs {
     textSize: TEXT_SIZES.includes(r.textSize as DevicePrefs['textSize'])
       ? (r.textSize as DevicePrefs['textSize'])
       : DEFAULT_DEVICE_PREFS.textSize,
-    fingerprint:
-      typeof r.fingerprint === 'boolean' ? r.fingerprint : DEFAULT_DEVICE_PREFS.fingerprint,
+    // `fingerprint` (F1.7's opt-in lock) is gone: unlock is always on (TON-62 PR 2). Ignored if stored.
   };
 }
 

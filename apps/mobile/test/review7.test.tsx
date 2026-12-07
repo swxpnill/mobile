@@ -13,7 +13,6 @@ import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api'
 import { api } from '../src/api/client';
 import { setTransport } from '../src/api/transport';
 import { REFRESH_KEY, resetSessionForTests, useSession } from '../src/auth/session';
-import { setDevicePrefs } from '../src/prefs/device';
 import { LockScreen } from '../src/screens/LockScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 
@@ -58,8 +57,7 @@ afterEach(() => {
 });
 
 describe('C1: fingerprint lock cannot be skipped by reopening the app', () => {
-  it('cold start with fingerprint unlock on resumes LOCKED, not signed in', async () => {
-    await setDevicePrefs({ fingerprint: true });
+  it('cold start resumes LOCKED, not signed in', async () => {
     await signIn();
     resetSessionForTests(); // app killed
     await useSession.getState().init();
@@ -75,8 +73,7 @@ describe('C1: fingerprint lock cannot be skipped by reopening the app', () => {
     expect(useSession.getState().status).toBe('signedIn');
   });
 
-  it('offline cold start with fingerprint on is also locked', async () => {
-    await setDevicePrefs({ fingerprint: true });
+  it('offline cold start is also locked', async () => {
     await signIn();
     resetSessionForTests();
     mock.controls.setOffline(true);
