@@ -7,7 +7,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { metaSchema } from '@tonnage/shared';
-import { QueryClient, QueryClientProvider, focusManager, useQueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, focusManager, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { api, needsForceUpdate } from '../src/api/client';
+import { createAppQueryClient } from '../src/api/queryClient';
 import { UnitBasisProvider } from '../src/api/hooks/me';
 import { useAutoLock, useScreenCaptureWhileLocked } from '../src/auth/unlock/autoLock';
 import { PrivacyCover } from '../src/auth/unlock/PrivacyCover';
@@ -31,9 +32,7 @@ import { WakingBanner } from '../src/ui/WakingBanner';
 
 void SplashScreen.preventAutoHideAsync();
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
-});
+const queryClient = createAppQueryClient();
 
 // React Native has no window focus: refetch stale data when the app comes back to the foreground.
 focusManager.setEventListener((setFocused) => {
