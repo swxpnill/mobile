@@ -54,6 +54,11 @@ jest.mock('expo-background-task', () => ({
   unregisterTaskAsync: jest.fn(async () => undefined),
   triggerTaskWorkerForTestingAsync: jest.fn(async () => true),
 }));
+// FLAG_SECURE while locked (TON-62 PR 2).
+jest.mock('expo-screen-capture', () => ({
+  preventScreenCaptureAsync: jest.fn(async () => undefined),
+  allowScreenCaptureAsync: jest.fn(async () => undefined),
+}));
 // Clipboard is native: tests check what was copied.
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('expo-task-manager', () => ({

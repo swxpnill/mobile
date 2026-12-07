@@ -16,7 +16,8 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { api, needsForceUpdate } from '../src/api/client';
 import { UnitBasisProvider } from '../src/api/hooks/me';
-import { useIdleLock } from '../src/auth/lock';
+import { useAutoLock, useScreenCaptureWhileLocked } from '../src/auth/unlock/autoLock';
+import { PrivacyCover } from '../src/auth/unlock/PrivacyCover';
 import { useSession } from '../src/auth/session';
 import { holdSplash, shouldHoldSplash } from '../src/onboarding/splashGate';
 import { WelcomeHost } from '../src/onboarding/WelcomeHost';
@@ -41,7 +42,8 @@ focusManager.setEventListener((setFocused) => {
 function AppShell({ updateRequired }: { updateRequired: boolean }) {
   const { t } = useTheme();
   const status = useSession((s) => s.status);
-  const onActivity = useIdleLock();
+  useAutoLock();
+  useScreenCaptureWhileLocked();
 
   const hasSession = useSession((s) => s.accessToken !== undefined);
   const qc = useQueryClient();
@@ -70,7 +72,6 @@ function AppShell({ updateRequired }: { updateRequired: boolean }) {
     <View style={styles.fill}>
       <View
         style={styles.fill}
-        onTouchStart={onActivity}
         importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={locked}
       >
@@ -87,6 +88,7 @@ function AppShell({ updateRequired }: { updateRequired: boolean }) {
       <WelcomeHost />
       <SetupGate />
       {locked ? <LockScreen /> : null}
+      <PrivacyCover />
     </View>
   );
 }
