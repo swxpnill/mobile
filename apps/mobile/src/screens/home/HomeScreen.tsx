@@ -1,7 +1,7 @@
 import { formatRupeesShort, toDisplayQty, unitLabel } from '@tonnage/shared';
 import { Bell } from '../notifications/Bell';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { byCode, useCompanies } from '../../api/hooks/companies';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
@@ -16,6 +16,9 @@ import { UnitSwitcherSheet } from '../UnitSwitcherSheet';
 import { HomeSkeleton } from './HomeSkeleton';
 import { InPlantSection } from './InPlantSection';
 import { TourTarget } from '../../onboarding/TourTarget';
+import { useSetup, useShowSetup } from '../../api/hooks/setup';
+import { setupCopy } from '../../copy/setup';
+import { SetupHome } from '../setup/SetupHome';
 
 const short = (name: string) => name.split(/\s+/)[0] ?? name;
 
@@ -37,6 +40,20 @@ export function HomeScreen() {
   const unit = unitLabel(basis);
   const qty = (kg: number) => toDisplayQty(kg, basis);
   const h = home.data;
+  const setup = useSetup();
+  const show = useShowSetup();
+  // "Guide hidden" with Undo, for 5 s after the owner hides the setup card.
+  const [justHidden, setJustHidden] = useState(false);
+  useEffect(() => {
+    if (!justHidden) return;
+    const id = setTimeout(() => setJustHidden(false), 5_000);
+    return () => clearTimeout(id);
+  }, [justHidden]);
+
+  const s = setup.data;
+  if (s && s.offered && !s.dismissed && !s.complete) {
+    return <SetupHome status={s} onHidden={() => setJustHidden(true)} />;
+  }
 
   return (
     <Screen edges={['top']} refresh={{ refreshing: home.isRefetching, onRefresh: () => void home.refetch() }}>
@@ -65,6 +82,23 @@ export function HomeScreen() {
         </TourTarget>
         {me ? <Avatar name={me.name} tone="br" /> : null}
       </View>
+
+      {justHidden ? (
+        <View style={[styles.hidden, { backgroundColor: t.card, borderColor: t.bd }]} accessibilityLiveRegion="polite">
+          <Text color="tx2" style={styles.fill}>
+            {setupCopy.hidden}
+          </Text>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setJustHidden(false);
+              show.mutate();
+            }}
+          >
+            {setupCopy.undo}
+          </Button>
+        </View>
+      ) : null}
 
       <View>
         <Text variant="caption" style={styles.date}>
@@ -204,6 +238,7 @@ function Tile({ label, value, unit, detail, money }: { label: string; value: str
 }
 
 const styles = StyleSheet.create({
+  hidden: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 6, paddingRight: 14, borderRadius: 22, borderWidth: 1 },
   pillIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
