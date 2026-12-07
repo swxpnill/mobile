@@ -1,5 +1,4 @@
 import { deviceName } from '../auth/unlock/deviceName';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { requestCodeResponseSchema, verifyResponseSchema } from '@tonnage/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -7,8 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../api/client';
 import { useSession } from '../auth/session';
 import { nextAccountRoute } from '../nav/accountRoute';
-import { useTheme } from '../theme/ThemeProvider';
-import { Button, OtpInput, Screen, Switch, Text } from '../ui';
+import { Button, OtpInput, Screen, Text } from '../ui';
 import { Brand } from './Brand';
 import { messageFor } from './messages';
 import { maskMobile } from './SignInScreen';
@@ -19,25 +17,14 @@ const CODE_LENGTH = 6;
 export function VerifyScreen() {
   const router = useRouter();
   const { mobile = '' } = useLocalSearchParams<{ mobile?: string }>();
-  const { t, setPrefs } = useTheme();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [secondsLeft, setSecondsLeft] = useState(RESEND_AFTER_S);
-  const [canUseBiometrics, setCanUseBiometrics] = useState(false);
-  const [useFingerprint, setUseFingerprint] = useState(false);
   const alive = useRef(true);
 
   useEffect(() => {
     alive.current = true;
-    void (async () => {
-      const ok =
-        (await LocalAuthentication.hasHardwareAsync()) &&
-        (await LocalAuthentication.isEnrolledAsync());
-      if (!alive.current) return;
-      setCanUseBiometrics(ok);
-      setUseFingerprint(ok); // on by default when the phone has a fingerprint or face enrolled
-    })();
     return () => {
       alive.current = false;
     };
@@ -61,7 +48,6 @@ export function VerifyScreen() {
         body: { mobile, code: value, deviceId, ...(deviceName() ? { deviceName: deviceName() } : {}) },
         schema: verifyResponseSchema,
       });
-      await setPrefs({ fingerprint: canUseBiometrics && useFingerprint });
       // TON-62: one business → straight in; otherwise the account screens (invitations, Choose
       // business, New here) take over.
       const next = nextAccountRoute(signedIn.session);
@@ -162,19 +148,6 @@ export function VerifyScreen() {
 
       <View style={styles.spacer} />
 
-      {canUseBiometrics ? (
-        <View style={[styles.card, { backgroundColor: t.card, borderColor: t.bd }]}>
-          <View style={styles.fill}>
-            <Text weight="medium">Unlock with fingerprint</Text>
-            <Text variant="caption">Skip the code on this phone next time</Text>
-          </View>
-          <Switch
-            label="Unlock with fingerprint"
-            value={useFingerprint}
-            onChange={setUseFingerprint}
-          />
-        </View>
-      ) : null}
       <Button
         onPress={() => void verify(code)}
         disabled={code.length !== CODE_LENGTH}

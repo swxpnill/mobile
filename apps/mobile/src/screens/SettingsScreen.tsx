@@ -8,7 +8,7 @@ import {
 } from '@tonnage/shared';
 import { PermissionRow } from './notifications/PermissionRow';
 import Constants from 'expo-constants';
-import * as LocalAuthentication from 'expo-local-authentication';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { parseAgedDays } from '../admin/forms';
@@ -41,6 +41,7 @@ const PRICING_OPTIONS: { value: PricingMethod; label: string }[] = [
 
 /** Canvas "Settings": appearance and units for everyone; order rules for the owner. */
 export function SettingsScreen() {
+  const router = useRouter();
   const { data: me } = useMe();
   const { prefs, setPrefs } = useTheme();
   const { basis, setBasis } = useUnitBasis();
@@ -109,7 +110,7 @@ export function SettingsScreen() {
 
       <SectionLabel>Security</SectionLabel>
       <Group>
-        <FingerprintRow />
+        <MenuRow icon="shield" tone="te" label="Security" onPress={() => router.push('/security')} />
       </Group>
 
       <SectionLabel>Coming soon</SectionLabel>
@@ -363,61 +364,6 @@ function NumberSetting({
   );
 }
 
-function FingerprintRow() {
-  const { prefs, setPrefs } = useTheme();
-  const [available, setAvailable] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | undefined>();
-
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const ok =
-        (await LocalAuthentication.hasHardwareAsync()) &&
-        (await LocalAuthentication.isEnrolledAsync());
-      if (live) setAvailable(ok);
-    })().catch(() => live && setAvailable(false));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const toggle = async (on: boolean) => {
-    setError(undefined);
-    if (on) {
-      // Prove the fingerprint works before relying on it to unlock the app.
-      const r = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Confirm your fingerprint',
-        cancelLabel: 'Cancel',
-      });
-      if (!r.success) {
-        setError('Fingerprint not confirmed. Unlock stays off.');
-        return;
-      }
-    }
-    await setPrefs({ fingerprint: on });
-  };
-
-  return (
-    <Row>
-      <IconTile icon="shield" tone="te" size={32} />
-      <View style={styles.fill}>
-        <Text weight="medium">Fingerprint unlock</Text>
-        <Text variant="caption" color={error ? 'dgt' : undefined}>
-          {error ??
-            (available === false
-              ? 'Add a fingerprint in the phone settings to use this'
-              : 'Asks after 15 minutes away')}
-        </Text>
-      </View>
-      <Switch
-        label="Fingerprint unlock"
-        value={prefs.fingerprint && available !== false}
-        disabled={!available}
-        onChange={(on) => void toggle(on)}
-      />
-    </Row>
-  );
-}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

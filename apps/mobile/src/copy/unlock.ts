@@ -43,6 +43,33 @@ export const unlockCopy = {
     signOutPhone: "Confirm it's you to sign out that phone",
     notConfirmed: 'Not confirmed. Nothing was changed.',
   },
+  security: {
+    title: 'Security',
+    unlocksWith: 'This phone unlocks with',
+    phoneLock: "Your phone's screen lock",
+    tonnagePin: 'Tonnage PIN',
+    pinWarning: 'Set a screen lock on your phone for better protection.',
+    changePin: 'Change Tonnage PIN',
+    currentPin: 'Enter your current PIN',
+    autoLock: 'Auto-lock',
+    autoLockChoices: [
+      { ms: 0, label: 'Immediately' },
+      { ms: 60_000, label: 'After 1 minute' },
+      { ms: 300_000, label: 'After 5 minutes' },
+      { ms: 900_000, label: 'After 15 minutes' },
+    ],
+    autoLockHint: 'Tonnage locks when you come back after this long in another app.',
+    phones: 'Signed-in phones',
+    thisPhone: 'This phone',
+    unnamedPhone: 'Android phone',
+    lastUsed: (rel: string) => `Last used ${rel}`,
+    signOutPhone: (name: string) => `Sign out ${name}`,
+    offline: 'Connect to see your phones',
+    signOutHere: 'Sign out of this phone',
+    signOutTitle: 'Sign out of this phone?',
+    signOutBody: 'You will need a code sent to your number to sign in again.',
+    signOutYes: 'Yes, sign out',
+  },
 } as const;
 
 /** "+91 ••••• ••012" from "+919100000012": only the last three digits show. */
