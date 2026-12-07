@@ -170,6 +170,38 @@ describe('row-level security as tonnage_app', () => {
     expect((await inv(new Date(now.getTime() + 7 * 24 * 3600 * 1000))).rows).toEqual([]);
   });
 
+  it('auth_list_devices returns one person live phones only; auth_touch_device names and revives', async () => {
+    const [p1, p2] = ['019a4b1e-0000-7000-8000-0000000000f1', '019a4b1e-0000-7000-8000-0000000000f2'];
+    const [d1, d2, d3] = [
+      '019a4c00-00ff-7000-8000-0000000000d1',
+      '019a4c00-00ff-7000-8000-0000000000d2',
+      '019a4c00-00ff-7000-8000-0000000000d3',
+    ];
+    const now = new Date('2026-11-03T04:30:00Z');
+    const later = new Date('2026-11-03T05:30:00Z');
+    for (const [id, mobile] of [[p1, '9100000012'], [p2, '9100000013']] as const) {
+      await t.ownerDb.$client.query(`insert into people (id, mobile, created_at, updated_at) values ($1, $2, $3, $3)`, [id, mobile, now]);
+    }
+    const touch = (d: string, p: string, at: Date, name: string | null, revive: boolean) =>
+      db.$client.query('select auth_touch_device($1, $2, $3, $4, $5)', [d, p, at, name, revive]);
+    await touch(d1, p1, now, 'Test Phone A', true);
+    await touch(d2, p1, now, null, true);
+    await touch(d3, p2, now, null, true);
+    await db.$client.query('select auth_revoke_device($1, $2, $3)', [p1, d2, now]);
+    // A refresh (no revive) keeps a signed-out phone signed out and keeps its name when none is given.
+    await touch(d1, p1, later, null, false);
+    await touch(d2, p1, later, null, false);
+
+    const list = () =>
+      db.$client.query<{ id: string; name: string | null; last_seen_at: Date }>(
+        'select id, name, last_seen_at from auth_list_devices($1) order by id',
+        [p1],
+      );
+    expect((await list()).rows).toEqual([{ id: d1, name: 'Test Phone A', last_seen_at: later }]);
+    await touch(d2, p1, later, null, true); // signed in again with OTP
+    expect((await list()).rows.map((r) => r.id)).toEqual([d1, d2]);
+  });
+
   it('tonnage_app cannot turn RLS off', async () => {
     await expect(
       db.$client.query('alter table companies disable row level security'),

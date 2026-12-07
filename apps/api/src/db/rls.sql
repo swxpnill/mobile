@@ -206,18 +206,50 @@ $$;
 revoke all on function public.auth_set_person_name(uuid, text, timestamptz) from public;
 grant execute on function public.auth_set_person_name(uuid, text, timestamptz) to tonnage_app;
 
--- A phone the person signed in on: created, or seen again (and no longer revoked).
+-- A phone the person used: created, or seen again. A name replaces the stored one (null keeps it).
+-- `p_revive` (a fresh OTP sign-in) lists a signed-out phone again; a refresh never does.
 drop function if exists public.auth_touch_device(uuid, uuid, timestamptz);
-create function public.auth_touch_device(p_device uuid, p_person uuid, p_now timestamptz)
+drop function if exists public.auth_touch_device(uuid, uuid, timestamptz, text, boolean);
+create function public.auth_touch_device(
+  p_device uuid, p_person uuid, p_now timestamptz, p_name text, p_revive boolean
+)
 returns void
 language sql volatile security definer set search_path = public
 as $$
-  insert into public.person_devices (id, person_id, created_at, last_seen_at)
-  values (p_device, p_person, p_now, p_now)
-  on conflict (id, person_id) do update set last_seen_at = excluded.last_seen_at, revoked_at = null
+  insert into public.person_devices (id, person_id, name, created_at, last_seen_at)
+  values (p_device, p_person, p_name, p_now, p_now)
+  on conflict (id, person_id) do update set
+    last_seen_at = excluded.last_seen_at,
+    name = coalesce(excluded.name, public.person_devices.name),
+    revoked_at = case when p_revive then null else public.person_devices.revoked_at end
 $$;
-revoke all on function public.auth_touch_device(uuid, uuid, timestamptz) from public;
-grant execute on function public.auth_touch_device(uuid, uuid, timestamptz) to tonnage_app;
+revoke all on function public.auth_touch_device(uuid, uuid, timestamptz, text, boolean) from public;
+grant execute on function public.auth_touch_device(uuid, uuid, timestamptz, text, boolean) to tonnage_app;
+
+-- The person's signed-in phones (Settings -> Security), newest use first; signed-out ones left out.
+drop function if exists public.auth_list_devices(uuid);
+create function public.auth_list_devices(p_person uuid)
+returns table (id uuid, name text, created_at timestamptz, last_seen_at timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select d.id, d.name, d.created_at, d.last_seen_at
+    from public.person_devices d
+   where d.person_id = p_person and d.revoked_at is null
+   order by d.last_seen_at desc, d.id
+$$;
+revoke all on function public.auth_list_devices(uuid) from public;
+grant execute on function public.auth_list_devices(uuid) to tonnage_app;
+
+-- Whether the phone is (or was) the person's: signing out another phone checks it, signed out or not.
+drop function if exists public.auth_has_device(uuid, uuid);
+create function public.auth_has_device(p_person uuid, p_device uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.person_devices where person_id = p_person and id = p_device)
+$$;
+revoke all on function public.auth_has_device(uuid, uuid) from public;
+grant execute on function public.auth_has_device(uuid, uuid) to tonnage_app;
 
 -- Marks the person's phone signed out everywhere (reuse detection, sign out of a phone).
 drop function if exists public.auth_revoke_device(uuid, uuid, timestamptz);

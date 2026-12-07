@@ -50,9 +50,10 @@ const send = async (role: Role, r: RouteTableEntry, path: string) => {
 const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 
 describe('policy matrix', () => {
-  it('covers the M1 + M2 routes, B3, B4 and identity: 5 public, 5 person, every other one with an action', () => {
-    // + B4's twelve (six notification routes, five money routes, the reports) + identity's six.
-    expect(routes).toHaveLength(64 + 12 + 6);
+  it('covers the M1 + M2 routes, B3, B4, identity and devices: 5 public, 7 person, every other one with an action', () => {
+    // + B4's twelve (six notification routes, five money routes, the reports) + identity's six
+    // + TON-62 PR 2's two (signed-in phones).
+    expect(routes).toHaveLength(64 + 12 + 6 + 2);
     expect(personRoutes.map(name).sort()).toEqual(
       [
         'GET /v1/session',
@@ -60,7 +61,13 @@ describe('policy matrix', () => {
         'POST /v1/tenants',
         'POST /v1/invitations/:id/accept',
         'POST /v1/invitations/:id/decline',
+        'GET /v1/devices',
+        'DELETE /v1/devices/:id',
       ].sort(),
+    );
+    // Only the phone's sync routes take a sync-only token (a locked phone's sync).
+    expect(routes.filter((r) => r.sync === true).map(name).sort()).toEqual(
+      ['GET /v1/supervisor/done-today', 'GET /v1/supervisor/tasks', 'POST /v1/weighments/sync'].sort(),
     );
     expect(routes.filter((r) => r.public === true).map(name).sort()).toEqual(
       ['GET /v1/meta', 'POST /v1/auth/refresh', 'POST /v1/auth/request-code', 'POST /v1/auth/sign-out', 'POST /v1/auth/verify'].sort(),

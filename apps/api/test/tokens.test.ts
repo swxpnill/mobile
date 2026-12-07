@@ -39,6 +39,7 @@ describe('access tokens (fake clock)', () => {
       tenantId: USER.tenantId,
       personId: PERSON,
       deviceId: DEVICE,
+      scope: 'full',
     });
     expect(await tokens.verifyAccess(token, TEST_NOW + ACCESS_TTL_MS)).toBeNull();
   });

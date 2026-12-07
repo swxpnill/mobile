@@ -47,9 +47,46 @@ export async function setPersonName(db: Runner, id: string, name: string, now: n
   await db.execute(sql`select auth_set_person_name(${id}, ${name}, ${new Date(now)})`);
 }
 
-/** Records the phone the person signed in on (seen again: no longer revoked). */
-export async function touchDevice(db: Runner, deviceId: string, personId: string, now: number): Promise<void> {
-  await db.execute(sql`select auth_touch_device(${deviceId}, ${personId}, ${new Date(now)})`);
+/**
+ * Records that the person used this phone. `name` (from verify) replaces the stored one; `revive`
+ * (a fresh OTP sign-in) lists a signed-out phone again, a refresh does not.
+ */
+export async function touchDevice(
+  db: Runner,
+  deviceId: string,
+  personId: string,
+  now: number,
+  opts: { name?: string | null; revive?: boolean } = {},
+): Promise<void> {
+  const name = opts.name ?? null;
+  const revive = opts.revive ?? true;
+  await db.execute(sql`select auth_touch_device(${deviceId}, ${personId}, ${new Date(now)}, ${name}::text, ${revive})`);
+}
+
+/** Whether the phone is (or was) the person's, signed out or not. */
+export async function ownsDevice(db: Runner, personId: string, deviceId: string): Promise<boolean> {
+  const res = await db.execute<{ owned: boolean }>(sql`select auth_has_device(${personId}, ${deviceId}) as owned`);
+  return res.rows[0]?.owned === true;
+}
+
+export interface DeviceRow {
+  id: string;
+  name: string | null;
+  createdAt: Date;
+  lastSeenAt: Date;
+}
+
+/** The person's signed-in phones, newest use first (signed-out ones left out). */
+export async function listDevices(db: Runner, personId: string): Promise<DeviceRow[]> {
+  const res = await db.execute<{ id: string; name: string | null; created_at: Date; last_seen_at: Date }>(
+    sql`select id, name, created_at, last_seen_at from auth_list_devices(${personId})`,
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    createdAt: new Date(r.created_at),
+    lastSeenAt: new Date(r.last_seen_at),
+  }));
 }
 
 export async function markDeviceRevoked(db: Runner, personId: string, deviceId: string, now: number): Promise<void> {

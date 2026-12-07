@@ -24,6 +24,8 @@ export interface VerifyInput {
   mobile: string;
   code: string;
   deviceId: string;
+  /** The phone's model, for Signed-in phones. */
+  deviceName?: string;
 }
 
 export interface OtpService {
@@ -168,7 +170,7 @@ export function createOtpService(deps: {
         .where(or(eq(otpSends.mobile, input.mobile), eq(otpSends.deviceId, input.deviceId)));
       // Anyone may sign up: the number's person, created on first sign-in.
       const person = await ensurePerson(tx, uuidv7(), input.mobile, now);
-      await touchDevice(tx, input.deviceId, person.id, now);
+      await touchDevice(tx, input.deviceId, person.id, now, { name: input.deviceName ?? null, revive: true });
       const pair = await tokens.issuePair(tx, person.id, input.deviceId, null, now);
       return { ...pair, session: await loadSession(tx, person, now) };
     });

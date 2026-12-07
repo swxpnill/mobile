@@ -56,7 +56,7 @@ export const authRoutes = (deps: AuthRouteDeps): FastifyPluginAsync => {
       body: refreshBodySchema,
       response: { 200: tokenPairSchema },
       handler: async ({ db, body, now }) => ({
-        body: await deps.tokens.rotateRefresh(db, body.refreshToken, body.deviceId, body.tenantId, now),
+        body: await deps.tokens.rotateRefresh(db, body.refreshToken, body.deviceId, body.tenantId, now, body.scope),
       }),
     });
 
