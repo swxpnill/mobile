@@ -3,6 +3,7 @@ import { type Me, type UnitBasis, meSchema } from '@tonnage/shared';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, createElement, type ReactNode, useContext, useEffect } from 'react';
 import { useSession } from '../../auth/session';
+import { tightenFor } from '../../auth/unlock/lockInfo';
 import { api } from '../client';
 import { hideToast } from '../../ui/Toast';
 
@@ -42,12 +43,14 @@ export function useMe() {
 
   return useQuery({
     queryKey: ME_KEY,
-    enabled,
+    // While locked the offline copy (above) stands in; nothing is fetched until the unlock.
+    enabled: status === 'signedIn',
     staleTime: 30_000,
     queryFn: async () => {
       const identity = useSession.getState().identity;
       const me = await api('/v1/me', { schema: meSchema });
       if (stillCurrent(identity)) cacheMe(me); // a late answer for a previous user is not kept
+      void tightenFor(me.role); // a money role in this business needs a phone lock (TON-62 PR 2)
       return me;
     },
   });

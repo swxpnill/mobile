@@ -7,7 +7,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { metaSchema } from '@tonnage/shared';
-import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -42,8 +42,27 @@ function AppShell({ updateRequired }: { updateRequired: boolean }) {
   const status = useSession((s) => s.status);
   const onActivity = useIdleLock();
 
+  const hasSession = useSession((s) => s.accessToken !== undefined);
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      // Nothing was fetched while locked (TON-62 PR 2): refresh everything once it opens.
+      useSession.subscribe((s, prev) => {
+        if (prev.status === 'locked' && (s.status === 'signedIn' || s.status === 'person')) void qc.invalidateQueries();
+      }),
+    [qc],
+  );
+
   if (updateRequired) return <UpdateRequiredScreen />;
   const locked = status === 'locked';
+  // A cold start shows only the lock: no screen mounts (or asks for data) before the first unlock.
+  if (locked && !hasSession) {
+    return (
+      <View style={styles.fill}>
+        <LockScreen />
+      </View>
+    );
+  }
   // The app stays mounted under the lock, so unlocking returns to exactly where the user was
   // (navigation and half-filled forms). While locked it is hidden from screen readers.
   return (

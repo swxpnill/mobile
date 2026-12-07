@@ -11,6 +11,17 @@ import { timed } from './netStatus';
 import { getTransport } from './transport';
 
 /** A non-2xx response from the API, with the contract's `{ code, message, details? }`. */
+/**
+ * Tonnage is locked (TON-62 PR 2): no request leaves the phone with the person's session until they
+ * unlock. A locked phone's sync uses its own sync-only token (`src/offline/syncAuth.ts`).
+ */
+export class LockedError extends Error {
+  constructor() {
+    super('Tonnage is locked');
+    this.name = 'LockedError';
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -95,6 +106,7 @@ export async function apiWithDate<T = unknown>(
     return timed((await getTransport()).request({ method, path, headers, body }));
   };
 
+  if (auth && useSession.getState().status === 'locked') throw new LockedError();
   const identity = useSession.getState().identity;
   let res = await send();
   // Signed out or switched person while this was out: never resend it as someone else.

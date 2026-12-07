@@ -10,6 +10,7 @@ import { onSignOut, onTenantChange, useSession } from '../auth/session';
 import { requestSync } from '../offline/useSync';
 import { localData, showLocal } from './localNotify';
 import { openNotificationLink } from './openLink';
+import { openWhenUnlocked } from '../auth/unlock/pendingLink';
 import { dismissWelcome } from '../onboarding/tourStore';
 import { ensurePermission } from './permission';
 import { getPushChannel } from './pushChannel';
@@ -86,12 +87,15 @@ export function usePush(): void {
       const d = localData(r);
       if (!d || handled.has(d.notificationId)) return;
       handled.add(d.notificationId);
-      // Someone else's notification after a person switch answers 404: nothing to mark.
-      void api(`/v1/notifications/${d.notificationId}/read`, { method: 'POST' })
-        .then(() => refreshNotifications(qc))
-        .catch(() => undefined);
-      dismissWelcome(); // the link opens now, not behind the greeting
-      openNotificationLink(router, d.deepLink);
+      // Behind the lock (TON-62 PR 2), both the read mark and the link wait for the unlock.
+      openWhenUnlocked(d.deepLink ?? '', () => {
+        // Someone else's notification after a person switch answers 404: nothing to mark.
+        void api(`/v1/notifications/${d.notificationId}/read`, { method: 'POST' })
+          .then(() => refreshNotifications(qc))
+          .catch(() => undefined);
+        dismissWelcome(); // the link opens now, not behind the greeting
+        openNotificationLink(router, d.deepLink);
+      });
     };
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     // A tap that started the app (or a tap on Android's collapsed group) has no live event.

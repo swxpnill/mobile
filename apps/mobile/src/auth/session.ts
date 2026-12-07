@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { timed } from '../api/netStatus';
 import { getTransport } from '../api/transport';
 import { setLastTenant } from '../prefs/device';
+import { rememberSession } from './unlock/lockInfo';
 import { SESSION_PRESENT_KEY, forgetUnlock } from './unlock/storage';
 
 export const REFRESH_KEY = 'tonnage.refresh';
@@ -256,6 +257,7 @@ export const useSession = create<SessionState>((set, get) => ({
   async signIn(pair) {
     epoch += 1;
     await SecureStore.setItemAsync(SESSION_PRESENT_KEY, '1');
+    if ('session' in pair) await rememberSession(pair.session);
     const personId = 'session' in pair ? pair.session.person.id : undefined;
     const tenantId = pair.tenantId ?? undefined;
     await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
