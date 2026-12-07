@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   foreignKey,
@@ -20,6 +21,10 @@ export const tenants = pgTable('tenants', {
   /** Stored now, enforced later (TON-62 §8). */
   plan: text('plan').notNull().default('trial'),
   trialEndsAt: tstz('trial_ends_at'),
+  /** TON-62 PR 3a: when the owner hid the setup guide (null: shown). */
+  setupDismissedAt: tstz('setup_dismissed_at'),
+  /** Setup steps the owner skipped (only `partners`, `team`). */
+  setupSkipped: text('setup_skipped').array().notNull().default(sql`'{}'::text[]`),
   ...timestamps,
 });
 

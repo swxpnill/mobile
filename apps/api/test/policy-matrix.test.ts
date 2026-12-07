@@ -52,8 +52,8 @@ const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 describe('policy matrix', () => {
   it('covers the M1 + M2 routes, B3, B4, identity and devices: 5 public, 7 person, every other one with an action', () => {
     // + B4's twelve (six notification routes, five money routes, the reports) + identity's six
-    // + TON-62 PR 2's two (signed-in phones).
-    expect(routes).toHaveLength(64 + 12 + 6 + 2);
+    // + TON-62 PR 2's two (signed-in phones) + PR 3a's five (the setup guide).
+    expect(routes).toHaveLength(64 + 12 + 6 + 2 + 5);
     expect(personRoutes.map(name).sort()).toEqual(
       [
         'GET /v1/session',
