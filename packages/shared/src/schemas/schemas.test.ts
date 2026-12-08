@@ -109,7 +109,7 @@ describe('org schemas', () => {
     expect(gstinSchema.safeParse('22AAACA1001A1ZQ').success).toBe(true);
     expect(gstinSchema.safeParse('22AAACA1001A1Z').success).toBe(false);
   });
-  const company = { id, code: 'AAR', name: 'Alpha', gstin: null, orderPrefix: 'SO', active: true, version: 1 };
+  const company = { id, code: 'AAR', name: 'Alpha', gstin: null, orderPrefix: 'SO', colorSlot: null, active: true, version: 1 };
   it('company', () => {
     expect(companySchema.safeParse(company).success).toBe(true);
     expect(companySchema.safeParse({ ...company, code: 'aar' }).success).toBe(false);
@@ -121,6 +121,21 @@ describe('org schemas', () => {
     expect(createCompanyBodySchema.safeParse({ ...body, name: '  ' }).success).toBe(false);
     expect(updateCompanyBodySchema.safeParse({ name: 'X' }).success).toBe(false);
     expect(updateCompanyBodySchema.safeParse({ name: 'X', version: 2, active: false }).success).toBe(true);
+  });
+  it('company colour slot: optional on create, 0–3 or null', () => {
+    const body = { code: 'AAR', name: 'Alpha', gstin: null, orderPrefix: 'SO' };
+    expect(createCompanyBodySchema.safeParse(body).success).toBe(true);
+    for (const colorSlot of [null, 0, 3]) {
+      expect(createCompanyBodySchema.safeParse({ ...body, colorSlot }).success).toBe(true);
+      expect(updateCompanyBodySchema.safeParse({ colorSlot, version: 1 }).success).toBe(true);
+      expect(companySchema.safeParse({ ...company, colorSlot }).success).toBe(true);
+    }
+    for (const colorSlot of [4, -1, 1.5, '2']) {
+      expect(createCompanyBodySchema.safeParse({ ...body, colorSlot }).success).toBe(false);
+      expect(updateCompanyBodySchema.safeParse({ colorSlot, version: 1 }).success).toBe(false);
+    }
+    const { colorSlot: _omit, ...without } = company;
+    expect(companySchema.safeParse(without).success).toBe(false);
   });
   const plant = { id, companyId: id2, name: 'Raipur', location: 'Birchwood', active: true, version: 3 };
   it('plant', () => {
