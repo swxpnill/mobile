@@ -59,3 +59,62 @@ export function placeCard(
   if (above >= margin) return clamp(above);
   return centred;
 }
+
+/**
+ * The touch blockers of a guide step (TON-62 PR 3b): rects that together cover the screen except
+ * the padded hole, so the highlighted field still takes taps and typing. No hole: the whole screen.
+ */
+export function blockersAround(screen: Size, hole: Rect | null, pad = 6): Rect[] {
+  const full = { x: 0, y: 0, w: screen.w, h: screen.h };
+  if (!hole) return [full];
+  const clampX = (v: number) => Math.max(0, Math.min(screen.w, v));
+  const clampY = (v: number) => Math.max(0, Math.min(screen.h, v));
+  const left = clampX(hole.x - pad);
+  const right = clampX(hole.x + hole.w + pad);
+  const top = clampY(hole.y - pad);
+  const bottom = clampY(hole.y + hole.h + pad);
+  return [
+    { x: 0, y: 0, w: screen.w, h: top },
+    { x: 0, y: bottom, w: screen.w, h: screen.h - bottom },
+    { x: 0, y: top, w: left, h: bottom - top },
+    { x: right, y: top, w: screen.w - right, h: bottom - top },
+  ].filter((r) => r.w > 0 && r.h > 0);
+}
+
+/**
+ * Where a guide's coach card goes: inside the area between the guide bar (`topReserve`) and the
+ * keyboard, below the hole or else above it. When neither fits, a compact card at the top of the
+ * area. No hole (or one out of that area): centred in it.
+ */
+export function placeGuideCard(
+  screen: Size,
+  hole: Rect | null,
+  cardH: number,
+  keyboardH: number,
+  topReserve: number,
+  margin = 16,
+  pad = 6,
+): { top: number; compact: boolean } {
+  const areaTop = topReserve;
+  const areaBottom = screen.h - keyboardH;
+  const visible = hole && hole.y + hole.h > areaTop && hole.y < areaBottom;
+  if (!visible) return { top: areaTop + Math.max(0, (areaBottom - areaTop - cardH) / 2), compact: false };
+  const below = hole.y + hole.h + pad + margin;
+  if (below + cardH <= areaBottom - margin) return { top: below, compact: false };
+  const above = hole.y - pad - margin - cardH;
+  if (above >= areaTop + margin) return { top: above, compact: false };
+  return { top: areaTop, compact: true };
+}
+
+/**
+ * How far to scroll so `target` sits inside `view` with `margin` to spare (positive scrolls the
+ * content up). 0 when it already does; a target taller than the view lines up its top.
+ */
+export function scrollDelta(target: Rect, view: { top: number; bottom: number }, margin = 24): number {
+  const top = view.top + margin;
+  const bottom = view.bottom - margin;
+  if (target.h > bottom - top) return target.y - top;
+  if (target.y < top) return target.y - top;
+  if (target.y + target.h > bottom) return target.y + target.h - bottom;
+  return 0;
+}
