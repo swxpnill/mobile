@@ -27,6 +27,8 @@ import { currentIdentity } from '../../api/hooks/cache';
 import { useSingleFlight, useSubmitKey } from '../../api/submitKey';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ColourPicker } from './ColourPicker';
+import { useGuidedForm } from '../../onboarding/useGuidedForm';
+import { TourTarget } from '../../onboarding/TourTarget';
 import { gstinHint } from '../../format/gstin';
 import {
   Badge,
@@ -48,7 +50,8 @@ import { BackHeader, firstTryNote, FormMessage } from './parts';
 const FIELDS = ['code', 'name', 'gstin', 'colorSlot', 'orderPrefix'] as const;
 
 /** Add (`id === 'new'`) or edit a company; editing also lists its plants. */
-export function CompanyFormScreen({ id }: { id: string }) {
+/** `guide`: the setup step named in `?guide=` (TON-62 PR 3b); only `company` on a new one guides. */
+export function CompanyFormScreen({ id, guide }: { id: string; guide?: string }) {
   const isNew = id === 'new';
   const { t } = useTheme();
   const companies = useCompanies();
@@ -75,10 +78,10 @@ export function CompanyFormScreen({ id }: { id: string }) {
     );
   }
   // Remount when switching records so the form starts from that record.
-  return <CompanyForm key={company?.id ?? 'new'} company={company} />;
+  return <CompanyForm key={company?.id ?? 'new'} company={company} guide={guide} />;
 }
 
-function CompanyForm({ company }: { company: Company | undefined }) {
+function CompanyForm({ company, guide }: { company: Company | undefined; guide?: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const create = useCreateCompany();
@@ -94,6 +97,7 @@ function CompanyForm({ company }: { company: Company | undefined }) {
   const [base, setBase] = useState(company);
   // A new company's prefix follows its code ("SO-BSP") until the owner types their own.
   const prefixEdited = useRef(Boolean(company));
+  const guided = useGuidedForm('company', { requested: guide === 'company', isNew: !company });
 
   const { control, handleSubmit, reset, setValue, setError, formState } = useForm<
     CompanyFormInput,
@@ -123,6 +127,7 @@ function CompanyForm({ company }: { company: Company | undefined }) {
   const onError = (e: unknown) => {
     const fields = fieldErrorsFrom(e, FIELDS);
     const entries = Object.entries(fields) as [(typeof FIELDS)[number], string][];
+    guided.fieldErrors(entries.map(([f]) => f));
     if (entries.length > 0) entries.forEach(([f, m]) => setError(f, { message: m }));
     else setFormError(messageFor(e));
   };
@@ -143,8 +148,10 @@ function CompanyForm({ company }: { company: Company | undefined }) {
           router.replace(`/companies/${c.id}`);
           return;
         }
-        showToast(`${c.code} added. Add its plants next.`);
-        router.back();
+        await guided.saved(() => {
+          showToast(`${c.code} added. Add its plants next.`);
+          router.back();
+        });
       } catch (e) {
         submitKey.settle(e);
         if (stillHere()) onError(e);
@@ -196,6 +203,7 @@ function CompanyForm({ company }: { company: Company | undefined }) {
   }
 
   const busy = create.isPending || update.isPending;
+  guided.register({ save: () => void once(submit) });
 
   return (
     <Screen
@@ -205,98 +213,110 @@ function CompanyForm({ company }: { company: Company | undefined }) {
       footer={
         <>
           <FormMessage>{formError}</FormMessage>
-          <Button
-            onPress={() => void once(submit)}
-            loading={formState.isSubmitting}
-            disabled={busy}
-          >
-            {company ? 'Save changes' : 'Add company'}
-          </Button>
+          <TourTarget id="guide.save">
+            <Button
+              onPress={() => void once(submit)}
+              loading={formState.isSubmitting}
+              disabled={busy}
+            >
+              {company ? 'Save changes' : 'Add company'}
+            </Button>
+          </TourTarget>
         </>
       }
     >
-      <Controller
-        control={control}
-        name="code"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Code"
-            value={field.value}
-            onChangeText={(v) => {
-              const code = v.toUpperCase();
-              field.onChange(code);
-              if (!prefixEdited.current) setValue('orderPrefix', suggestPrefix(code));
-            }}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            hint="2 to 5 letters. Shown on unit tags, e.g. ALP."
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={5}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Company name"
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            autoCapitalize="words"
-            maxLength={120}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="gstin"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="GSTIN"
-            value={field.value}
-            onChangeText={(v) => field.onChange(v.toUpperCase())}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            hint={gstinHint(field.value, '15 characters, e.g. 22AAACA1001A1ZQ. Leave empty if not registered yet.')}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={20}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="colorSlot"
-        render={({ field }) => <ColourPicker value={field.value ?? null} onChange={field.onChange} />}
-      />
-      <Controller
-        control={control}
-        name="orderPrefix"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Order number prefix"
-            value={field.value}
-            onChangeText={(v) => {
-              prefixEdited.current = true;
-              field.onChange(v);
-            }}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            hint="Starts each sub-order number for this company."
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={20}
-          />
-        )}
-      />
+      <TourTarget id="company.code">
+        <Controller
+          control={control}
+          name="code"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Code"
+              value={field.value}
+              onChangeText={(v) => {
+                const code = v.toUpperCase();
+                field.onChange(code);
+                if (!prefixEdited.current) setValue('orderPrefix', suggestPrefix(code));
+              }}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              hint="2 to 5 letters. Shown on unit tags, e.g. ALP."
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={5}
+            />
+          )}
+        />
+      </TourTarget>
+      <TourTarget id="company.name">
+        <Controller
+          control={control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Company name"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              autoCapitalize="words"
+              maxLength={120}
+            />
+          )}
+        />
+      </TourTarget>
+      <TourTarget id="company.gstin">
+        <Controller
+          control={control}
+          name="gstin"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="GSTIN"
+              value={field.value}
+              onChangeText={(v) => field.onChange(v.toUpperCase())}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              hint={gstinHint(field.value, '15 characters, e.g. 22AAACA1001A1ZQ. Leave empty if not registered yet.')}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={20}
+            />
+          )}
+        />
+      </TourTarget>
+      <TourTarget id="company.colour">
+        <Controller
+          control={control}
+          name="colorSlot"
+          render={({ field }) => <ColourPicker value={field.value ?? null} onChange={field.onChange} />}
+        />
+      </TourTarget>
+      <TourTarget id="company.prefix">
+        <Controller
+          control={control}
+          name="orderPrefix"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Order number prefix"
+              value={field.value}
+              onChangeText={(v) => {
+                prefixEdited.current = true;
+                field.onChange(v);
+              }}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              hint="Starts each sub-order number for this company."
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={20}
+            />
+          )}
+        />
+      </TourTarget>
 
       {company ? <PlantsSection company={company} /> : null}
 

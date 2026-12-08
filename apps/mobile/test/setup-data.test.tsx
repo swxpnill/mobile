@@ -85,4 +85,13 @@ describe('stepHref', () => {
     expect(stepHref('team', empty, null)).toBe('/users/invite');
     expect(stepHref('firstOrder', empty, null)).toBe('/order-form');
   });
+
+  it('with guide, every step adds ?guide=<step>', () => {
+    const g = { guide: true };
+    expect(stepHref('company', empty, null, g)).toEqual({ pathname: '/companies/new', params: { guide: 'company' } });
+    expect(stepHref('plant', empty, 'c1', g)).toEqual({ pathname: '/companies/plant', params: { companyId: 'c1', guide: 'plant' } });
+    expect(stepHref('partners', empty, null, g)).toEqual({ pathname: '/parties/form', params: { type: 'broker', guide: 'partners' } });
+    expect(stepHref('firstOrder', empty, null, g)).toEqual({ pathname: '/order-form', params: { guide: 'firstOrder' } });
+    expect(stepHref('plant', empty, null, g)).toBeNull();
+  });
 });
