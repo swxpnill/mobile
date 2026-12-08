@@ -1,6 +1,6 @@
 # Setup guides (TON-62 PR 3b) — design
 
-Status: draft for approval (2026-12-08). Builds on PR 3a (`2026-12-07-setup-guide-design.md`, PR #22). Sources: the TON-62 Notion card (screen 53), the design canvas board `GuidedCompany` (53), the existing tour engine in `apps/mobile/src/onboarding/`.
+Status: approved (2026-12-08), with the owner's change: an optional company colour (5.8). Builds on PR 3a (`2026-12-07-setup-guide-design.md`, PR #22). Sources: the TON-62 Notion card (screen 53), the design canvas board `GuidedCompany` (53), the existing tour engine in `apps/mobile/src/onboarding/`.
 
 ## 1. Intent
 
@@ -15,9 +15,8 @@ Goals
 4. The owner can leave the guide at any time without losing what they typed.
 
 Non-goals
-- No new data: **no company colour** (the canvas shows one; companies have none today, and adding it means a schema, migration and contract change for a cosmetic gain; owner's call 2026-12-08: "do the best option").
 - No live GSTIN lookup. The canvas's Fetch becomes **Check**: format, state code and check digit (`checkGstin`, already in shared), with the state shown on success.
-- No server change, no contract change, no `apiVersion` bump.
+- No server change beyond the company colour (5.8).
 
 Anti-goals (failure even if it works)
 - The guide blocks typing, or the keyboard hides the field being explained.
@@ -33,8 +32,8 @@ Anti-goals (failure even if it works)
 
 ## 4. Approaches
 
-- **A. Guides over the existing fields (chosen).** Steps are data `{ target, tag, title, body }` pointing at `TourTarget`s added around the forms' existing fields. Small, no server work, and guides stay in step with the forms.
-- **B. Also add the canvas's company colour.** Schema + migration + contract suite + Home/Dispatch display. Roughly doubles the PR for a cosmetic item. Not chosen.
+- **A. Guides over the existing fields (chosen), plus an optional company colour (owner's change).** Steps are data `{ target, tag, title, body }` pointing at `TourTarget`s added around the forms' existing fields. Small, no server work, and guides stay in step with the forms.
+- **B. Guides only, no colour.** Smaller, but the owner asked for the canvas's colour (optional).
 - **C. Separate "wizard" screens for setup instead of guiding the real forms.** Duplicates every form and its validation; drifts from the forms. Rejected.
 
 ## 5. Design
@@ -81,13 +80,21 @@ A new overlay kind `guide` in `tourStore` beside `tour`, with `{ step: SetupStep
 
 | Guide | Cards (target → message) |
 |---|---|
-| Company | Code → 3-letter short code shown on every order, truck and report · Company name → the legal name as on GST · GSTIN → type it and tap Check · Order number prefix → every order starts with it, preview below · Save & continue → "Next the guide helps you add its plant." |
+| Company | Code → 3-letter short code shown on every order, truck and report · Company name → the legal name as on GST · GSTIN → type it and tap Check · Colour (optional) → tell units apart on Home and Dispatch · Order number prefix → every order starts with it, preview below · Save & continue → "Next the guide helps you add its plant." |
 | Plant | Plant name → where trucks are weighed · Town or city · Save & continue → "Next: your products." |
 | Products | Category (chips, + New) · Grade and size · Standard lengths · Conversion → added to the basic rate on orders · Save & continue |
 | Customers | Business name · GSTIN (optional) · City · Contact person and number, WhatsApp tick → used for Request vehicle · Bill-to address · Ship-to sites · Save & continue |
 | Partners (broker) | Business name · Default commission per MT → fixed at dispatch in the ledger · Contact and number · Save & continue; first card offers Skip this step |
 | Team | Full name · Mobile number → they sign in with it · Role → what each role sees (the live preview) · Plant access · Save & continue ("Send invite"); first card offers Skip this step |
 | First order | Wizard page 1: Customer, Broker → Continue · page 2: Add line, rate → Continue · page 3: Review → Create order. Cards on a page that ends in Continue have **no Next**: the guide advances when the next page's first target appears (`advanceOn: 'target'`). The last card is the wizard's own Create order; on success → Home, "Setup done". |
+
+### 5.8 Company colour (optional)
+
+- Stored as a **colour slot** `colorSlot: 0 | 1 | 2 | 3 | null` on the company, not a hex value, so every colour stays a theme token (light and dark, contrast tests unchanged). `null` = automatic: today's rule, the company's index in the code-sorted list mod 4.
+- One pure rule `companySlot(company, companies)` in shared replaces the six screens' own `slotOf` lookups (Home, Orders, Dispatch, Loading picker, Reports, Companies).
+- Company form: a "Colour" row with **Automatic** plus the four swatches (a radio group). Create and edit accept it; omitted on create = `null`.
+- API: column `companies.color_slot smallint null`, check 0–3 (migration 0012). Mock: the same field, older snapshots filled with `null`. Contract (org suite): default `null`, set, clear, out of range 422 on `colorSlot`. `apiVersion` 0.8.0.
+- Two companies may pick the same colour; that is the owner's choice.
 
 ### 5.7 Copy changes from 3a
 
@@ -112,7 +119,7 @@ Branch `feat/setup-guides` from `feat/setup-guide` (PR #22) until that merges. O
 
 ## 8. Calls made by the designer (check these)
 
-- **No company colour; Fetch is Check** (no live lookup).
+- **Colour is a slot (4 choices or Automatic), not a free colour; Fetch is Check** (no live lookup).
 - **Exit guide keeps the form open** with what was typed (canvas goes to Home).
 - **Save & continue goes straight into the next step's guide**, not back to Home.
 - **The partners guide uses the broker form**; a transporter added any other way still ticks the step.
