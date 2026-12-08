@@ -178,7 +178,7 @@ function CompanyForm({ company, guide }: { company: Company | undefined; guide?:
         }
       } else onError(e);
     }
-  });
+  }, (invalid) => guided.fieldErrors(Object.keys(invalid)));
 
   async function setActive(active: boolean) {
     if (!company) return;

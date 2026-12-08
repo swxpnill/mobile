@@ -71,12 +71,12 @@ export const GUIDES: Record<SetupStepKey, Guide> = {
     cards: [
       { id: 'category', target: 'product.category', tag: 'Category', title: 'Pick a category', body: 'Like TMT or Ingot. Tap + New to add your own.' },
       { id: 'size', target: 'product.size', tag: 'Grade and size', title: 'Grade and size', body: 'Together they name the product on orders, like Fe 500D 12 mm.' },
-      { id: 'lengths', target: 'product.lengths', tag: 'Lengths', title: 'Standard lengths', body: 'The lengths you sell it in. Add one with New length.' },
-      { id: 'conversion', target: 'product.conversion', tag: 'Conversion', title: 'Conversion per MT', body: 'Added to the basic rate on orders for this product.' },
-      { id: 'companies', target: 'product.companies', tag: 'Companies', title: 'Which companies sell it', body: 'Tick the companies that sell this product.' },
+      { id: 'conversion', target: 'product.conversion', tag: 'Conversion', title: 'Conversion', body: 'Added to the basic rate on orders for this product. Leave it empty if there is none.' },
+      { id: 'lengths', target: 'product.lengths', tag: 'Lengths', title: 'Standard lengths', body: 'The lengths you sell it in. Type one and tap Add length.' },
+      { id: 'companies', target: 'product.companies', tag: 'Made by', title: 'Which companies make it', body: 'Tick each company that makes this product.' },
       save('Save, then add a customer', 'Next: your first customer.'),
     ],
-    fieldTargets: { category: 'product.category', grade: 'product.size', sizeLabel: 'product.size', standardLengths: 'product.lengths', conversion: 'product.conversion', companyIds: 'product.companies' },
+    fieldTargets: { category: 'product.category', grade: 'product.size', sizeLabel: 'product.size', conversionPerMt: 'product.conversion', length: 'product.lengths', standardLengths: 'product.lengths', companyIds: 'product.companies' },
   },
   customers: {
     step: 'customers',
