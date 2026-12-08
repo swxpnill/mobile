@@ -27,7 +27,8 @@ export function SetupHome({ status, onHidden }: { status: SetupStatus; onHidden(
   const firstCompanyId = (companies ?? []).find((c) => c.active)?.id ?? null;
 
   const open = (key: SetupStatus['steps'][number]['key']) => {
-    const href = stepHref(key, status, firstCompanyId);
+    // The card shows only for a business in setup, so every step opens with its guide (PR 3b).
+    const href = stepHref(key, status, firstCompanyId, { guide: true });
     return href ? () => router.push(href) : null;
   };
   const hide = () => {

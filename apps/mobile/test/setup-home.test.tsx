@@ -92,11 +92,12 @@ describe('Home setup card (screen 52)', () => {
     expect(screen.getByRole('button', { name: 'Start: Add your first company' })).toBeOnTheScreen();
   });
 
-  it('Start opens the company form', async () => {
+  it('Start opens the company form with its setup guide', async () => {
     await newBusinessOwner();
     await wrap(<HomeScreen />);
+    expect(await screen.findByText('Each step opens with a guide beside you.')).toBeOnTheScreen();
     await fireEvent.press(await screen.findByRole('button', { name: 'Start: Add your first company' }));
-    expect(mockRouter.push).toHaveBeenCalledWith('/companies/new');
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/companies/new', params: { guide: 'company' } });
   });
 
   it('plant waits for a company', async () => {
@@ -123,7 +124,7 @@ describe('Home setup card (screen 52)', () => {
     expect(await screen.findByText('Skipped · Add later')).toBeOnTheScreen();
     expect(screen.getByText('1 of 7 done')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Add later: Add brokers & transporters' }));
-    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/parties/form', params: { type: 'broker' } }));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/parties/form', params: { type: 'broker', guide: 'partners' } }));
     await waitFor(() => expect(screen.queryByText('Skipped · Add later')).toBeNull());
   });
 

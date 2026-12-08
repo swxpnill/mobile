@@ -5,7 +5,7 @@ export const setupCopy = {
   title: (business: string) => `Let’s set up ${business}`,
   card: 'Set up Tonnage',
   doneOf: (n: number) => `${n} of 7 done`,
-  lead: 'Each step opens the right screen.',
+  lead: 'Each step opens with a guide beside you.',
   start: 'Start',
   skip: 'Skip for now',
   skipped: 'Skipped · Add later',

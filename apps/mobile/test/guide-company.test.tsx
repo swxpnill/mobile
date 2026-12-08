@@ -7,7 +7,12 @@ import { useSession } from '../src/auth/session';
 import { GUIDES } from '../src/onboarding/guides';
 import { tourStore } from '../src/onboarding/tourStore';
 import { CompanyFormScreen } from '../src/screens/admin/CompanyFormScreen';
+import type { ReactTestRendererJSON } from 'react-test-renderer';
+import { setDevicePrefs } from '../src/prefs/device';
+import { darkTokens, lightTokens } from '../src/theme/tokens';
+import { auditA11y } from './a11y/audit';
 import { enterAfterVerify } from './enterAfterVerify';
+import { collectColors, palette } from './palette';
 import { type GuideCtx, coachTitle, guideSetup, guideWrap, newBusinessOwner } from './guide-helpers';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: () => true };
@@ -136,5 +141,26 @@ describe('company guide', () => {
       r.rerender(<></>);
     });
     expect(tourStore.getState().guide).toBeNull();
+  });
+});
+
+describe('guided company form: accessibility and theme', () => {
+  it('passes the a11y audit (bar, Exit guide, coach card buttons, header)', async () => {
+    await newBusinessOwner(ctx);
+    await guideWrap(ctx, <CompanyFormScreen id="new" guide="company" />);
+    await screen.findByText('Setup guide · 1 of 7 · Add company');
+    expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);
+  });
+
+  it.each(['dark', 'light'] as const)('%s theme: only palette colours', async (scheme) => {
+    await setDevicePrefs({ themeMode: scheme });
+    await newBusinessOwner(ctx);
+    await guideWrap(ctx, <CompanyFormScreen id="new" guide="company" />);
+    await screen.findByText('Setup guide · 1 of 7 · Add company');
+    const used = collectColors(screen.toJSON());
+    const t = scheme === 'dark' ? darkTokens : lightTokens;
+    expect(used.has(t.brt)).toBe(true);
+    const allowed = palette(scheme);
+    expect([...used].filter(([c]) => !allowed.has(c)).map(([c, where]) => `${c} (${where})`)).toEqual([]);
   });
 });
