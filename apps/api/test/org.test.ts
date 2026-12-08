@@ -111,6 +111,7 @@ describe('companies', () => {
       name: 'SKS Ltd',
       gstin: null,
       orderPrefix: 'SO-SKS',
+      colorSlot: null,
       active: true,
       version: 1,
     });
