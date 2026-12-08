@@ -1,6 +1,6 @@
 # Sign-up page — design
 
-Status: approved (2026-12-08). Mockups: `.superpowers/brainstorm/10826-1796724613/content/signup-a-v2.html` (direction A, refined). Changes canvas board 47's "one screen for sign in and sign up".
+Status: built (2026-12-08, branch `feat/sign-up-page`). Mockups: `.superpowers/brainstorm/10826-1796724613/content/signup-a-v2.html` (direction A, refined). Changes canvas board 47's "one screen for sign in and sign up".
 
 ## 1. Intent
 
