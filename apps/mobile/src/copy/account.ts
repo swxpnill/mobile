@@ -53,6 +53,7 @@ export const ACCOUNT_COPY = {
     existingTitle: 'You already have an account',
     existingLead: (masked: string) => `${masked} is already part of Tonnage. Sign in to continue.`,
     continueSignIn: 'Continue to sign in',
+    expired: 'Your code has expired. Send a new one.',
   },
   /** Sign in's way to the owner sign-up (invited staff sign in with the number their owner added). */
   signInNewHere: { lead: 'New to Tonnage?', action: 'Create a business account' },

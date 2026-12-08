@@ -2,18 +2,19 @@ import {
   type CreateTenantResponse,
   type VerifyResponse,
   createTenantResponseSchema,
+  type Session,
   normalizeIndianMobile,
   requestCodeResponseSchema,
+  sessionSchema,
   verifyResponseSchema,
 } from '@tonnage/shared';
-import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Pressable, StyleSheet, type TextInput, View } from 'react-native';
 import { useReduceMotion } from '../../a11y/useReduceMotion';
 import { ApiError, api } from '../../api/client';
 import { useSingleFlight } from '../../api/submitKey';
-import { useSession } from '../../auth/session';
+import { ChooseTenantError, useSession } from '../../auth/session';
 import { deviceName } from '../../auth/unlock/deviceName';
 import { ACCOUNT_COPY } from '../../copy/account';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -25,6 +26,10 @@ import { completeVerify, isNewPerson, landIn } from './enter';
 import { SIGN_UP_START, type SignUpState, type SignUpStep, detailsProblem, signUpBack, signUpStepNumber } from './signUpFlow';
 
 const C = ACCOUNT_COPY.signUp;
+
+/** The person token from verify ran out (15 minutes): only a new code helps. */
+const expired = (e: unknown) =>
+  (e instanceof ApiError && e.status === 401) || (e instanceof ChooseTenantError && e.status === 401);
 const CODE_LENGTH = 6;
 const RESEND_AFTER_S = 30;
 const ENTER_MS = 220;
@@ -48,7 +53,20 @@ export function SignUpScreen() {
   const [codeFor, setCodeFor] = useState<{ mobile: string; at: number } | null>(null);
   const verified = useRef<VerifyResponse | null>(null);
   const made = useRef<CreateTenantResponse | null>(null);
-  const createKey = useRef<string | null>(null);
+  /** The person's session after the business was created: it lists the new business as owner. */
+  const ownerSession = useRef<Session | null>(null);
+
+  /**
+   * Starts the verification over: a spent code or an expired token can only be replaced by a new
+   * code. Re-checking also means a number that meanwhile got a business ends on "existing".
+   */
+  const restartVerification = () => {
+    verified.current = null;
+    made.current = null;
+    ownerSession.current = null;
+    setCodeFor(null);
+    setCode('');
+  };
   // The step's first field takes focus once the step change has settled. Android does not reliably
   // honour autoFocus on a new input while the last step's input (holding the keyboard) unmounts.
   const firstField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -67,6 +85,8 @@ export function SignUpScreen() {
     if (prev === 'leave') return leave();
     setError(undefined);
     setCode('');
+    // Back after the code was used: whatever changes next (number, names) needs a new code.
+    if (s.step === 'verify' && verified.current) restartVerification();
     setS(prev);
   };
 
@@ -139,19 +159,27 @@ export function SignUpScreen() {
             body: { mobile: codeFor.mobile, code: value, deviceId, ...(deviceName() ? { deviceName: deviceName() } : {}) },
             schema: verifyResponseSchema,
           });
-          createKey.current = Crypto.randomUUID();
         }
         const v = verified.current;
         if (!isNewPerson(v)) return go('existing');
-        made.current = await api('/v1/tenants', {
+        // A person route: no Idempotency-Key. A retry of the same names within 10 minutes returns
+        // the business already made (server dedupe); other changes go through a new code (`back`).
+        made.current ??= await api('/v1/tenants', {
           method: 'POST',
           token: v.accessToken,
-          idempotencyKey: createKey.current ?? undefined,
           body: { personName: s.personName.trim(), tenantName: s.tenantName.trim() },
           schema: createTenantResponseSchema,
         });
+        ownerSession.current = await api('/v1/session', { token: v.accessToken, schema: sessionSchema });
         go('created');
       } catch (e) {
+        // After the code was accepted, a 401 is the person token running out (a wrong code is 401 too).
+        if (verified.current && expired(e)) {
+          restartVerification();
+          setS((x) => ({ ...x, step: 'mobile' }));
+          setError(C.expired);
+          return;
+        }
         if (!verified.current) setCode('');
         setError(messageFor(e));
       } finally {
@@ -163,10 +191,17 @@ export function SignUpScreen() {
     once(async () => {
       const v = verified.current;
       const m = made.current;
-      if (!v || !m) return;
+      const session = ownerSession.current;
+      if (!v || !m || !session) return;
       setBusy(true);
-      await useSession.getState().signIn({ ...v, accessToken: m.accessToken, accessExpiresAt: m.accessExpiresAt, tenantId: m.tenantId });
-      landIn(router, 'owner');
+      try {
+        // The session that lists the new business as owner, so the lock rule is the owner's at once.
+        await useSession.getState().signIn({ ...v, session, accessToken: m.accessToken, accessExpiresAt: m.accessExpiresAt, tenantId: m.tenantId });
+        landIn(router, 'owner');
+      } catch (e) {
+        setError(messageFor(e));
+        setBusy(false);
+      }
     });
 
   const signInInstead = () =>
@@ -176,8 +211,12 @@ export function SignUpScreen() {
       try {
         await completeVerify(router, verified.current);
       } catch (e) {
-        setError(messageFor(e));
         setBusy(false);
+        if (expired(e)) {
+          restartVerification();
+          setS((x) => ({ ...x, step: 'mobile' }));
+          setError(C.expired);
+        } else setError(messageFor(e));
       }
     });
 

@@ -12,7 +12,7 @@ import { api } from '../src/api/client';
 import { UnitBasisProvider } from '../src/api/hooks/me';
 import { createAppQueryClient } from '../src/api/queryClient';
 import { setMockApi, setTransport } from '../src/api/transport';
-import { resetSessionForTests, useSession } from '../src/auth/session';
+import { onSignedIn, resetSessionForTests, useSession } from '../src/auth/session';
 import { SignUpScreen } from '../src/screens/account/SignUpScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { ToastHost, hideToast } from '../src/ui/Toast';
@@ -25,9 +25,16 @@ const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navig
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}) }));
 
 let mock: MockApi;
+let clock: ReturnType<typeof createFakeClock>;
+/** A new code can be asked for 30 s after the last one. */
+const afterResendWait = () => clock.advance(31_000);
 let sent: TransportRequest[];
 /** Requests matching this fail once as if offline. */
 let failOnce: ((r: TransportRequest) => boolean) | null;
+/** Requests matching this reach the server once, but the answer is lost. */
+let dropOnce: ((r: TransportRequest) => boolean) | null;
+/** Requests matching this answer 401 once (an expired token). */
+let expireOnce: ((r: TransportRequest) => boolean) | null;
 let backHandlers: (() => boolean)[];
 
 const NEW_MOBILE = '9900000077';
@@ -75,12 +82,15 @@ beforeEach(async () => {
   hideToast();
   sent = [];
   failOnce = null;
+  dropOnce = null;
+  expireOnce = null;
   backHandlers = [];
   jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_e, h) => {
     backHandlers.push(h as () => boolean);
     return { remove: () => (backHandlers = backHandlers.filter((x) => x !== h)) };
   });
-  mock = await createMockApi({ clock: createFakeClock(Date.UTC(2026, 11, 8, 4, 30)) });
+  clock = createFakeClock(Date.UTC(2026, 11, 8, 4, 30));
+  mock = await createMockApi({ clock });
   const t: Transport = {
     request: async (r) => {
       sent.push(r);
@@ -88,7 +98,16 @@ beforeEach(async () => {
         failOnce = null;
         throw new NetworkError('offline');
       }
-      return mock.transport.request(r);
+      if (expireOnce?.(r)) {
+        expireOnce = null;
+        return { status: 401, headers: {}, body: { code: 'UNAUTHENTICATED', message: 'Expired' } };
+      }
+      const res = await mock.transport.request(r);
+      if (dropOnce?.(r)) {
+        dropOnce = null;
+        throw new NetworkError('lost');
+      }
+      return res;
     },
   };
   setMockApi(mock);
@@ -200,6 +219,73 @@ describe('sign-up page', () => {
     await press('Continue to sign in');
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/invitations'));
     expect(tenantsCreated()).toHaveLength(0);
+  });
+
+  it('after a good code, going back and using another number checks a new code for that number', async () => {
+    await wrap();
+    await toVerify();
+    failOnce = (r) => r.method === 'POST' && r.path === '/v1/tenants';
+    await enterCode();
+    expect(await screen.findByRole('alert')).toBeOnTheScreen();
+    await press('Back');
+    afterResendWait();
+    await type('Mobile number', '9900000066');
+    await press('Send code');
+    await screen.findByRole('header', { name: /Enter the code/ });
+    await enterCode();
+    expect(await screen.findByRole('header', { name: 'Kumar Steels is ready' })).toBeOnTheScreen();
+    const verifies = sent.filter((r) => r.path === '/v1/auth/verify');
+    expect(verifies.map((r) => (r.body as { mobile: string }).mobile)).toEqual(['+919900000077', '+919900000066']);
+    await press('Start setup');
+    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
+    const me = await api('/v1/me', { schema: meSchema });
+    expect(me.mobile).toBe('+919900000066');
+  });
+
+  it('after a lost create answer, retrying with an edited name ends on Already have an account (no second business)', async () => {
+    await wrap();
+    await toVerify();
+    dropOnce = (r) => r.method === 'POST' && r.path === '/v1/tenants';
+    await enterCode();
+    expect(await screen.findByRole('alert')).toBeOnTheScreen();
+    await press('Back');
+    await press('Back');
+    await type('Business group name', 'Kumar Steel Works');
+    await press('Continue');
+    await screen.findByRole('header', { name: /Your mobile number/ });
+    afterResendWait();
+    await press('Send code');
+    await screen.findByRole('header', { name: /Enter the code/ });
+    await enterCode();
+    expect(await screen.findByRole('header', { name: 'You already have an account' })).toBeOnTheScreen();
+    expect(tenantsCreated()).toHaveLength(1);
+  });
+
+  it('signing in after sign-up tells the lock rule the person is an owner (never the plant-role PIN)', async () => {
+    const seen: string[][] = [];
+    const off = onSignedIn((session) => void seen.push(session.tenants.map((t) => t.role)));
+    await wrap();
+    await toVerify();
+    await enterCode();
+    await screen.findByRole('header', { name: 'Kumar Steels is ready' });
+    await press('Start setup');
+    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
+    off();
+    expect(seen).toEqual([['owner']]);
+  });
+
+  it('an expired sign-in sends the person back for a new code, then signs up', async () => {
+    await wrap();
+    await toVerify();
+    expireOnce = (r) => r.method === 'POST' && r.path === '/v1/tenants';
+    await enterCode();
+    expect(await screen.findByText('Your code has expired. Send a new one.')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: /Your mobile number/ })).toBeOnTheScreen();
+    afterResendWait();
+    await press('Send code');
+    await screen.findByRole('header', { name: /Enter the code/ });
+    await enterCode();
+    expect(await screen.findByRole('header', { name: 'Kumar Steels is ready' })).toBeOnTheScreen();
   });
 
   it('hardware back on Created stays on Created; on the welcome it leaves', async () => {
