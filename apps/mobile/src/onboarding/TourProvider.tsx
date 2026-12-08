@@ -6,6 +6,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { MIN_TOUCH } from '../theme/tokens';
 import { Text } from '../ui';
 import { CoachCard } from './CoachCard';
+import { GuideLayer } from './GuideLayer';
 import { intersects, placeCard } from './geometry';
 import { measure } from './measure';
 import { SpotlightOverlay } from './SpotlightOverlay';
@@ -46,13 +47,17 @@ export function TourProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const s = tourStore.getState();
     s.end();
+    s.endGuide();
     s.hideTip();
     s.setIntro(false);
     s.hideWelcome();
   }, [identity]);
 
   useEffect(() => {
-    if (status === 'signedOut') tourStore.getState().end();
+    if (status === 'signedOut') {
+      tourStore.getState().end();
+      tourStore.getState().endGuide();
+    }
   }, [status]);
 
   // Board 41: the app reopened with the person still signed in, or they just unlocked it.
@@ -90,6 +95,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         {children}
       </View>
       {!paused && overlay === 'tour' ? <TourLayer /> : null}
+      {!paused && overlay === 'guide' ? <GuideLayer /> : null}
       {status === 'signedIn' ? <TourIntroSheet /> : null}
       {!paused && overlay === 'tip' ? <TipBubble /> : null}
     </View>

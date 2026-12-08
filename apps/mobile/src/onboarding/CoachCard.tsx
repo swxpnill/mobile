@@ -5,7 +5,11 @@ import { MIN_TOUCH } from '../theme/tokens';
 import { Icon, Text } from '../ui';
 import type { TourStep } from './tours';
 
-/** The step card of a tour (canvas 43–44): tag, progress dots, title, body, Back / Next. */
+/**
+ * The step card of a tour (canvas 43–44) or a setup guide (53): tag, progress dots, title, body,
+ * Back / Next. A guide's card is not modal (the form under it stays usable), may be compact (the
+ * keyboard leaves no room), may hide Next (it moves on by itself) and may offer one secondary action.
+ */
 export function CoachCard({
   step,
   index,
@@ -14,14 +18,25 @@ export function CoachCard({
   onBack,
   onNext,
   onLayoutHeight,
+  modal = true,
+  compact = false,
+  firstHint,
+  secondary,
+  hideNext = false,
 }: {
-  step: TourStep;
+  step: Pick<TourStep, 'id' | 'tag' | 'title' | 'body'>;
   index: number;
   total: number;
   lastLabel: string;
   onBack(): void;
   onNext(): void;
   onLayoutHeight(h: number): void;
+  modal?: boolean;
+  compact?: boolean;
+  /** Replaces "Step 1 of N" on the first card. */
+  firstHint?: string;
+  secondary?: { label: string; onPress(): void };
+  hideNext?: boolean;
 }) {
   const { t } = useTheme();
   const titleRef = useRef<ComponentRef<typeof View>>(null);
@@ -36,7 +51,7 @@ export function CoachCard({
   return (
     <View
       testID="coach-card"
-      accessibilityViewIsModal
+      accessibilityViewIsModal={modal}
       accessibilityLabel={`Step ${index + 1} of ${total}`}
       onLayout={(e) => onLayoutHeight(e.nativeEvent.layout.height)}
       style={[styles.card, { backgroundColor: t.card, shadowColor: t.shadow }]}
@@ -64,9 +79,24 @@ export function CoachCard({
           {step.title}
         </Text>
       </View>
-      <Text color="tx2" style={styles.body}>
-        {step.body}
-      </Text>
+      {compact ? null : (
+        <Text color="tx2" style={styles.body}>
+          {step.body}
+        </Text>
+      )}
+      {secondary && !compact ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={secondary.label}
+          onPress={secondary.onPress}
+          style={styles.secondary}
+          hitSlop={4}
+        >
+          <Text weight="medium" color="brt">
+            {secondary.label}
+          </Text>
+        </Pressable>
+      ) : null}
       <View style={styles.actions}>
         {index > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back} hitSlop={4}>
@@ -76,8 +106,9 @@ export function CoachCard({
             </Text>
           </Pressable>
         ) : (
-          <Text variant="caption">{`Step 1 of ${total}`}</Text>
+          <Text variant="caption">{firstHint ?? `Step 1 of ${total}`}</Text>
         )}
+        {hideNext ? null : (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={last ? lastLabel : 'Next'}
@@ -89,6 +120,7 @@ export function CoachCard({
           </Text>
           {last ? null : <Icon name="chevronRight" size={16} color={t.invtx} strokeWidth={2} />}
         </Pressable>
+        )}
       </View>
     </View>
   );
@@ -111,6 +143,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, lineHeight: 24, letterSpacing: -0.27 },
   body: { lineHeight: 21 },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  secondary: { minHeight: MIN_TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },
   back: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
   next: {
     minHeight: MIN_TOUCH,

@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Children, type ComponentRef, Fragment, isValidElement, type ReactNode, useEffect, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -15,6 +15,8 @@ import { useTheme } from '../theme/ThemeProvider';
 import { MIN_TOUCH, radius } from '../theme/tokens';
 import { Icon } from './Icon';
 import { Text } from './Text';
+import { registerGuideScroll } from '../onboarding/guideScroll';
+import { measure } from '../onboarding/measure';
 import { targetsStore } from '../onboarding/targets';
 
 /** A full screen: safe area, background, status bar colour, and (by default) scrolling content. */
@@ -52,6 +54,21 @@ export function Screen({
   refresh?: { refreshing: boolean; onRefresh(): void };
 }) {
   const { t, scheme } = useTheme();
+  // A setup guide (TON-62 PR 3b) scrolls the screen on top to bring its field into view.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const offset = useRef(0);
+  const port = useRef<{ top: number; bottom: number } | null>(null);
+  const locate = () =>
+    measure(scrollRef.current, (_x, y, _w, h) => {
+      if (h > 0) port.current = { top: y, bottom: y + h };
+    });
+  useEffect(() => {
+    if (!scroll) return undefined;
+    return registerGuideScroll({
+      scrollBy: (dy) => scrollRef.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }),
+      viewport: () => port.current,
+    });
+  }, [scroll]);
   // flexGrow lets a `<View style={{ flex: 1 }} />` spacer push a footer to the bottom.
   const body = [styles.content, contentStyle];
   const heading = title ? (
@@ -61,6 +78,12 @@ export function Screen({
   ) : null;
   const content = scroll ? (
     <ScrollView
+      ref={scrollRef}
+      onLayout={locate}
+      onScroll={(e) => {
+        offset.current = e.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
       testID="screen-scroll"
       // Tour and tip targets move with the content: they measure again where the scroll stops.
       onScrollEndDrag={bumpTargets}
