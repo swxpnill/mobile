@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
-import { BackHandler } from 'react-native';
+import { AccessibilityInfo, Animated, BackHandler } from 'react-native';
+import type { ReactTestRendererJSON } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NetworkError, type Transport, type TransportRequest, meSchema } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
@@ -15,6 +16,10 @@ import { resetSessionForTests, useSession } from '../src/auth/session';
 import { SignUpScreen } from '../src/screens/account/SignUpScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { ToastHost, hideToast } from '../src/ui/Toast';
+import { setDevicePrefs } from '../src/prefs/device';
+import { darkTokens, lightTokens } from '../src/theme/tokens';
+import { auditA11y } from './a11y/audit';
+import { collectColors, palette } from './palette';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: () => true };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}) }));
@@ -213,5 +218,73 @@ describe('sign-up page', () => {
     });
     expect(handled).toBe(true);
     expect(screen.getByRole('header', { name: 'Kumar Steels is ready' })).toBeOnTheScreen();
+  });
+});
+
+/** Walks the flow and runs `check` on every step (welcome, details, mobile, verify, created). */
+async function eachStep(check: (step: string) => void | Promise<void>) {
+  await wrap();
+  await check('welcome');
+  await press('Get started');
+  await check('details');
+  await type('Your full name', 'Meera Kumar');
+  await type('Business group name', 'Kumar Steels');
+  await press('Continue');
+  await screen.findByRole('header', { name: /Your mobile number/ });
+  await type('Mobile number', NEW_MOBILE);
+  await check('mobile');
+  await press('Send code');
+  await screen.findByRole('header', { name: /Enter the code/ });
+  await check('verify');
+  await enterCode();
+  await screen.findByRole('header', { name: 'Kumar Steels is ready' });
+  await check('created');
+}
+
+describe('sign-up page: accessibility, theme, motion', () => {
+  it('every step passes the a11y audit', async () => {
+    const found: Record<string, unknown[]> = {};
+    await eachStep((step) => {
+      found[step] = auditA11y(screen.toJSON() as ReactTestRendererJSON);
+    });
+    expect(found).toEqual({ welcome: [], details: [], mobile: [], verify: [], created: [] });
+  });
+
+  it.each(['dark', 'light'] as const)('%s theme: every step uses only palette colours', async (scheme) => {
+    await setDevicePrefs({ themeMode: scheme });
+    const t = scheme === 'dark' ? darkTokens : lightTokens;
+    const allowed = palette(scheme);
+    const stray: string[] = [];
+    await eachStep((step) => {
+      const used = collectColors(screen.toJSON());
+      expect(used.has(t.tx) || used.has(t.tx2)).toBe(true);
+      for (const [c, where] of used) if (!allowed.has(c)) stray.push(`${step}: ${c} (${where})`);
+    });
+    expect(stray).toEqual([]);
+  });
+
+  // Animated writes straight to the view (no re-render), so motion is checked by whether a step
+  // change starts an animation, not by reading the rendered opacity.
+  const flush = () => act(async () => undefined);
+
+  it('a new step eases in over 220 ms', async () => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+    await wrap();
+    await flush();
+    const timing = jest.spyOn(Animated, 'timing');
+    timing.mockClear(); // only what the step change starts
+    await press('Get started');
+    expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 1, duration: 220 }));
+  });
+
+  it('with Remove animations on, a step change starts no animation', async () => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+    await wrap();
+    await flush();
+    const timing = jest.spyOn(Animated, 'timing');
+    timing.mockClear(); // only what the step change starts
+    await press('Get started');
+    await press('Back');
+    expect(timing).not.toHaveBeenCalled();
   });
 });
