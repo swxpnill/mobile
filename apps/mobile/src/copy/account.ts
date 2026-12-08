@@ -54,11 +54,8 @@ export const ACCOUNT_COPY = {
     existingLead: (masked: string) => `${masked} is already part of Tonnage. Sign in to continue.`,
     continueSignIn: 'Continue to sign in',
   },
-  signInNotes: [
-    'Own a steel business? Sign up and create it.',
-    'Staff are invited by their owner. Use the same number.',
-    'One number works for several groups.',
-  ],
+  /** Sign in's way to the owner sign-up (invited staff sign in with the number their owner added). */
+  signInNewHere: { lead: 'New to Tonnage?', action: 'Create a business account' },
   newHere: {
     title: 'You’re new here',
     lead: 'This number isn’t part of any business on Tonnage yet. How are you joining?',

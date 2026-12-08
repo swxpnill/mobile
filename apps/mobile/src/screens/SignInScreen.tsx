@@ -1,12 +1,12 @@
 import { normalizeIndianMobile, requestCodeResponseSchema } from '@tonnage/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError, api } from '../api/client';
 import { demoToolsEnabled } from '../api/demo';
 import { useUnlock } from '../auth/unlock/store';
 import { ACCOUNT_COPY } from '../copy/account';
-import { useTheme } from '../theme/ThemeProvider';
+import { MIN_TOUCH } from '../theme/tokens';
 import { Button, Screen, Text, TextField } from '../ui';
 import { Brand } from './Brand';
 import { MSG, messageFor } from './messages';
@@ -19,7 +19,6 @@ export function maskMobile(normalized: string): string {
 
 export function SignInScreen() {
   const router = useRouter();
-  const { t } = useTheme();
   const [raw, setRaw] = useState('');
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -105,20 +104,20 @@ export function SignInScreen() {
           Sign in as a sample person
         </Button>
       ) : null}
-      {/* Canvas 47: who signs up and who is invited (TON-62). */}
-      <View style={[styles.notes, { backgroundColor: t.card, borderColor: t.bd }]}>
-        {ACCOUNT_COPY.signInNotes.map((note, i) => (
-          <View key={note} style={styles.note}>
-            <View style={[styles.dot, { backgroundColor: t.brs }]}>
-              <Text variant="caption" weight="semibold" color="brt">
-                {String(i + 1)}
-              </Text>
-            </View>
-            <Text color="tx2" style={styles.fill}>
-              {note}
-            </Text>
-          </View>
-        ))}
+      {/* New owners have their own sign-up (design 2026-12-08); invited staff sign in here. */}
+      <View style={styles.newHere}>
+        <Text color="tx2">{ACCOUNT_COPY.signInNewHere.lead}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={ACCOUNT_COPY.signInNewHere.action}
+          onPress={() => router.push('/sign-up')}
+          hitSlop={12}
+          style={styles.newHereLink}
+        >
+          <Text weight="semibold" color="brt">
+            {ACCOUNT_COPY.signInNewHere.action}
+          </Text>
+        </Pressable>
       </View>
     </Screen>
   );
@@ -129,8 +128,6 @@ const styles = StyleSheet.create({
   intro: { marginTop: 64, gap: 8 },
   lead: { fontSize: 15, lineHeight: 22 },
   spacer: { flex: 1, minHeight: 24 },
-  notes: { gap: 14, padding: 18, borderRadius: 16, borderWidth: 1 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  dot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  fill: { flex: 1 },
+  newHere: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' },
+  newHereLink: { minHeight: MIN_TOUCH, justifyContent: 'center' },
 });
