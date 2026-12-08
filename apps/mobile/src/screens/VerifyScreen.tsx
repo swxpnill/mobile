@@ -1,3 +1,4 @@
+import { completeVerify } from './account/enter';
 import { deviceName } from '../auth/unlock/deviceName';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { requestCodeResponseSchema, verifyResponseSchema } from '@tonnage/shared';
@@ -5,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../api/client';
 import { useSession } from '../auth/session';
-import { nextAccountRoute } from '../nav/accountRoute';
 import { Button, OtpInput, Screen, Text } from '../ui';
 import { Brand } from './Brand';
 import { messageFor } from './messages';
@@ -48,16 +48,7 @@ export function VerifyScreen() {
         body: { mobile, code: value, deviceId, ...(deviceName() ? { deviceName: deviceName() } : {}) },
         schema: verifyResponseSchema,
       });
-      // TON-62: one business → straight in; otherwise the account screens (invitations, Choose
-      // business, New here) take over.
-      const next = nextAccountRoute(signedIn.session);
-      if (next.kind === 'tenant') {
-        await useSession.getState().signInTo(signedIn, next.tenantId);
-        router.replace('/');
-      } else {
-        await useSession.getState().signIn(signedIn);
-        router.replace(next.href);
-      }
+      await completeVerify(router, signedIn);
     } catch (e) {
       setError(messageFor(e));
       setCode('');

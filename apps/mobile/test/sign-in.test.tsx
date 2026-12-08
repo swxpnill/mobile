@@ -30,6 +30,14 @@ beforeEach(async () => {
 });
 
 describe('sign-in', () => {
+  it('Sign in links new owners to sign-up and no longer carries the owner notes', async () => {
+    await wrap(<SignInScreen />);
+    expect(screen.getByText('New to Tonnage?')).toBeOnTheScreen();
+    expect(screen.queryByText('Own a steel business? Sign up and create it.')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create a business account' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/sign-up');
+  });
+
   it('invalid number disables Send code and shows "Enter a 10-digit mobile number"', async () => {
     await wrap(<SignInScreen />);
     const send = screen.getByRole('button', { name: 'Send code' });

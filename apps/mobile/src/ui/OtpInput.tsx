@@ -1,4 +1,4 @@
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { inputTheme } from './inputTheme';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
@@ -35,6 +35,13 @@ export function OtpInput({
   const { scheme, t } = useTheme();
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(Boolean(autoFocus));
+  // Android may not honour autoFocus while the screen before still holds the keyboard: ask again
+  // once it has let go.
+  useEffect(() => {
+    if (!autoFocus) return undefined;
+    const id = setTimeout(() => ref.current?.focus(), 80);
+    return () => clearTimeout(id);
+  }, [autoFocus]);
   const active = Math.min(value.length, length - 1);
 
   return (
