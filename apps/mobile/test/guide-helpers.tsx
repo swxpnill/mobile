@@ -6,7 +6,17 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NetworkError, type Transport, createTenantResponseSchema, meSchema, verifyResponseSchema } from '@tonnage/shared';
+import {
+  NetworkError,
+  SETUP_STEPS,
+  type SetupStepKey,
+  type Transport,
+  companySchema,
+  createTenantResponseSchema,
+  meSchema,
+  plantSchema,
+  verifyResponseSchema,
+} from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { api } from '../src/api/client';
 import { UnitBasisProvider, useMe } from '../src/api/hooks/me';
@@ -97,6 +107,42 @@ export function guideWrap(ctx: GuideCtx, ui: ReactElement) {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+}
+
+const partyBase = { gstin: null, city: 'Raipur', paymentTermsText: '', isSelfTransporter: false, contacts: [] };
+const post = (path: string, body: unknown) => api(path, { method: 'POST', idempotent: true, body });
+
+/** Completes, through the API, every setup step before `step` (in the guide's order), as an owner would have. */
+export async function doneBefore(step: SetupStepKey): Promise<void> {
+  const todo = SETUP_STEPS.slice(0, SETUP_STEPS.indexOf(step));
+  let companyId = '';
+  for (const s of todo) {
+    if (s === 'company') {
+      const c = await api('/v1/companies', {
+        method: 'POST',
+        idempotent: true,
+        body: { code: 'AIP', name: 'Aarav Ispat Pvt Ltd', gstin: null, orderPrefix: 'SO-AIP' },
+        schema: companySchema,
+      });
+      companyId = c.id;
+    }
+    if (s === 'plant') await api('/v1/plants', { method: 'POST', idempotent: true, body: { companyId, name: 'Siltara', location: 'Raipur' }, schema: plantSchema });
+    if (s === 'products')
+      await post('/v1/products', { category: 'TMT', grade: 'Fe500D', sizeLabel: '12 mm', conversionPerMt: 0, standardLengths: [{ value: 12, unit: 'm' }], companyIds: [companyId] });
+    if (s === 'customers')
+      await post('/v1/parties', {
+        ...partyBase,
+        type: 'customer',
+        name: 'Om Sai Steel Agency',
+        defaultCommissionPerMt: null,
+        addresses: [
+          { kind: 'bill_to', label: 'Bill to', address: 'Link Road, Bilaspur', isDefault: true },
+          { kind: 'ship_to', label: 'Site', address: 'Link Road, Bilaspur', isDefault: true },
+        ],
+      });
+    if (s === 'partners') await post('/v1/parties', { ...partyBase, type: 'broker', name: 'Saxena Steel Brokers', defaultCommissionPerMt: 100, addresses: [] });
+    if (s === 'team') await post('/v1/setup/skip', { step: 'team' });
+  }
 }
 
 export const coachTitle = () => screen.getByTestId('coach-title').props.children as string;

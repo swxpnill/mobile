@@ -1,13 +1,14 @@
 // TON-62 PR 3b, screen 53: the plant, product, customer, broker and team setup guides.
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { companySchema, plantSchema } from '@tonnage/shared';
+import { companySchema, plantSchema, setupStatusSchema } from '@tonnage/shared';
 import { api } from '../src/api/client';
 import { GUIDES } from '../src/onboarding/guides';
 import { onboardingStore } from '../src/onboarding/store';
 import { tourStore } from '../src/onboarding/tourStore';
 import { PlantFormScreen } from '../src/screens/admin/PlantFormScreen';
+import { PartyFormScreen } from '../src/screens/parties/PartyFormScreen';
 import { ProductFormScreen } from '../src/screens/products/ProductFormScreen';
-import { type GuideCtx, coachTitle, guideSetup, guideWrap, newBusinessOwner } from './guide-helpers';
+import { type GuideCtx, coachTitle, doneBefore, guideSetup, guideWrap, newBusinessOwner } from './guide-helpers';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: () => true };
 jest.mock('expo-router', () => ({
@@ -110,5 +111,73 @@ describe('product guide', () => {
     await waitFor(() => expect(screen.queryByTestId('coach-card')).toBeNull());
     onboardingStore.getState().sheetClosed();
     await waitFor(() => expect(coachTitle()).toBe(GUIDES.products.cards[0]!.title));
+  });
+});
+
+describe('customer guide', () => {
+  async function fillCustomer() {
+    await fireEvent.changeText(field('Business name'), 'Om Sai Steel Agency');
+    await fireEvent.changeText(field('City'), 'Bilaspur');
+    await fireEvent.changeText(field('Contact name'), 'Om Prakash');
+    await fireEvent.changeText(field('Phone number'), '98261 77001');
+    await fireEvent.changeText(field('Bill to address'), 'Link Road, Bilaspur');
+    await fireEvent.changeText(field('Site address 1'), 'Link Road, Bilaspur');
+  }
+
+  it('covers its cards and continues to the broker guide', async () => {
+    await doneBefore('customers');
+    await guideWrap(ctx, <PartyFormScreen type="customer" guide="customers" />);
+    expect(await screen.findByText('Setup guide · 4 of 7 · Add a customer')).toBeOnTheScreen();
+    await fillCustomer();
+    await nextToLast('customers');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save & continue' }));
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/parties/form', params: { type: 'broker', guide: 'partners' } }),
+    );
+    expect(await screen.findByText('Customers done. Next: Brokers.')).toBeOnTheScreen();
+  });
+
+  it('a missing contact number reopens the contacts card', async () => {
+    await guideWrap(ctx, <PartyFormScreen type="customer" guide="customers" />);
+    await screen.findByText('Setup guide · 4 of 7 · Add a customer');
+    await fillCustomer();
+    await fireEvent.changeText(field('Phone number'), '');
+    await nextToLast('customers');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save & continue' }));
+    await waitFor(() => expect(coachTitle()).toBe(GUIDES.customers.cards.find((x) => x.target === 'party.contact')!.title));
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('broker guide', () => {
+  it('Save & continue continues to the team guide', async () => {
+    await doneBefore('partners');
+    await guideWrap(ctx, <PartyFormScreen type="broker" guide="partners" />);
+    expect(await screen.findByText('Setup guide · 5 of 7 · Add a broker')).toBeOnTheScreen();
+    await fireEvent.changeText(field('Business name'), 'Saxena Steel Brokers');
+    await fireEvent.changeText(field('City'), 'Raipur');
+    await fireEvent.changeText(field('Default commission'), '150');
+    await fireEvent.changeText(field('Contact name'), 'Vinod Kapoor');
+    await fireEvent.changeText(field('Phone number'), '98271 55012');
+    await nextToLast('partners');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save & continue' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/users/invite', params: { guide: 'team' } }));
+  });
+
+  it('Skip this step skips brokers and opens the team guide', async () => {
+    await doneBefore('partners');
+    await guideWrap(ctx, <PartyFormScreen type="broker" guide="partners" />);
+    await screen.findByText('Setup guide · 5 of 7 · Add a broker');
+    await fireEvent.press(screen.getByRole('button', { name: 'Skip this step' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/users/invite', params: { guide: 'team' } }));
+    expect(await screen.findByText('Brokers skipped. Next: Team.')).toBeOnTheScreen();
+    const status = await api('/v1/setup', { schema: setupStatusSchema });
+    expect(status.steps.find((x) => x.key === 'partners')?.state).toBe('skipped');
+  });
+
+  it('a transporter form opened with guide=partners is not guided', async () => {
+    await guideWrap(ctx, <PartyFormScreen type="transporter" guide="partners" />);
+    expect(await screen.findByText('New transporter')).toBeOnTheScreen();
+    expect(tourStore.getState().guide).toBeNull();
   });
 });

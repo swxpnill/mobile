@@ -1,4 +1,6 @@
 import { type Party, type PartyType, normalizeGstin, unitLabel } from '@tonnage/shared';
+import { TourTarget } from '../../onboarding/TourTarget';
+import { useGuidedForm } from '../../onboarding/useGuidedForm';
 import { gstinHint } from '../../format/gstin';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -49,7 +51,8 @@ import { PARTY_TYPE_LABEL, typesFor } from './PartiesScreen';
 
 
 /** Add (`type`) or edit (`id`) a customer, broker or transporter — canvas board 19. */
-export function PartyFormScreen({ id, type = 'customer' }: { id?: string; type?: PartyType }) {
+/** `guide`: the setup step in `?guide=` (TON-62 PR 3b): `customers` on a new customer, `partners` on a new broker. */
+export function PartyFormScreen({ id, type = 'customer', guide }: { id?: string; type?: PartyType; guide?: string }) {
   const { t } = useTheme();
   const party = useParty(id);
   if (id !== undefined && !party.data) {
@@ -68,12 +71,12 @@ export function PartyFormScreen({ id, type = 'customer' }: { id?: string; type?:
       </Screen>
     );
   }
-  return <PartyForm key={party.data?.id ?? 'new'} party={party.data} type={party.data?.type ?? type} />;
+  return <PartyForm key={party.data?.id ?? 'new'} party={party.data} type={party.data?.type ?? type} guide={guide} />;
 }
 
 const gstinDetailsSchema = z.object({ partyId: z.string(), name: z.string() });
 
-function PartyForm({ party, type: initialType }: { party: Party | undefined; type: PartyType }) {
+function PartyForm({ party, type: initialType, guide }: { party: Party | undefined; type: PartyType; guide?: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const { t } = useTheme();
@@ -82,6 +85,9 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
   const update = useUpdateParty();
   const submitKey = useSubmitKey();
   const once = useSingleFlight();
+  // A customer is setup step 4; a broker (or a transporter, which also ticks it) step 5. Transporters get no guide.
+  const step = initialType === 'customer' ? 'customers' : 'partners';
+  const guided = useGuidedForm(step, { requested: guide === step && initialType !== 'transporter', isNew: !party });
   /** The record as it was when editing started: saved with its version so others' edits are not overwritten. */
   const [base, setBase] = useState(party);
   const initial = useMemo(() => (party ? draftFromParty(party, basis) : emptyDraft(initialType)), [party, basis, initialType]);
@@ -113,6 +119,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
     if (!built.ok) {
       setErrors(built.errors);
       if (built.errors.addresses) setFormError(built.errors.addresses);
+      guided.fieldErrors(Object.keys(built.errors));
       return;
     }
     setErrors({});
@@ -126,7 +133,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
         if (created.name !== built.body.name) showToast(firstTryNote(created.name));
         else showToast(`${created.name} added`);
         guard.allow();
-        router.back();
+        await guided.saved(() => router.back());
         return;
       }
       const saved = await update.mutateAsync({ id: base.id, body: { ...built.body, version: base.version, active: d.active } });
@@ -143,6 +150,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
         const owner = gstinDetailsSchema.safeParse(e.details);
         if (owner.success) setGstinOwner(owner.data);
         setErrors({ gstin: owner.success ? `Already used by ${owner.data.name}` : MSG.generic });
+        guided.fieldErrors(['gstin']);
       } else if (e instanceof ApiError && e.code === 'STALE' && base) {
         showToast(MSG.stale);
         await qc.refetchQueries({ queryKey: partyKey(base.id) });
@@ -160,6 +168,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
   };
 
   const busy = create.isPending || update.isPending;
+  guided.register({ save: () => void once(submit) });
   const typeLabel = PARTY_TYPE_LABEL[d.type];
 
   return (
@@ -170,9 +179,11 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
       footer={
         <>
           <FormMessage>{formError}</FormMessage>
-          <Button onPress={() => void once(submit)} loading={busy} disabled={busy}>
-            Save party
-          </Button>
+          <TourTarget id="guide.save">
+            <Button onPress={() => void once(submit)} loading={busy} disabled={busy}>
+              Save party
+            </Button>
+          </TourTarget>
         </>
       }
     >
@@ -201,7 +212,10 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
         )}
       </View>
 
-      <TextField label="Business name" value={d.name} onChangeText={(name) => patch({ name })} error={err('name')} autoCapitalize="words" maxLength={120} />
+      <TourTarget id="party.name">
+        <TextField label="Business name" value={d.name} onChangeText={(name) => patch({ name })} error={err('name')} autoCapitalize="words" maxLength={120} />
+      </TourTarget>
+      <TourTarget id="party.gstin">
       <TextField
         label="GSTIN"
         value={d.gstin}
@@ -212,13 +226,17 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
         autoCorrect={false}
         maxLength={15}
       />
+      </TourTarget>
       {gstinOwner ? (
         <Button variant="secondary" onPress={() => router.push(`/parties/${gstinOwner.partyId}`)}>
           {`Open ${gstinOwner.name}`}
         </Button>
       ) : null}
-      <TextField label="City" value={d.city} onChangeText={(city) => patch({ city })} error={err('city')} autoCapitalize="words" maxLength={60} />
+      <TourTarget id="party.city">
+        <TextField label="City" value={d.city} onChangeText={(city) => patch({ city })} error={err('city')} autoCapitalize="words" maxLength={60} />
+      </TourTarget>
       {d.type === 'broker' ? (
+        <TourTarget id="party.commission">
         <TextField
           label="Default commission"
           prefix="₹"
@@ -229,6 +247,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
           keyboardType="decimal-pad"
           maxLength={12}
         />
+        </TourTarget>
       ) : null}
       {d.type !== 'transporter' ? (
         <TextField
@@ -242,7 +261,8 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
 
       <SectionLabel>{`Contact people · ${d.contacts.length}`}</SectionLabel>
       {d.contacts.map((c, ci) => (
-        <Group key={c.key}>
+        <TourTarget key={c.key} id={ci === 0 ? 'party.contact' : undefined}>
+        <Group>
           <View style={styles.contact}>
             <View style={styles.inline}>
               <View style={styles.fill}>
@@ -299,6 +319,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
             ) : null}
           </View>
         </Group>
+        </TourTarget>
       ))}
       {d.contacts.length < MAX_CONTACTS ? (
         <Group>
@@ -309,6 +330,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
       {d.type === 'customer' ? (
         <>
           <SectionLabel>Addresses</SectionLabel>
+          <TourTarget id="party.billTo">
           <TextField
             label="Bill to address"
             value={d.billTo.address}
@@ -317,6 +339,8 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
             multiline
             maxLength={200}
           />
+          </TourTarget>
+          <TourTarget id="party.shipTo" style={styles.section}>
           <SectionLabel>{`Ship to sites · ${d.shipTo.length}`}</SectionLabel>
           {d.shipTo.map((a, ai) => (
             <Group key={a.key}>
@@ -362,6 +386,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
           <Group>
             <AddRow label="Add ship-to site" onPress={() => patch({ shipTo: [...d.shipTo, newShipTo(d.shipTo.length === 0)] })} />
           </Group>
+          </TourTarget>
         </>
       ) : null}
 
@@ -398,6 +423,8 @@ function stripKeys(d: PartyDraft): unknown {
 }
 
 const styles = StyleSheet.create({
+  /** A guide target around several rows keeps the screen's own spacing between them. */
+  section: { gap: 18 },
   block: { gap: 8 },
   contact: { padding: 16, gap: 12 },
   number: { gap: 8 },

@@ -91,7 +91,7 @@ export const GUIDES: Record<SetupStepKey, Guide> = {
       { id: 'shipTo', target: 'party.shipTo', tag: 'Ship to', title: 'Ship-to sites', body: 'Add each delivery site. Orders pick one of these.' },
       save('Save, then add a broker', 'Next: a broker or transporter.'),
     ],
-    fieldTargets: { name: 'party.name', gstin: 'party.gstin', city: 'party.city', contacts: 'party.contact', billTo: 'party.billTo', shipTo: 'party.shipTo' },
+    fieldTargets: { name: 'party.name', gstin: 'party.gstin', city: 'party.city', contacts: 'party.contact', billTo: 'party.billTo', shipTo: 'party.shipTo', addresses: 'party.shipTo' },
   },
   partners: {
     step: 'partners',
@@ -103,7 +103,7 @@ export const GUIDES: Record<SetupStepKey, Guide> = {
       { id: 'contact', target: 'party.contact', tag: 'Contacts', title: 'Who to call', body: 'Their number, with WhatsApp ticked if they use it.' },
       save('Save, then invite your team', 'Next: invite the people who work with you.'),
     ],
-    fieldTargets: { name: 'party.name', commission: 'party.commission', contacts: 'party.contact' },
+    fieldTargets: { name: 'party.name', defaultCommissionPerMt: 'party.commission', contacts: 'party.contact' },
   },
   team: {
     step: 'team',

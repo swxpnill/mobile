@@ -7,7 +7,7 @@ import { MIN_TOUCH } from '../theme/tokens';
 import { Icon, Text } from '../ui';
 import { CoachCard } from './CoachCard';
 import { blockersAround, intersects, placeGuideCard, scrollDelta } from './geometry';
-import { getGuideHandlers } from './guideHandlers';
+import { getGuideHandlers, useGuideHandlers } from './guideHandlers';
 import { currentGuideScroll } from './guideScroll';
 import { GUIDES } from './guides';
 import { SpotlightOverlay } from './SpotlightOverlay';
@@ -43,6 +43,7 @@ export function GuideLayer() {
   const card = guide && def ? def.cards[guide.index] : undefined;
   const seen = card?.target ? rects[card.target] : undefined;
   const advanceSeen = card?.advanceWhen ? rects[card.advanceWhen] : undefined;
+  const handlers = useGuideHandlers();
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboardH(e.endCoordinates.height));
@@ -99,7 +100,6 @@ export function GuideLayer() {
   const hole = placed && intersects(size, placed) ? placed : null;
   const barBottom = insets.top + GUIDE_BAR_H;
   const place = placeGuideCard(size, hole, cardH, keyboardH, barBottom);
-  const handlers = getGuideHandlers();
   const first = guide.index === 0;
   const last = guide.index === count - 1;
   const n = SETUP_STEPS.indexOf(guide.step) + 1;

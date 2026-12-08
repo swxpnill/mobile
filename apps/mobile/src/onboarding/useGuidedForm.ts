@@ -60,7 +60,7 @@ export function useGuidedForm(step: SetupStepKey, o: { requested: boolean; isNew
   );
 
   /** Ends this guide and opens the next not-done step's guide, or Home. Throws if setup can't be read. */
-  const continueToNext = useCallback(async () => {
+  const continueToNext = useCallback(async (how: 'done' | 'skipped' = 'done') => {
     tourStore.getState().endGuide();
     setGuideHandlers(null);
     const identity = useSession.getState().identity;
@@ -81,7 +81,7 @@ export function useGuidedForm(step: SetupStepKey, o: { requested: boolean; isNew
     });
     const firstCompanyId = list.find((c) => c.active)?.id ?? null;
     const href = stepHref(status.next, status, firstCompanyId, { guide: true });
-    showToast(`${STEP_LABEL[step]} done. Next: ${STEP_LABEL[status.next]}.`);
+    showToast(`${STEP_LABEL[step]} ${how}. Next: ${STEP_LABEL[status.next]}.`);
     if (href) router.replace(href);
     else router.navigate('/');
   }, [qc, router, step]);
@@ -102,7 +102,7 @@ export function useGuidedForm(step: SetupStepKey, o: { requested: boolean; isNew
         ? async () => {
             try {
               await skipStep.mutateAsync(step);
-              await continueToNext();
+              await continueToNext('skipped');
             } catch (e) {
               showToast(messageFor(e));
             }
@@ -129,7 +129,8 @@ export function useGuidedForm(step: SetupStepKey, o: { requested: boolean; isNew
       if (g?.step !== step) return;
       const guide = GUIDES[step];
       for (const f of fields) {
-        const target = guide.fieldTargets[f];
+        // Nested keys ("contacts.0.name") belong to their list's card.
+        const target = guide.fieldTargets[f] ?? guide.fieldTargets[f.split('.')[0]!];
         const i = target ? guide.cards.findIndex((c) => c.target === target) : -1;
         if (i >= 0) return tourStore.getState().guideGo(i, guide.cards.length);
       }
