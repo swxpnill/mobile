@@ -44,6 +44,8 @@ import {
 } from '../../ui';
 import { MSG, messageFor } from '../messages';
 import { AddLineSheet } from './AddLineSheet';
+import { TourTarget } from '../../onboarding/TourTarget';
+import { useGuidedForm } from '../../onboarding/useGuidedForm';
 import { PartyPickerSheet } from './PartyPickerSheet';
 import { useDraftAutosave } from './useDraftAutosave';
 import {
@@ -72,12 +74,15 @@ export function WizardScreen({
   orderId,
   partyId,
   inTab = false,
+  guide,
 }: {
   draftId?: string;
   orderId?: string;
   partyId?: string;
   /** The New tab: after Create it opens the order and starts a fresh form. */
   inTab?: boolean;
+  /** The setup step in `?guide=` (TON-62 PR 3b): `firstOrder` guides a fresh order only. */
+  guide?: string;
 }) {
   const { t } = useTheme();
   const basis = useDisplayBasis();
@@ -133,6 +138,7 @@ export function WizardScreen({
       initialDraft={initial.draft}
       order={order.data}
       inTab={inTab}
+      guided={guide === 'firstOrder' && !orderId && !draftId && !partyId}
       onFinished={() => setRun((n) => n + 1)}
       onReload={async () => {
         await order.refetch();
@@ -149,6 +155,7 @@ function Wizard({
   initialDraft,
   order,
   inTab,
+  guided: guideRequested = false,
   onFinished,
   onReload,
 }: {
@@ -156,6 +163,8 @@ function Wizard({
   initialDraft: { id: string; version: number } | null;
   order?: Order;
   inTab: boolean;
+  /** Put the first order setup guide over this fresh form. */
+  guided?: boolean;
   onFinished(): void;
   /** Edit mode: fetch the order again and start over from it (after STALE). */
   onReload(): Promise<void>;
@@ -181,6 +190,7 @@ function Wizard({
   const once = useSingleFlight();
   const create = useCreateOrder();
   const save = useUpdateOrder();
+  const guide = useGuidedForm('firstOrder', { requested: guideRequested, isNew: initial.mode !== 'edit' });
 
   const go = (step: 1 | 2 | 3) => setS((x) => ({ ...x, step }));
   const problem = s.step === 1 ? partiesProblem(s) : s.step === 2 ? itemsProblem(s) : null;
@@ -227,10 +237,13 @@ function Wizard({
       const o = await create.mutateAsync({ body: built.body, key: submitKey.key() });
       submitKey.settle();
       showToast(o.estimatedValue !== undefined && o.estimatedValue !== expected ? `${o.number} created · value from the server: ${formatRupees(o.estimatedValue)}` : `${o.number} created`);
-      if (inTab) {
-        router.push(`/orders/${o.id}`);
-        onFinished();
-      } else router.replace(`/orders/${o.id}`);
+      // Guided: setup is complete with this order, so the guide goes Home (the order is on it).
+      await guide.saved(() => {
+        if (inTab) {
+          router.push(`/orders/${o.id}`);
+          onFinished();
+        } else router.replace(`/orders/${o.id}`);
+      });
     } catch (e) {
       submitKey.settle(e);
       mapServerError(e);
@@ -270,6 +283,7 @@ function Wizard({
     setLeave(true);
   };
 
+  guide.register({ save: () => void once(next) });
   const busy = create.isPending || save.isPending;
   const primary = s.step < 3 ? 'Continue' : isEdit ? 'Save changes' : 'Create order';
 
@@ -319,9 +333,11 @@ function Wizard({
               {error}
             </Text>
           ) : null}
-          <Button onPress={() => void once(next)} loading={busy}>
-            {primary}
-          </Button>
+          <TourTarget id={s.step < 3 ? 'wizard.continue' : 'guide.save'}>
+            <Button onPress={() => void once(next)} loading={busy}>
+              {primary}
+            </Button>
+          </TourTarget>
         </>
       }
     >
@@ -396,6 +412,7 @@ function PartiesStep({ s, update }: { s: WizardState; update: Update }) {
   }, [customer.data?.id, s.customerId]);
 
   const pickerRow = (kind: 'customer' | 'broker', name: string | undefined, detail: string | undefined) => (
+    <TourTarget id={kind === 'customer' ? 'wizard.customer' : 'wizard.broker'}>
     <Group>
       <Row onPress={() => setPick(kind)} accessibilityLabel={name ? `Change ${kind}: ${name}` : `Choose ${kind}`}>
         <View style={styles.fill}>
@@ -408,6 +425,7 @@ function PartiesStep({ s, update }: { s: WizardState; update: Update }) {
         <Icon name="chevronRight" size={18} color={t.tx3} />
       </Row>
     </Group>
+    </TourTarget>
   );
 
   return (
@@ -567,7 +585,8 @@ function ItemsStep({
                 const line = pv.lines.find((x) => x.si === si && x.li === li);
                 const err = lineErrors[`${si}.${li}`];
                 return (
-                  <Row key={l.key} onPress={() => setEditing({ si, li })} accessibilityLabel={`${p?.displayName ?? 'Product'} ${formatLength(l.length)}, ${l.qty || '0'} ${unit}${err ? `, ${err}` : ''}`}>
+                  <TourTarget key={l.key} id={si === 0 && li === 0 ? 'wizard.line' : undefined}>
+                  <Row onPress={() => setEditing({ si, li })} accessibilityLabel={`${p?.displayName ?? 'Product'} ${formatLength(l.length)}, ${l.qty || '0'} ${unit}${err ? `, ${err}` : ''}`}>
                     <View style={styles.fill}>
                       <Text weight="medium" numberOfLines={1}>
                         {p?.displayName ?? 'Product'}
@@ -595,20 +614,25 @@ function ItemsStep({
                       </Text>
                     </View>
                   </Row>
+                  </TourTarget>
                 );
               })}
-              <Row onPress={() => setEditing({ si, li: null })} accessibilityLabel={`Add line to ${co?.name ?? 'company'}`}>
-                <Icon name="plus" size={20} color={t.brt} />
-                <Text weight="medium" color="brt" style={styles.fill}>
-                  Add line
-                </Text>
-              </Row>
+              <TourTarget id={si === 0 ? 'wizard.addLine' : undefined}>
+                <Row onPress={() => setEditing({ si, li: null })} accessibilityLabel={`Add line to ${co?.name ?? 'company'}`}>
+                  <Icon name="plus" size={20} color={t.brt} />
+                  <Text weight="medium" color="brt" style={styles.fill}>
+                    Add line
+                  </Text>
+                </Row>
+              </TourTarget>
             </Group>
           </View>
         );
       })}
 
       {free.length > 0 ? (
+        // No unit yet: choosing the company is how the first line starts (the guide's "Add a line").
+        <TourTarget id={s.subOrders.length === 0 ? 'wizard.addLine' : undefined}>
         <Group>
           <Row onPress={() => setAddingCompany((x) => !x)} accessibilityLabel={s.subOrders.length === 0 ? 'Choose the company' : 'Split with another unit'}>
             <Icon name="factory" size={20} color={t.brt} />
@@ -636,6 +660,7 @@ function ItemsStep({
               ))
             : null}
         </Group>
+        </TourTarget>
       ) : null}
 
       {editing && current ? (
@@ -699,6 +724,7 @@ function ReviewStep({ s, update, preview: pv }: { s: WizardState; update: Update
   const subs = s.subOrders.filter((x) => x.lines.length > 0);
   return (
     <>
+      <TourTarget id="wizard.review">
       <Group>
         <View style={styles.card}>
           <Text variant="caption">Order value, before GST</Text>
@@ -708,6 +734,7 @@ function ReviewStep({ s, update, preview: pv }: { s: WizardState; update: Update
           <Text variant="caption">{`${q(pv.totalKg)} · ${pv.lineCount} ${pv.lineCount === 1 ? 'line' : 'lines'} · ${subs.length} ${subs.length === 1 ? 'unit' : 'units'}`}</Text>
         </View>
       </Group>
+      </TourTarget>
       <Group>
         {hasCustomer(s.type) ? (
           <Row>
