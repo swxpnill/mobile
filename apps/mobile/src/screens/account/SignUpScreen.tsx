@@ -8,8 +8,8 @@ import {
 } from '@tonnage/shared';
 import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Animated, BackHandler, Pressable, StyleSheet, type TextInput, View } from 'react-native';
 import { useReduceMotion } from '../../a11y/useReduceMotion';
 import { ApiError, api } from '../../api/client';
 import { useSingleFlight } from '../../api/submitKey';
@@ -28,6 +28,8 @@ const C = ACCOUNT_COPY.signUp;
 const CODE_LENGTH = 6;
 const RESEND_AFTER_S = 30;
 const ENTER_MS = 220;
+/** Long enough for the last step's input to have let go of the keyboard. */
+const FOCUS_AFTER_MS = 80;
 
 /**
  * The owner sign-up (design 2026-12-08): Welcome → Business details → Mobile → Verify → Created,
@@ -47,6 +49,13 @@ export function SignUpScreen() {
   const verified = useRef<VerifyResponse | null>(null);
   const made = useRef<CreateTenantResponse | null>(null);
   const createKey = useRef<string | null>(null);
+  // The step's first field takes focus once the step change has settled. Android does not reliably
+  // honour autoFocus on a new input while the last step's input (holding the keyboard) unmounts.
+  const firstField = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    const id = setTimeout(() => firstField.current?.focus(), FOCUS_AFTER_MS);
+    return () => clearTimeout(id);
+  }, [s.step]);
 
   const go = (step: SignUpStep) => {
     setError(undefined);
@@ -206,7 +215,7 @@ export function SignUpScreen() {
             value={s.personName}
             onChangeText={(personName) => setS((x) => ({ ...x, personName }))}
             error={fieldError.personName}
-            autoFocus
+            ref={firstField}
             autoCapitalize="words"
             autoComplete="name"
             returnKeyType="next"
@@ -240,7 +249,7 @@ export function SignUpScreen() {
             onChangeText={(mobile) => setS((x) => ({ ...x, mobile }))}
             error={fieldError.mobile}
             hint={valid ? `✓ ${C.mobileValid}` : undefined}
-            autoFocus
+            ref={firstField}
             keyboardType="phone-pad"
             textContentType="telephoneNumber"
             autoComplete="tel"
@@ -263,7 +272,7 @@ export function SignUpScreen() {
       body = (
         <>
           <StepTitle n={3} title={C.verifyTitle}>
-            <View style={styles.inline}>
+            <View style={[styles.inline, styles.start]}>
               <Text color="tx2">{C.sentTo(masked)}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={`${C.change} number`} onPress={back} hitSlop={12} style={styles.link}>
                 <Text weight="semibold" color="brt">
@@ -502,6 +511,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   center: { textAlign: 'center' },
   inline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' },
+  start: { justifyContent: 'flex-start' },
   link: { minHeight: MIN_TOUCH, justifyContent: 'center' },
   bar: { paddingHorizontal: 20, paddingBottom: 6, gap: 4 },
   barTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: -12 },
