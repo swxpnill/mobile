@@ -18,6 +18,7 @@ import { messageFor } from '../src/screens/messages';
 const { ids } = SAMPLE_WORLD;
 const companies: Company[] = SAMPLE_WORLD.companies.map((c) => ({
   ...c,
+  colorSlot: null,
   active: true,
   version: 1,
 }));

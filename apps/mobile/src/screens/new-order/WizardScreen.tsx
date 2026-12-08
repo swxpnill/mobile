@@ -16,6 +16,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 import { ApiError } from '../../api/client';
 import { byCode, useCompanies, usePlants } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useParty, useProducts } from '../../api/hooks/masters';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { useCreateOrder, useDraft, useOrder, useUpdateOrder } from '../../api/hooks/orders';
@@ -491,6 +492,7 @@ function ItemsStep({
   const [editing, setEditing] = useState<{ si: number; li: number | null } | null>(null);
   const [addingCompany, setAddingCompany] = useState(false);
   const all = byCode(companies ?? []);
+  const slotOf = useCompanySlots();
   const unit = unitLabel(basis);
   const used = new Set(s.subOrders.map((x) => x.companyId));
   const free = all.filter((c) => c.active && !used.has(c.id));
@@ -548,7 +550,7 @@ function ItemsStep({
                   <Text variant="heading" numberOfLines={1}>
                     {co?.name ?? 'Company'}
                   </Text>
-                  {co ? <UnitTag code={co.code} slot={all.indexOf(co)} /> : null}
+                  {co ? <UnitTag code={co.code} slot={slotOf(co.code)} /> : null}
                 </View>
                 <Text variant="caption">{`${where || 'No plant'} · billed separately`}</Text>
               </View>
@@ -691,6 +693,7 @@ function ReviewStep({ s, update, preview: pv }: { s: WizardState; update: Update
   const customer = useParty(s.customerId ?? undefined);
   const broker = useParty(s.brokerId ?? undefined);
   const all = byCode(companies ?? []);
+  const slotOf = useCompanySlots();
   const ship = customer.data?.addresses.find((a) => a.id === s.shipToId);
   const q = (kg: number) => toDisplayQty(kg, basis, { withUnit: true });
   const subs = s.subOrders.filter((x) => x.lines.length > 0);
@@ -738,7 +741,7 @@ function ReviewStep({ s, update, preview: pv }: { s: WizardState; update: Update
           if (!co || sub.lines.length === 0) return null;
           return (
             <Row key={sub.companyId}>
-              <UnitTag code={co.code} slot={all.indexOf(co)} />
+              <UnitTag code={co.code} slot={slotOf(co.code)} />
               <View style={styles.fill}>
                 <Text weight="medium">{co.name}</Text>
                 <Text variant="caption">{`${sub.lines.length} ${sub.lines.length === 1 ? 'line' : 'lines'} · ${q(pv.perSub[si]?.kg ?? 0)}`}</Text>

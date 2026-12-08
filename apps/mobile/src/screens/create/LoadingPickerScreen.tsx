@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useSignedIn } from '../../api/hooks/cache';
 import { useDisplayBasis } from '../../api/hooks/me';
 import { orderQuery, useOrders } from '../../api/hooks/orders';
@@ -71,7 +72,7 @@ export function LoadingPickerScreen() {
   const picked = orders.find((o) => o.id === pickedId);
 
   const all = useMemo(() => byCode(companies ?? []), [companies]);
-  const slotOf = (code: string) => Math.max(0, all.findIndex((c) => c.code === code));
+  const slotOf = useCompanySlots();
   const chosen = all.find((c) => c.id === companyId);
   const loading = open.isPending || partly.isPending || details.some((d) => d.isPending);
   const more = open.hasNextPage || partly.hasNextPage;
@@ -89,7 +90,7 @@ export function LoadingPickerScreen() {
               onPress={() => setSwitcher(true)}
               style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? t.act : t.card, borderColor: t.bd }]}
             >
-              {chosen ? <UnitTag code={chosen.code} slot={all.indexOf(chosen)} /> : null}
+              {chosen ? <UnitTag code={chosen.code} slot={slotOf(chosen.code)} /> : null}
               <Text weight="medium" style={styles.small}>
                 {chosen ? chosen.code : 'All units'}
               </Text>

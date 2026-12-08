@@ -340,6 +340,30 @@ describe('Companies & units', () => {
     });
   });
 
+  it('choosing a colour on a new company sends colorSlot', async () => {
+    await wrap(<CompanyFormScreen id="new" />);
+    await fireEvent.changeText(screen.getByLabelText('Code'), 'BSP');
+    await fireEvent.changeText(screen.getByLabelText('Company name'), 'Bhilai Steel Products');
+    expect(screen.getByRole('radio', { name: 'Automatic colour' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Colour 3 (teal)' }));
+    expect(screen.getByRole('radio', { name: 'Colour 3 (teal)' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add company' }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(writes('/v1/companies')[0]!.body).toMatchObject({ code: 'BSP', colorSlot: 2 });
+  });
+
+  it('editing back to Automatic sends null', async () => {
+    const path = `/v1/companies/${ids.companies.ALP}`;
+    const cur = await asOtherPhone({ method: 'GET', path });
+    await asOtherPhone({ method: 'PATCH', path, body: { colorSlot: 1, version: (cur.body as { version: number }).version } });
+    await wrap(<CompanyFormScreen id={ids.companies.ALP} />);
+    expect(await screen.findByRole('radio', { name: 'Colour 2 (violet)' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Automatic colour' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(writes(path, 'PATCH')).toHaveLength(1));
+    expect(writes(path, 'PATCH')[0]!.body).toMatchObject({ colorSlot: null });
+  });
+
   it('duplicate code shows the server message under Code', async () => {
     await wrap(<CompanyFormScreen id="new" />);
     await fireEvent.changeText(screen.getByLabelText('Code'), 'ALP');

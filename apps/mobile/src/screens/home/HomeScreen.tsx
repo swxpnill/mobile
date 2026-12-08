@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { useHome } from '../../api/hooks/orders';
 import { istGreeting, istLongDate } from '../../format/time';
@@ -40,6 +41,7 @@ export function HomeScreen() {
   const [switcher, setSwitcher] = useState(false);
   const now = Date.now();
   const all = byCode(companies ?? []);
+  const slotOf = useCompanySlots();
   const chosen = all.find((c) => c.id === companyId);
   const unit = unitLabel(basis);
   const qty = (kg: number) => toDisplayQty(kg, basis);
@@ -82,7 +84,7 @@ export function HomeScreen() {
           style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? t.act : t.card, borderColor: t.bd }]}
         >
           {chosen ? (
-            <UnitTag code={chosen.code} slot={all.indexOf(chosen)} />
+            <UnitTag code={chosen.code} slot={slotOf(chosen.code)} />
           ) : (
             <View style={[styles.pillIcon, { backgroundColor: t.brs }]}>
               <Icon name="factory" size={16} color={t.brt} />
@@ -185,7 +187,7 @@ export function HomeScreen() {
                       .map((c) => (
                         <View
                           key={c.companyId}
-                          style={{ flex: c.pendingKg, backgroundColor: unitBarColor(all.findIndex((x) => x.id === c.companyId), scheme), borderRadius: 2 }}
+                          style={{ flex: c.pendingKg, backgroundColor: unitBarColor(slotOf(c.code), scheme), borderRadius: 2 }}
                         />
                       ))}
                   </View>
@@ -195,7 +197,7 @@ export function HomeScreen() {
                       const label = `${short(co?.name ?? c.name)} · ${c.code}`;
                       return (
                         <View key={c.companyId} style={[styles.legendItem, oneColumn ? styles.legendWide : null]} accessible accessibilityLabel={`${label}, ${qty(c.pendingKg)} ${unit} pending`}>
-                          <View style={[styles.swatch, { backgroundColor: unitBarColor(all.findIndex((x) => x.id === c.companyId), scheme) }]} />
+                          <View style={[styles.swatch, { backgroundColor: unitBarColor(slotOf(c.code), scheme) }]} />
                           <Text variant="caption" style={styles.fill} numberOfLines={1}>
                             {label}
                           </Text>
@@ -228,7 +230,7 @@ export function HomeScreen() {
             />
           </View>
           <TourTarget id="home.inPlant">
-            <InPlantSection trucks={h.inPlant} slotOf={(code) => Math.max(0, all.findIndex((c) => c.code === code))} />
+            <InPlantSection trucks={h.inPlant} slotOf={slotOf} />
           </TourTarget>
         </>
       )}

@@ -13,7 +13,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
-import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { useDraftApi, useOrder, useReopen } from '../../api/hooks/orders';
 import { useTenantSettings } from '../../api/hooks/settings';
@@ -66,7 +66,6 @@ function Detail({ o, refetch, refreshing }: { o: Order; refetch(): void; refresh
   const basis = useDisplayBasis();
   const { data: me } = useMe();
   const { data: settings } = useTenantSettings();
-  const { data: companies } = useCompanies();
   const drafts = useDraftApi();
   const dupKey = useSubmitKey();
   const once = useSingleFlight();
@@ -75,8 +74,7 @@ function Detail({ o, refetch, refreshing }: { o: Order; refetch(): void; refresh
   const [prefill, setPrefill] = useState<VehicleRequest | undefined>(undefined);
   const role = me?.role;
   const may = (a: Parameters<typeof can>[1]) => (role ? can(role, a) : false);
-  const all = byCode(companies ?? []);
-  const slot = (code: string) => Math.max(0, all.findIndex((c) => c.code === code));
+  const slot = useCompanySlots();
   const unit = unitLabel(basis);
   const q = (kg: number) => toDisplayQty(kg, basis);
   const open = o.subOrders.filter((s) => !isTerminal(s.status));

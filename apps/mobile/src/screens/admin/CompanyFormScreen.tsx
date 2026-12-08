@@ -26,6 +26,7 @@ import { usePlants } from '../../api/hooks/plants';
 import { currentIdentity } from '../../api/hooks/cache';
 import { useSingleFlight, useSubmitKey } from '../../api/submitKey';
 import { useTheme } from '../../theme/ThemeProvider';
+import { ColourPicker } from './ColourPicker';
 import {
   Badge,
   Button,
@@ -43,7 +44,7 @@ import {
 import { MSG, messageFor } from '../messages';
 import { BackHeader, firstTryNote, FormMessage } from './parts';
 
-const FIELDS = ['code', 'name', 'gstin', 'orderPrefix'] as const;
+const FIELDS = ['code', 'name', 'gstin', 'colorSlot', 'orderPrefix'] as const;
 
 /** Add (`id === 'new'`) or edit a company; editing also lists its plants. */
 export function CompanyFormScreen({ id }: { id: string }) {
@@ -268,6 +269,11 @@ function CompanyForm({ company }: { company: Company | undefined }) {
             maxLength={20}
           />
         )}
+      />
+      <Controller
+        control={control}
+        name="colorSlot"
+        render={({ field }) => <ColourPicker value={field.value ?? null} onChange={field.onChange} />}
       />
       <Controller
         control={control}

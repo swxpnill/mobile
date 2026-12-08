@@ -2,6 +2,7 @@ import { type Report, type ReportKind, istDateOf } from '@tonnage/shared';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { byCode, useCompanies, usePlants } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useParties } from '../../api/hooks/masters';
 import { useDisplayBasis } from '../../api/hooks/me';
 import { type ReportParams, useReport } from '../../api/hooks/reports';
@@ -49,7 +50,7 @@ export function ReportsScreen() {
 
   const all = useMemo(() => byCode(companies ?? []), [companies]);
   const chosen = meta.byCompany ? all.find((c) => c.id === unit.companyId) : undefined;
-  const slotOf = useCallback((code: string) => Math.max(0, all.findIndex((c) => c.code === code)), [all]);
+  const slotOf = useCompanySlots();
 
   const params: ReportParams = { ...range, companyId: chosen?.id };
   const pick = filter ? picked[filter] : undefined;

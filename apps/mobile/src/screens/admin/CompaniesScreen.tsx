@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { usePlants } from '../../api/hooks/plants';
 import { useUsers } from '../../api/hooks/users';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -32,6 +33,7 @@ export function CompaniesScreen() {
   const { data: plants } = usePlants();
   const { data: users } = useUsers();
   const list = useMemo(() => byCode(companies.data ?? []), [companies.data]);
+  const slotOf = useCompanySlots();
 
   const add = () => router.push('/companies/new');
 
@@ -62,7 +64,8 @@ export function CompaniesScreen() {
           actions={[{ label: 'Add company', onPress: add }]}
         />
       ) : (
-        list.map((c, slot) => {
+        list.map((c) => {
+          const slot = slotOf(c.code);
           const own = (plants ?? []).filter((p) => p.companyId === c.id);
           const stripe = unitTagColors(slot, scheme).fg;
           return (

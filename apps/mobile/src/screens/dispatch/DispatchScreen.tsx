@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { type DispatchState, useDispatchBoard } from '../../api/hooks/trucks';
 import { useUnitFilter } from '../../prefs/unitFilter';
@@ -41,7 +42,7 @@ export function DispatchScreen() {
   const q = useDebouncedValue(search.trim(), 300);
   const board = useDispatchBoard({ state, q });
   const all = useMemo(() => byCode(companies ?? []), [companies]);
-  const slotOf = (code: string) => Math.max(0, all.findIndex((c) => c.code === code));
+  const slotOf = useCompanySlots();
   const chosen = all.find((c) => c.id === companyId);
   const canEdit = me ? can(me.role, 'truck.edit') : false;
   const canApprove = me ? can(me.role, 'dispatch.approve') : false;
@@ -74,7 +75,7 @@ export function DispatchScreen() {
           onPress={() => setSwitcher(true)}
           style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? t.act : t.card, borderColor: t.bd }]}
         >
-          {chosen ? <UnitTag code={chosen.code} slot={all.indexOf(chosen)} /> : null}
+          {chosen ? <UnitTag code={chosen.code} slot={slotOf(chosen.code)} /> : null}
           <Text weight="medium" style={styles.small}>
             {chosen ? chosen.code : 'All units'}
           </Text>

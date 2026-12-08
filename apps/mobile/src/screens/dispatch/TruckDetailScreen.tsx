@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { useTruck } from '../../api/hooks/trucks';
 import { istClock } from '../../format/time';
@@ -60,6 +61,7 @@ function Detail({ x, refreshing, refetch }: { x: Truck; refreshing: boolean; ref
   const role = me?.role;
   const may = (a: Parameters<typeof can>[1]) => (role ? can(role, a) : false);
   const all = byCode(companies ?? []);
+  const slotOf = useCompanySlots();
   const company = all.find((c) => c.id === x.companyId);
   const meta = TRUCK_STATE_META[x.state];
   const open = isOpenState(x.state);
@@ -126,7 +128,7 @@ function Detail({ x, refreshing, refetch }: { x: Truck; refreshing: boolean; ref
           <Badge kind={meta.kind} dot>
             {meta.label}
           </Badge>
-          <UnitTag code={x.companyCode} slot={Math.max(0, all.findIndex((c) => c.id === x.companyId))} />
+          <UnitTag code={x.companyCode} slot={slotOf(x.companyCode)} />
         </View>
         <Text variant="title" accessibilityRole="header">
           {x.vehicleNo}
