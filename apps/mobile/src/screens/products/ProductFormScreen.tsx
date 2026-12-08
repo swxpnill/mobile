@@ -45,11 +45,14 @@ import {
   Text,
   TextField,
 } from '../../ui';
+import { TourTarget } from '../../onboarding/TourTarget';
+import { useGuidedForm } from '../../onboarding/useGuidedForm';
 import { MSG, messageFor } from '../messages';
 import { BackHeader, FormMessage, firstTryNote } from '../admin/parts';
 
 /** Add (no id) or edit a product — canvas board 22 plus the companies that make it (spec §4). */
-export function ProductFormScreen({ id }: { id?: string }) {
+/** `guide`: the setup step in `?guide=` (TON-62 PR 3b); only `products` on a new one guides. */
+export function ProductFormScreen({ id, guide }: { id?: string; guide?: string }) {
   const { t } = useTheme();
   const product = useProduct(id);
   if (id !== undefined && !product.data) {
@@ -68,7 +71,7 @@ export function ProductFormScreen({ id }: { id?: string }) {
       </Screen>
     );
   }
-  return <ProductForm key={product.data?.id ?? 'new'} product={product.data} />;
+  return <ProductForm key={product.data?.id ?? 'new'} product={product.data} guide={guide} />;
 }
 
 interface Draft {
@@ -99,7 +102,7 @@ function draftOf(p: Product | undefined, basis: ReturnType<typeof useDisplayBasi
   };
 }
 
-function ProductForm({ product }: { product: Product | undefined }) {
+function ProductForm({ product, guide }: { product: Product | undefined; guide?: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const basis = useDisplayBasis();
@@ -110,6 +113,7 @@ function ProductForm({ product }: { product: Product | undefined }) {
   const del = useDeleteProduct();
   const submitKey = useSubmitKey();
   const once = useSingleFlight();
+  const guided = useGuidedForm('products', { requested: guide === 'products', isNew: !product });
   const [base, setBase] = useState(product);
   const initial = useMemo(() => draftOf(product, basis), [product, basis]);
   const [d, setD] = useDraft<Draft>(initial, (x, y) => JSON.stringify(x) === JSON.stringify(y));
@@ -160,6 +164,7 @@ function ProductForm({ product }: { product: Product | undefined }) {
     }
     if (!parsed.success || Object.keys(errs).length > 0) {
       setErrors(errs);
+      guided.fieldErrors(Object.keys(errs));
       return;
     }
     setErrors({});
@@ -170,6 +175,9 @@ function ProductForm({ product }: { product: Product | undefined }) {
         submitKey.settle();
         if (currentIdentity() !== identity) return;
         showToast(p.displayName === productDisplayName(parsed.data) ? `${p.displayName} added` : firstTryNote(p.displayName));
+        guard.allow();
+        await guided.saved(() => router.back());
+        return;
       } else {
         await update.mutateAsync({ id: base.id, body: { ...parsed.data, version: base.version, active: d.active } });
         if (currentIdentity() !== identity) return;
@@ -190,11 +198,16 @@ function ProductForm({ product }: { product: Product | undefined }) {
         }
       } else if (e instanceof ApiError && e.code === 'VALIDATION') {
         const detail = (e.details as { path: string[]; message: string }[] | undefined)?.[0];
-        if (detail?.path[0]) setErrors({ [detail.path[0]]: detail.message });
+        if (detail?.path[0]) {
+          setErrors({ [detail.path[0]]: detail.message });
+          guided.fieldErrors([detail.path[0]]);
+        }
         else setFormError(messageFor(e));
       } else setFormError(messageFor(e));
     }
   };
+
+  guided.register({ save: () => void once(submit) });
 
   const remove = async () => {
     if (!base) return;
@@ -257,14 +270,17 @@ function ProductForm({ product }: { product: Product | undefined }) {
                 Delete
               </Button>
             ) : null}
-            <Button onPress={() => void once(submit)} loading={create.isPending || update.isPending} disabled={busy} style={styles.fill}>
-              Save product
-            </Button>
+            <TourTarget id="guide.save" style={styles.fill}>
+              <Button onPress={() => void once(submit)} loading={create.isPending || update.isPending} disabled={busy}>
+                Save product
+              </Button>
+            </TourTarget>
           </View>
         </>
       }
     >
       {guard.sheet}
+      <TourTarget id="product.category" style={styles.section}>
       <Text weight="medium" variant="caption">
         Category
       </Text>
@@ -279,6 +295,8 @@ function ProductForm({ product }: { product: Product | undefined }) {
       ) : errors.category ? (
         <FormMessage>Choose a category</FormMessage>
       ) : null}
+      </TourTarget>
+      <TourTarget id="product.size" style={styles.section}>
       <TextField label="Grade" value={d.grade} onChangeText={(grade) => patch({ grade })} hint="Optional, e.g. Fe500D" maxLength={30} />
       <TextField label="Size" value={d.sizeLabel} onChangeText={(sizeLabel) => patch({ sizeLabel })} error={errors.sizeLabel} hint="e.g. 12 mm or 50 × 50 × 5" maxLength={30} />
       {preview ? (
@@ -291,6 +309,8 @@ function ProductForm({ product }: { product: Product | undefined }) {
           </Row>
         </Group>
       ) : null}
+      </TourTarget>
+      <TourTarget id="product.conversion">
       <TextField
         label="Conversion"
         prefix="+₹"
@@ -301,7 +321,9 @@ function ProductForm({ product }: { product: Product | undefined }) {
         keyboardType="decimal-pad"
         maxLength={12}
       />
+      </TourTarget>
 
+      <TourTarget id="product.lengths" style={styles.section}>
       <SectionLabel>Standard lengths</SectionLabel>
       <View style={styles.chips}>
         {d.standardLengths.map((l, i) => (
@@ -318,7 +340,9 @@ function ProductForm({ product }: { product: Product | undefined }) {
         </Button>
       </View>
       <Text variant="caption">These show first in the length picker. Any length from 1 to 100 can still be typed.</Text>
+      </TourTarget>
 
+      <TourTarget id="product.companies" style={styles.section}>
       <SectionLabel>Made by</SectionLabel>
       <Group>
         {allCompanies.map((c) => (
@@ -333,6 +357,7 @@ function ProductForm({ product }: { product: Product | undefined }) {
         ))}
       </Group>
       {errors.companyIds ? <FormMessage>{errors.companyIds}</FormMessage> : null}
+      </TourTarget>
 
       {product ? (
         <Group>
@@ -373,6 +398,8 @@ function ProductForm({ product }: { product: Product | undefined }) {
 }
 
 const styles = StyleSheet.create({
+  /** A guide target around several rows keeps the screen's own spacing between them. */
+  section: { gap: 18 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   inline: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   fill: { flex: 1, minWidth: 0 },

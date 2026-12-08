@@ -72,6 +72,75 @@ export function register(factory: TargetFactory): void {
         expect(codes(list)).toContain('SKS');
       });
 
+      describe('colorSlot', () => {
+        const body = { code: 'CLR', name: 'Colour Steels', gstin: null, orderPrefix: 'SO-CLR' };
+
+        it('colorSlot: create without it → 201 null; the list shows null', async () => {
+          const t = target();
+          const owner = await tokenFor(t, PEOPLE.rahul);
+          const created = expectOk(await createCompany(t, owner, body), companySchema, 201);
+          expect(created.colorSlot).toBeNull();
+          const list = expectOk(await call(t, 'GET', '/v1/companies', { token: owner }), companies);
+          expect(list.find((c) => c.code === 'CLR')?.colorSlot).toBeNull();
+          for (const c of list) expect(c).toHaveProperty('colorSlot');
+        });
+
+        it('colorSlot: create with 2 → 201 colorSlot 2', async () => {
+          const t = target();
+          const owner = await tokenFor(t, PEOPLE.rahul);
+          const created = expectOk(await createCompany(t, owner, { ...body, colorSlot: 2 }), companySchema, 201);
+          expect(created.colorSlot).toBe(2);
+        });
+
+        it('colorSlot: PATCH 1 then null → version + 1 each, the value follows', async () => {
+          const t = target();
+          const owner = await tokenFor(t, PEOPLE.rahul);
+          const path = `/v1/companies/${COMPANY.ALP}`;
+          const before = expectOk(await call(t, 'GET', path, { token: owner }), companySchema);
+          const one = expectOk(
+            await call(t, 'PATCH', path, { token: owner, body: { colorSlot: 1, version: before.version } }),
+            companySchema,
+          );
+          expect(one).toMatchObject({ colorSlot: 1, version: before.version + 1 });
+          const cleared = expectOk(
+            await call(t, 'PATCH', path, { token: owner, body: { colorSlot: null, version: one.version } }),
+            companySchema,
+          );
+          expect(cleared).toMatchObject({ colorSlot: null, version: one.version + 1 });
+          const again = expectOk(await call(t, 'GET', path, { token: owner }), companySchema);
+          expect(again.colorSlot).toBeNull();
+        });
+
+        it('colorSlot: 4 → 422 VALIDATION on colorSlot (create and PATCH)', async () => {
+          const t = target();
+          const owner = await tokenFor(t, PEOPLE.rahul);
+          const created = expectError(await createCompany(t, owner, { ...body, colorSlot: 4 }), 422, 'VALIDATION');
+          expect(validationDetailsSchema.parse(created.details)[0]?.path).toEqual(['colorSlot']);
+          const path = `/v1/companies/${COMPANY.ALP}`;
+          const before = expectOk(await call(t, 'GET', path, { token: owner }), companySchema);
+          const patched = expectError(
+            await call(t, 'PATCH', path, { token: owner, body: { colorSlot: 4, version: before.version } }),
+            422,
+            'VALIDATION',
+          );
+          expect(validationDetailsSchema.parse(patched.details)[0]?.path).toEqual(['colorSlot']);
+        });
+
+        it('colorSlot: a plant head sees it on their company', async () => {
+          const t = target();
+          const owner = await tokenFor(t, PEOPLE.rahul);
+          const path = `/v1/companies/${COMPANY.ALP}`;
+          const before = expectOk(await call(t, 'GET', path, { token: owner }), companySchema);
+          expectOk(
+            await call(t, 'PATCH', path, { token: owner, body: { colorSlot: 3, version: before.version } }),
+            companySchema,
+          );
+          const head = await tokenFor(t, PEOPLE.kavya);
+          const list = expectOk(await call(t, 'GET', '/v1/companies', { token: head }), companies);
+          expect(list.find((c) => c.id === COMPANY.ALP)?.colorSlot).toBe(3);
+        });
+      });
+
       it('create company duplicate code → 422 VALIDATION details[0].path = ["code"]', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);

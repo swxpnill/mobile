@@ -23,11 +23,13 @@ import {
   Text,
   TextField,
 } from '../../ui';
+import { TourTarget } from '../../onboarding/TourTarget';
+import { useGuidedForm } from '../../onboarding/useGuidedForm';
 import { MSG, messageFor } from '../messages';
 import { BackHeader, firstTryNote, FormMessage } from './parts';
 
-/** Add a plant to a company (`id` absent) or edit one. */
-export function PlantFormScreen({ companyId, id }: { companyId: string; id?: string }) {
+/** Add a plant to a company (`id` absent) or edit one. `guide`: the setup step in `?guide=` (TON-62 PR 3b). */
+export function PlantFormScreen({ companyId, id, guide }: { companyId: string; id?: string; guide?: string }) {
   const { t } = useTheme();
   const companies = useCompanies();
   const plants = usePlants();
@@ -52,6 +54,7 @@ export function PlantFormScreen({ companyId, id }: { companyId: string; id?: str
       companyId={company.id}
       companyCode={company.code}
       plant={plant}
+      guide={guide}
     />
   );
 }
@@ -60,10 +63,12 @@ function PlantForm({
   companyId,
   companyCode,
   plant,
+  guide,
 }: {
   companyId: string;
   companyCode: string;
   plant: Plant | undefined;
+  guide?: string;
 }) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -72,6 +77,7 @@ function PlantForm({
   const submitKey = useSubmitKey();
   const once = useSingleFlight();
   const [formError, setFormError] = useState<string | undefined>();
+  const guided = useGuidedForm('plant', { requested: guide === 'plant', isNew: !plant });
   /** The plant as it was when editing started; diffed against and versioned from (see company form). */
   const [base, setBase] = useState(plant);
   const { control, handleSubmit, reset, setError, formState } = useForm<PlantFormValues>({
@@ -91,6 +97,7 @@ function PlantForm({
   const onError = (e: unknown) => {
     const fields = fieldErrorsFrom(e, ['name', 'location'] as const);
     const entries = Object.entries(fields) as ['name' | 'location', string][];
+    guided.fieldErrors(entries.map(([f]) => f));
     if (entries.length > 0) entries.forEach(([f, m]) => setError(f, { message: m }));
     else setFormError(messageFor(e));
   };
@@ -119,8 +126,10 @@ function PlantForm({
           router.replace({ pathname: '/companies/plant', params: { companyId, id: p.id } });
           return;
         }
-        showToast(`${p.name} added to ${companyCode}`);
-        router.back();
+        await guided.saved(() => {
+          showToast(`${p.name} added to ${companyCode}`);
+          router.back();
+        });
         return;
       }
       if (v.name === base.name && v.location === base.location) return router.back();
@@ -141,7 +150,7 @@ function PlantForm({
       if (e instanceof ApiError && e.code === 'STALE') await reloadAfterStale();
       else onError(e);
     }
-  });
+  }, (invalid) => guided.fieldErrors(Object.keys(invalid)));
 
   async function setActive(active: boolean) {
     if (!plant) return;
@@ -159,6 +168,7 @@ function PlantForm({
     }
   }
 
+  guided.register({ save: () => void once(submit) });
   const busy = create.isPending || update.isPending;
 
   return (
@@ -169,49 +179,55 @@ function PlantForm({
       footer={
         <>
           <FormMessage>{formError}</FormMessage>
-          <Button
-            onPress={() => void once(submit)}
-            loading={formState.isSubmitting}
-            disabled={busy}
-          >
-            {plant ? 'Save changes' : 'Add plant'}
-          </Button>
+          <TourTarget id="guide.save">
+            <Button
+              onPress={() => void once(submit)}
+              loading={formState.isSubmitting}
+              disabled={busy}
+            >
+              {plant ? 'Save changes' : 'Add plant'}
+            </Button>
+          </TourTarget>
         </>
       }
     >
-      <Controller
-        control={control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Plant name"
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            hint="Usually the industrial area, e.g. Birchwood."
-            autoCapitalize="words"
-            maxLength={120}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="location"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Town or city"
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            autoCapitalize="words"
-            maxLength={120}
-          />
-        )}
-      />
+      <TourTarget id="plant.name">
+        <Controller
+          control={control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Plant name"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              hint="Usually the industrial area, e.g. Birchwood."
+              autoCapitalize="words"
+              maxLength={120}
+            />
+          )}
+        />
+      </TourTarget>
+      <TourTarget id="plant.city">
+        <Controller
+          control={control}
+          name="location"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Town or city"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              autoCapitalize="words"
+              maxLength={120}
+            />
+          )}
+        />
+      </TourTarget>
       {plant ? (
         <Group>
           <Row>

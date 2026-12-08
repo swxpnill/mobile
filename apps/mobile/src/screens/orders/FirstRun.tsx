@@ -28,8 +28,10 @@ export function FirstRun({ canCreate }: { canCreate: boolean }) {
   const waiting = setup?.steps.find((s) => s.key === 'firstOrder')?.waitingFor ?? [];
   const missing = waiting[0];
   const firstCompanyId = (companies ?? []).find((c) => c.active)?.id ?? null;
+  // A business created by sign-up and still in setup: steps open with their guide (PR 3b).
+  const guided = owner && !!setup?.offered && !setup.complete;
   const go = (key: Parameters<typeof stepHref>[0]) => {
-    const href = setup ? stepHref(key, setup, firstCompanyId) : null;
+    const href = setup ? stepHref(key, setup, firstCompanyId, { guide: guided }) : null;
     if (href) router.push(href);
   };
 
@@ -42,7 +44,7 @@ export function FirstRun({ canCreate }: { canCreate: boolean }) {
         actions={
           missing
             ? [{ label: setupCopy.steps[missing].label, onPress: () => go(missing) }]
-            : [{ label: 'Create first order', onPress: () => router.push('/order-form') }]
+            : [{ label: 'Create first order', onPress: () => (guided ? go('firstOrder') : router.push('/order-form')) }]
         }
       />
       {owner && setup?.offered && !setup.complete ? (

@@ -45,14 +45,16 @@ export const companyFormSchema = z.object({
     .trim()
     .min(1, 'Enter an order number prefix')
     .max(20, 'Keep it under 20 characters'),
+  /** One of the 4 unit colour slots; null = automatic. */
+  colorSlot: z.number().int().min(0).max(3).nullable().default(null),
 });
 export type CompanyFormInput = z.input<typeof companyFormSchema>;
 export type CompanyFormValues = z.output<typeof companyFormSchema>;
 
 export function companyFormDefaults(c?: Company): CompanyFormInput {
   return c
-    ? { code: c.code, name: c.name, gstin: c.gstin ?? '', orderPrefix: c.orderPrefix }
-    : { code: '', name: '', gstin: '', orderPrefix: '' };
+    ? { code: c.code, name: c.name, gstin: c.gstin ?? '', orderPrefix: c.orderPrefix, colorSlot: c.colorSlot }
+    : { code: '', name: '', gstin: '', orderPrefix: '', colorSlot: null };
 }
 
 /** The prefix the canvas uses ("SO-ALP"); filled in while the owner types a new code. */
@@ -64,6 +66,8 @@ export function toCompanyBody(v: CompanyFormValues): CreateCompanyBody {
     name: v.name,
     gstin: v.gstin === '' ? null : v.gstin,
     orderPrefix: v.orderPrefix,
+    // Automatic is the default: only a chosen colour is sent.
+    ...(v.colorSlot === null ? {} : { colorSlot: v.colorSlot }),
   };
 }
 
@@ -77,6 +81,10 @@ export function companyPatch(c: Company, v: CompanyFormValues): UpdateCompanyBod
       (patch as Record<string, unknown>)[k] = next[k];
       changed = true;
     }
+  }
+  if (v.colorSlot !== c.colorSlot) {
+    patch.colorSlot = v.colorSlot;
+    changed = true;
   }
   return changed ? patch : null;
 }

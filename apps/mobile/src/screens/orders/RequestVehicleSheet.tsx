@@ -18,7 +18,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { byCode, useCompanies, usePlants } from '../../api/hooks/companies';
+import { usePlants } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useParty } from '../../api/hooks/masters';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { useTenantSettings } from '../../api/hooks/settings';
@@ -100,7 +101,6 @@ function RequestVehicleBody({ order, visible, onClose, prefill }: Props) {
   const { data: me } = useMe();
   // Nothing is fetched while the sheet is closed.
   const { data: settings } = useTenantSettings(visible);
-  const { data: companies } = useCompanies(visible);
   const { data: plants } = usePlants(visible);
   const broker = useParty(order.broker?.id, visible);
   const customer = useParty(order.customer?.id, visible);
@@ -162,8 +162,7 @@ function RequestVehicleBody({ order, visible, onClose, prefill }: Props) {
   const number = contact?.numbers.find((n) => n.id === state.recipient?.numberId);
   const canWhatsApp = number ? isWhatsAppNumber(number) : false;
 
-  const all = byCode(companies ?? []);
-  const slot = (code: string) => Math.max(0, all.findIndex((c) => c.code === code));
+  const slot = useCompanySlots(visible);
   const plantOf = (companyId: string): string | null => {
     const active = (plants ?? []).filter((p: Plant) => p.companyId === companyId && p.active);
     return active.length === 1 ? active[0]!.name : null;

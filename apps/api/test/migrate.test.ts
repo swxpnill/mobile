@@ -176,6 +176,20 @@ describe('migrate', () => {
     }
   });
 
+  it('companies.color_slot is a nullable smallint limited to 0–3', async () => {
+    await withOwner(async (client) => {
+      const col = await client.query<{ data_type: string; is_nullable: string }>(
+        `select data_type, is_nullable from information_schema.columns
+          where table_schema = 'public' and table_name = 'companies' and column_name = 'color_slot'`,
+      );
+      expect(col.rows).toEqual([{ data_type: 'smallint', is_nullable: 'YES' }]);
+      const check = await client.query<{ def: string }>(
+        `select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'companies_color_slot_check'`,
+      );
+      expect(check.rows.map((r) => r.def)).toEqual([expect.stringMatching(/color_slot >= 0\) AND \(color_slot <= 3|BETWEEN 0 AND 3/i)]);
+    });
+  });
+
   it('running migrate twice is a no-op and leaves one tenant_isolation policy per table', async () => {
     // Global setup has already migrated once; run it twice more.
     await migrate(inject('ownerDatabaseUrl'), inject('appDatabaseUrl'));

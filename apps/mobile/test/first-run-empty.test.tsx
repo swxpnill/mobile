@@ -1,5 +1,6 @@
 // TON-62 PR 3a, screen 54: empty lists say why, offer only what the role can do, and lead the owner
 // of a new business back to the setup card.
+import { doneBefore } from './guide-helpers';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { enterAfterVerify } from './enterAfterVerify';
@@ -77,7 +78,7 @@ describe('empty states (screen 54)', () => {
     expect(screen.getByText('Needs a product and a customer first.')).toBeOnTheScreen();
     expect(screen.queryByText(/Excel/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Add your products' }));
-    expect(mockRouter.push).toHaveBeenCalledWith('/products/form');
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/products/form', params: { guide: 'products' } });
     expect(await screen.findByRole('button', { name: 'Continue setup · 0 of 7' })).toBeOnTheScreen();
   });
 
@@ -88,6 +89,16 @@ describe('empty states (screen 54)', () => {
     expect(screen.queryByText(/Excel/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Create first order' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/order-form');
+  });
+
+  it('Orders, new business ready for its first order: Create first order opens the guided wizard', async () => {
+    await newBusinessOwner();
+    await doneBefore('firstOrder');
+    await wrap(<OrdersScreen />);
+    // The setup status decides the link: wait until it is read (the Continue setup row shows).
+    expect(await screen.findByRole('button', { name: /^Continue setup · 6 of 7/ })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create first order' }));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/order-form', params: { guide: 'firstOrder' } });
   });
 
   it('Parties: the empty list keeps one Add customer (the header) and the setup row', async () => {

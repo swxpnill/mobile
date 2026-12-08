@@ -172,6 +172,14 @@ describe('store', () => {
     expect(parseSnapshot(JSON.stringify({ ...old, truckTombstones: 'x' }))).toBeNull();
   });
 
+  it('older snapshot companies get colorSlot null', () => {
+    const old = JSON.parse(JSON.stringify(seedState(createFakeClock(START)))) as { companies: Record<string, unknown>[] };
+    for (const c of old.companies) delete c.colorSlot;
+    const parsed = parseSnapshot(JSON.stringify(old));
+    expect(parsed?.companies.length).toBeGreaterThan(0);
+    for (const c of parsed!.companies) expect(c.colorSlot).toBeNull();
+  });
+
   it('a snapshot saved before signed-in phones existed builds them from its refresh tokens', () => {
     const old: Record<string, unknown> = { ...seedState(createFakeClock(START)) };
     delete old.personDevices;

@@ -6,6 +6,8 @@ export type Gstin = z.infer<typeof gstinSchema>;
 
 const codeSchema = z.string().regex(/^[A-Z]{2,5}$/);
 const orderPrefixSchema = z.string().trim().min(1).max(120);
+/** A company's colour: one of the 4 unit colour slots, or null for automatic. */
+export const colorSlotSchema = z.number().int().min(0).max(3).nullable();
 
 export const companySchema = z.object({
   id: idSchema,
@@ -13,6 +15,7 @@ export const companySchema = z.object({
   name: nameSchema,
   gstin: gstinSchema.nullable(),
   orderPrefix: orderPrefixSchema,
+  colorSlot: colorSlotSchema,
   active: z.boolean(),
   version: versionSchema,
 });
@@ -23,6 +26,8 @@ export const createCompanyBodySchema = z.object({
   name: nameSchema,
   gstin: gstinSchema.nullable(),
   orderPrefix: orderPrefixSchema,
+  /** Omitted = automatic (stored null). */
+  colorSlot: colorSlotSchema.optional(),
 });
 export type CreateCompanyBody = z.infer<typeof createCompanyBodySchema>;
 

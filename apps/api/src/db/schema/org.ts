@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   foreignKey,
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   unique,
   uuid,
@@ -37,6 +39,8 @@ export const companies = pgTable(
     name: text('name').notNull(),
     gstin: text('gstin'),
     orderPrefix: text('order_prefix').notNull(),
+    /** One of the 4 unit colour slots; null = automatic (TON-62 PR 3b). */
+    colorSlot: smallint('color_slot'),
     active: boolean('active').notNull().default(true),
     version: integer('version').notNull().default(1),
     ...timestamps,
@@ -44,6 +48,7 @@ export const companies = pgTable(
   (t) => [
     unique('companies_tenant_id_id_key').on(t.tenantId, t.id),
     unique('companies_tenant_id_code_key').on(t.tenantId, t.code),
+    check('companies_color_slot_check', sql`${t.colorSlot} between 0 and 3`),
   ],
 );
 

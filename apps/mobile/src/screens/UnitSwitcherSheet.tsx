@@ -1,6 +1,7 @@
 import { toDisplayQty } from '@tonnage/shared';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { byCode, useCompanies, usePlants } from '../api/hooks/companies';
+import { useCompanySlots } from '../api/hooks/companySlots';
 import { useDisplayBasis } from '../api/hooks/me';
 import { useHomeFor } from '../api/hooks/orders';
 import { useUnitFilter } from '../prefs/unitFilter';
@@ -22,6 +23,7 @@ export function UnitSwitcherSheet({ visible, onClose }: { visible: boolean; onCl
   // Colour slots follow the code-sorted list of every company, so an inactive one shifts nothing.
   const all = byCode(companies ?? []);
   const list = all.filter((c) => c.active);
+  const slotOf = useCompanySlots();
   const pendingOf = (id: string) => home?.perCompany.find((p) => p.companyId === id)?.pendingKg;
   const qty = (kg: number | undefined) =>
     kg === undefined ? '' : ` · ${toDisplayQty(kg, basis, { withUnit: true })} pending`;
@@ -82,7 +84,7 @@ export function UnitSwitcherSheet({ visible, onClose }: { visible: boolean; onCl
             .filter((p) => p.companyId === c.id && p.active)
             .map((p) => p.name)
             .join(', ');
-          return row(c.id, c.code, all.indexOf(c), c.name, `${where || 'No plants yet'}${qty(pendingOf(c.id))}`);
+          return row(c.id, c.code, slotOf(c.code), c.name, `${where || 'No plants yet'}${qty(pendingOf(c.id))}`);
         })}
       </Group>
     </Sheet>

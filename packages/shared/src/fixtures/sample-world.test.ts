@@ -46,7 +46,7 @@ it('has the canvas sample world', () => {
   });
   for (const c of SAMPLE_WORLD.companies) {
     expect(gstinSchema.safeParse(c.gstin).success).toBe(true);
-    expect(companySchema.safeParse({ ...c, active: true, version: 1 }).success).toBe(true);
+    expect(companySchema.safeParse({ ...c, colorSlot: null, active: true, version: 1 }).success).toBe(true);
   }
   const birchwood = SAMPLE_WORLD.plants.find((p) => p.id === SAMPLE_WORLD.ids.plants.birchwood);
   expect(birchwood).toMatchObject({

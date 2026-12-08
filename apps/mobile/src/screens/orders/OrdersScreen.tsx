@@ -1,8 +1,8 @@
 import { type OrderListStatus, can, toDisplayQty, unitLabel } from '@tonnage/shared';
 import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { byCode, useCompanies } from '../../api/hooks/companies';
+import { useCompanySlots } from '../../api/hooks/companySlots';
 import { useDisplayBasis, useMe } from '../../api/hooks/me';
 import { useDrafts, useHome, useOrders } from '../../api/hooks/orders';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -21,7 +21,6 @@ export function OrdersScreen({ initialAged = false }: { initialAged?: boolean })
   const { t, scheme } = useTheme();
   const basis = useDisplayBasis();
   const { data: me } = useMe();
-  const { data: companies } = useCompanies();
   const [status, setStatus] = useState<OrderListStatus>('all');
   const [aged, setAged] = useState(initialAged);
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
@@ -31,8 +30,7 @@ export function OrdersScreen({ initialAged = false }: { initialAged?: boolean })
   const home = useHome();
   const canCreate = me ? can(me.role, 'order.create') : false;
   const drafts = useDrafts(canCreate);
-  const all = useMemo(() => byCode(companies ?? []), [companies]);
-  const slotOf = useCallback((code: string) => Math.max(0, all.findIndex((c) => c.code === code)), [all]);
+  const slotOf = useCompanySlots();
   const now = Date.now();
   const unit = unitLabel(basis);
 

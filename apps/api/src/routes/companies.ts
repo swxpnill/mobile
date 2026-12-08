@@ -46,6 +46,7 @@ export const companyRoutes: FastifyPluginAsync = async (app) => {
             name: body.name,
             gstin: body.gstin,
             orderPrefix: body.orderPrefix,
+            colorSlot: body.colorSlot ?? null,
             createdAt: at,
             updatedAt: at,
           })

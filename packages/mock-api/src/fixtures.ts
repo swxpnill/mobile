@@ -54,6 +54,7 @@ export function createFixtures(deps: {
           name: `${name} Steels`,
           gstin: null,
           orderPrefix: 'SO-TNT',
+          colorSlot: null,
           active: true,
           version: 1,
           createdAt: at,
