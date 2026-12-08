@@ -16,6 +16,8 @@ import { useInviteUser, useUsers } from '../../api/hooks/users';
 import { currentIdentity } from '../../api/hooks/cache';
 import { useSingleFlight, useSubmitKey } from '../../api/submitKey';
 import { Button, Screen, showToast, TextField } from '../../ui';
+import { TourTarget } from '../../onboarding/TourTarget';
+import { useGuidedForm } from '../../onboarding/useGuidedForm';
 import { MSG, messageFor } from '../messages';
 import { AccessFields, BackHeader, firstTryNote, FormMessage } from './parts';
 
@@ -33,7 +35,8 @@ function sameInvite(u: User, v: InviteFormValues): boolean {
 const EMPTY: InviteFormInput = { name: '', mobile: '', role: undefined, plantIds: [] };
 
 /** Canvas "Invite user": name, mobile, role, plant access, live permission preview. */
-export function InviteScreen() {
+/** `guide`: the setup step in `?guide=` (TON-62 PR 3b); `team` puts the guide over this form. */
+export function InviteScreen({ guide }: { guide?: string } = {}) {
   const router = useRouter();
   const { data: companies } = useCompanies();
   const { data: plants } = usePlants();
@@ -42,6 +45,7 @@ export function InviteScreen() {
   const submitKey = useSubmitKey();
   const once = useSingleFlight();
   const [formError, setFormError] = useState<string | undefined>();
+  const guided = useGuidedForm('team', { requested: guide === 'team', isNew: true });
 
   const { control, handleSubmit, watch, setValue, setError, formState } = useForm<
     InviteFormInput,
@@ -71,23 +75,29 @@ export function InviteScreen() {
         router.replace(`/users/${u.id}`);
         return;
       }
-      showToast(`${u.name} can now sign in with ${formatMobile(u.mobile)}`);
-      router.back();
+      await guided.saved(() => {
+        showToast(`${u.name} can now sign in with ${formatMobile(u.mobile)}`);
+        router.back();
+      });
     } catch (e) {
       submitKey.settle(e);
       if (currentIdentity() !== identity) return;
       if (e instanceof ApiError && e.code === 'MOBILE_EXISTS') {
         setError('mobile', { message: MSG.mobileExists }, { shouldFocus: true });
+        guided.fieldErrors(['mobile']);
       } else if (e instanceof ApiError && e.code === 'PLANT_RULE') {
         setError('plantIds', { message: MSG.plantRule });
+        guided.fieldErrors(['plantIds']);
       } else {
         const fields = fieldErrorsFrom(e, ['name', 'mobile', 'role', 'plantIds'] as const);
         const entries = Object.entries(fields) as [keyof InviteFormInput, string][];
         if (entries.length > 0) entries.forEach(([f, m]) => setError(f, { message: m }));
         else setFormError(messageFor(e));
+        guided.fieldErrors(entries.map(([f]) => f));
       }
     }
-  });
+  }, (invalid) => guided.fieldErrors(Object.keys(invalid)));
+  guided.register({ save: () => void once(submit) });
 
   return (
     <Screen
@@ -97,56 +107,62 @@ export function InviteScreen() {
       footer={
         <>
           <FormMessage>{formError}</FormMessage>
-          <Button
-            onPress={() => void once(submit)}
-            loading={formState.isSubmitting}
-            disabled={!formState.isValid}
-          >
-            Send invite
-          </Button>
+          <TourTarget id="guide.save">
+            <Button
+              onPress={() => void once(submit)}
+              loading={formState.isSubmitting}
+              disabled={!formState.isValid}
+            >
+              Send invite
+            </Button>
+          </TourTarget>
         </>
       }
     >
-      <Controller
-        control={control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Full name"
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            autoCapitalize="words"
-            autoComplete="name"
-            textContentType="name"
-            returnKeyType="next"
-            maxLength={120}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="mobile"
-        render={({ field, fieldState }) => (
-          <TextField
-            label="Mobile number"
-            prefix="+91"
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={fieldState.error?.message}
-            hint="They sign in with a one-time code sent to this number."
-            keyboardType="phone-pad"
-            textContentType="telephoneNumber"
-            autoComplete="tel"
-            maxLength={16}
-            placeholder="98260 12345"
-          />
-        )}
-      />
+      <TourTarget id="invite.name">
+        <Controller
+          control={control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Full name"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              autoCapitalize="words"
+              autoComplete="name"
+              textContentType="name"
+              returnKeyType="next"
+              maxLength={120}
+            />
+          )}
+        />
+      </TourTarget>
+      <TourTarget id="invite.mobile">
+        <Controller
+          control={control}
+          name="mobile"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Mobile number"
+              prefix="+91"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              hint="They sign in with a one-time code sent to this number."
+              keyboardType="phone-pad"
+              textContentType="telephoneNumber"
+              autoComplete="tel"
+              maxLength={16}
+              placeholder="98260 12345"
+            />
+          )}
+        />
+      </TourTarget>
       <AccessFields
         name={name}
         role={role}

@@ -5,6 +5,7 @@ import { api } from '../src/api/client';
 import { GUIDES } from '../src/onboarding/guides';
 import { onboardingStore } from '../src/onboarding/store';
 import { tourStore } from '../src/onboarding/tourStore';
+import { InviteScreen } from '../src/screens/admin/InviteScreen';
 import { PlantFormScreen } from '../src/screens/admin/PlantFormScreen';
 import { PartyFormScreen } from '../src/screens/parties/PartyFormScreen';
 import { ProductFormScreen } from '../src/screens/products/ProductFormScreen';
@@ -179,5 +180,40 @@ describe('broker guide', () => {
     await guideWrap(ctx, <PartyFormScreen type="transporter" guide="partners" />);
     expect(await screen.findByText('New transporter')).toBeOnTheScreen();
     expect(tourStore.getState().guide).toBeNull();
+  });
+});
+
+describe('team guide', () => {
+  it('sends the invite and continues to the first order guide', async () => {
+    await doneBefore('team');
+    await guideWrap(ctx, <InviteScreen guide="team" />);
+    expect(await screen.findByText('Setup guide · 6 of 7 · Invite your team')).toBeOnTheScreen();
+    await fireEvent.changeText(field('Full name'), 'Dinesh Nair');
+    await fireEvent.changeText(field('Mobile number'), '98260 12345');
+    await fireEvent.press(screen.getByRole('radio', { name: /^Loading supervisor/ }));
+    await fireEvent.press(await screen.findByRole('radio', { name: /Siltara/ }));
+    await nextToLast('team');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send invite & continue' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/order-form', params: { guide: 'firstOrder' } }));
+    expect(await screen.findByText('Team done. Next: First order.')).toBeOnTheScreen();
+  });
+
+  it('Skip this step on the team guide continues to the first order', async () => {
+    await doneBefore('team');
+    await guideWrap(ctx, <InviteScreen guide="team" />);
+    await screen.findByText('Setup guide · 6 of 7 · Invite your team');
+    await fireEvent.press(screen.getByRole('button', { name: 'Skip this step' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/order-form', params: { guide: 'firstOrder' } }));
+    expect(await screen.findByText('Team skipped. Next: First order.')).toBeOnTheScreen();
+  });
+
+  it('a missing mobile reopens the mobile card', async () => {
+    await doneBefore('team');
+    await guideWrap(ctx, <InviteScreen guide="team" />);
+    await screen.findByText('Setup guide · 6 of 7 · Invite your team');
+    await fireEvent.changeText(field('Full name'), 'Dinesh Nair');
+    await nextToLast('team');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send invite & continue' }));
+    await waitFor(() => expect(coachTitle()).toBe(GUIDES.team.cards.find((x) => x.target === 'invite.mobile')!.title));
   });
 });

@@ -1,3 +1,4 @@
+import { TourTarget } from '../../onboarding/TourTarget';
 import { type Company, type Plant, plantRule, type Role, type User } from '@tonnage/shared';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -98,6 +99,7 @@ export function AccessFields({
 
   return (
     <>
+      <TourTarget id="invite.role">
       <View style={styles.field} accessibilityRole="radiogroup" accessibilityLabel="Role">
         <Text variant="caption" weight="medium" color="tx2" style={styles.label}>
           Role
@@ -115,8 +117,10 @@ export function AccessFields({
           />
         ))}
       </View>
+      </TourTarget>
 
       {role && rule && rule.max > 0 ? (
+        <TourTarget id="invite.plants">
         <View style={styles.field}>
           <Text variant="caption" weight="medium" color="tx2" style={styles.label}>
             Plant access
@@ -168,6 +172,7 @@ export function AccessFields({
             </Text>
           )}
         </View>
+        </TourTarget>
       ) : null}
 
       {role ? <PermissionPreview role={role} name={name} plantLabels={labels} /> : null}
