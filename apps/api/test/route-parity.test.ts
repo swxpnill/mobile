@@ -65,6 +65,7 @@ interface Shape {
   person: boolean;
   action: string | null;
   idempotent: boolean;
+  sync: boolean;
 }
 
 /** Both sides write path params as `:name`; any other notation is normalised to it. */
@@ -114,6 +115,9 @@ const B5_IDENTITY_ROUTES = [
   'POST /v1/me/leave',
 ];
 
+/** TON-62 PR 2: signed-in phones. */
+const B5_DEVICE_ROUTES = ['GET /v1/devices', 'DELETE /v1/devices/:id'];
+
 const normalise = (path: string) => path.replace(/\{(\w+)\}/g, ':$1');
 
 const shape = (r: {
@@ -123,12 +127,14 @@ const shape = (r: {
   person?: boolean;
   action?: string;
   idempotent?: boolean;
+  sync?: boolean;
 }): Shape => ({
   route: `${r.method} ${normalise(r.path)}`,
   public: r.public === true,
   person: r.person === true,
   action: r.action ?? null,
   idempotent: r.idempotent === true,
+  sync: r.sync === true,
 });
 
 const byRoute = (a: Shape, b: Shape) => a.route.localeCompare(b.route);
@@ -166,9 +172,16 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
     expect(B5_IDENTITY_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
   });
 
-  it('the API registers exactly the M1, B2, B3, B4 and identity routes under /v1, with the same public, person, action and idempotent', async () => {
+  it('the API registers exactly the M1, B2, B3, B4, identity and device routes under /v1, with the same public, person, action, idempotent and sync', async () => {
     const { app } = await buildTestApp();
-    const wanted = new Set<string>([...M1_ROUTES, ...B2_ROUTES, ...B3_ROUTES, ...B4_ROUTES, ...B5_IDENTITY_ROUTES]);
+    const wanted = new Set<string>([
+      ...M1_ROUTES,
+      ...B2_ROUTES,
+      ...B3_ROUTES,
+      ...B4_ROUTES,
+      ...B5_IDENTITY_ROUTES,
+      ...B5_DEVICE_ROUTES,
+    ]);
     const mock = ALL_ROUTES.map((r) => shape({ ...r, path: r.pattern }))
       .filter((s) => wanted.has(s.route))
       .sort(byRoute);
@@ -176,7 +189,9 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       .filter((r) => r.url.startsWith('/v1/'))
       .map((r) => shape({ ...r, path: r.url }))
       .sort(byRoute);
-    expect(api).toHaveLength(48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length);
+    expect(api).toHaveLength(
+      48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length,
+    );
     expect(api).toEqual(mock);
   });
 });

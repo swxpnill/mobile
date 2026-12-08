@@ -120,6 +120,17 @@ export interface AccessTokenRec {
   userId: string | null;
   deviceId: string;
   expiresAt: string;
+  /** `sync`: accepted only on routes marked `sync` (TON-62 PR 2); absent means full. */
+  scope?: 'sync';
+}
+/** A phone a person signed in on (API `person_devices`): Settings → Security → Signed-in phones. */
+export interface PersonDeviceRec {
+  id: string;
+  personId: string;
+  name: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  revokedAt: string | null;
 }
 /** Refresh tokens belong to a person on one phone; the business is named at each refresh. */
 export interface RefreshTokenRec {
@@ -423,6 +434,7 @@ export interface MockState {
   people: PersonRec[];
   otpSends: OtpSendRec[];
   otp: Record<string, OtpRec>;
+  personDevices: PersonDeviceRec[];
   accessTokens: Record<string, AccessTokenRec>;
   refreshTokens: Record<string, RefreshTokenRec>;
   /** Keyed by `${userId}:${idempotencyKey}`. */
@@ -458,6 +470,7 @@ export function emptyState(): MockState {
     people: [],
     otpSends: [],
     otp: {},
+    personDevices: [],
     accessTokens: {},
     refreshTokens: {},
     idempotency: {},
@@ -573,6 +586,30 @@ export function ensurePerson(s: MockState, mobile: string, name: string | null, 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+function devicesFromTokens(tokens: Record<string, unknown>): PersonDeviceRec[] {
+  const byKey = new Map<string, PersonDeviceRec>();
+  for (const t of Object.values(tokens)) {
+    if (!isObj(t) || typeof t.personId !== 'string' || typeof t.deviceId !== 'string') continue;
+    const key = `${t.personId} ${t.deviceId}`;
+    const live = t.revokedAt === null;
+    const at = typeof t.expiresAt === 'string' ? t.expiresAt : new Date(0).toISOString();
+    const found = byKey.get(key);
+    if (found) {
+      if (live) found.revokedAt = null;
+      continue;
+    }
+    byKey.set(key, {
+      id: t.deviceId,
+      personId: t.personId,
+      name: null,
+      createdAt: at,
+      lastSeenAt: at,
+      revokedAt: live ? null : typeof t.revokedAt === 'string' ? t.revokedAt : at,
+    });
+  }
+  return [...byKey.values()];
+}
+
 /** Parses a stored snapshot; returns null for anything malformed or from another schema version. */
 export function parseSnapshot(raw: string | null): MockState | null {
   if (raw === null) return null;
@@ -590,6 +627,8 @@ export function parseSnapshot(raw: string | null): MockState | null {
   v.notifications ??= [];
   v.pushOutbox ??= [];
   v.devices ??= [];
+  // TON-62 PR 2: signed-in phones, built from the refresh tokens of a snapshot saved before them.
+  if (!Array.isArray(v.personDevices) && isObj(v.refreshTokens)) v.personDevices = devicesFromTokens(v.refreshTokens);
   for (const g of v.truckTombstones as Record<string, unknown>[]) if (isObj(g)) g.reason ??= 'deleted';
   // TON-57 (approval): trucks saved before it were weighed and dispatched in the same instant.
   if (Array.isArray(v.trucks)) for (const t of v.trucks as unknown[]) if (isObj(t)) t.weighedAt ??= t.dispatchedAt ?? null;
@@ -616,6 +655,7 @@ export function parseSnapshot(raw: string | null): MockState | null {
     'notifications',
     'pushOutbox',
     'devices',
+    'personDevices',
     'vehicleRequests',
   ] as const;
   const maps = ['otp', 'accessTokens', 'refreshTokens', 'idempotency', 'appliedEvents'] as const;

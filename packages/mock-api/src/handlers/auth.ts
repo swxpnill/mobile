@@ -1,5 +1,6 @@
 import {
   OTP_SEND_LIMITS,
+  can,
   refreshBodySchema,
   requestCodeBodySchema,
   signOutBodySchema,
@@ -10,7 +11,7 @@ import { DAY, MINUTE, SECOND, fromIso, toIso } from '../clock.ts';
 import { ApiError, unauthenticated } from '../errors.ts';
 import { route, type RouteDef } from '../router.ts';
 import { memberships, sessionOf } from '../people.ts';
-import { REFRESH_GRACE_MS, issueTokens, pruneTokens, revokeDevice } from '../sessions.ts';
+import { REFRESH_GRACE_MS, issueTokens, pruneTokens, revokeDevice, touchDevice } from '../sessions.ts';
 import { type MockState, type OtpRec, ensurePerson } from '../store.ts';
 
 export const DEV_OTP_CODE = '123456';
@@ -94,6 +95,7 @@ export const authRoutes: RouteDef[] = [
       state.otpSends = state.otpSends.filter((s) => s.mobile !== body.mobile && s.deviceId !== body.deviceId);
       pruneTokens(state, now);
       const person = ensurePerson(state, body.mobile, null, toIso(now));
+      touchDevice(state, person.id, body.deviceId, body.deviceName ?? null, now, true);
       const pair = issueTokens(state, person.id, body.deviceId, null, now);
       return { body: { ...pair, session: sessionOf(state, person, now) } };
     },
@@ -121,7 +123,12 @@ export const authRoutes: RouteDef[] = [
       const membership = body.tenantId
         ? (memberships(state, rec.personId).find((u) => u.tenantId === body.tenantId) ?? null)
         : null;
-      const pair = issueTokens(state, rec.personId, rec.deviceId, membership, now);
+      // A sync-only token (a locked phone's sync) is for people who capture weights in that business.
+      if (body.scope === 'sync' && !(membership && can(membership.role, 'weighment.capture'))) {
+        throw new ApiError(403, 'FORBIDDEN');
+      }
+      touchDevice(state, rec.personId, rec.deviceId, null, now, false);
+      const pair = issueTokens(state, rec.personId, rec.deviceId, membership, now, body.scope);
       rec.rotatedAt = toIso(now);
       rec.successor = pair;
       pruneTokens(state, now);
@@ -137,6 +144,8 @@ export const authRoutes: RouteDef[] = [
       if (rec && rec.revokedAt === null) {
         rec.revokedAt = toIso(now);
         for (const u of state.users) if (u.personId === rec.personId) dropDevice(state, u.id, rec.deviceId);
+        // Signed out on that phone: it leaves Signed-in phones (its other tokens are already dead or rotate).
+        revokeDevice(state, rec.personId, rec.deviceId, now);
       }
       return { status: 204 };
     },

@@ -11,7 +11,8 @@ import {
 import { create } from 'zustand';
 import { timed } from '../api/netStatus';
 import { getTransport } from '../api/transport';
-import { getDevicePrefs, setLastTenant } from '../prefs/device';
+import { setLastTenant } from '../prefs/device';
+import { SESSION_PRESENT_KEY, forgetUnlock } from './unlock/storage';
 
 export const REFRESH_KEY = 'tonnage.refresh';
 export const DEVICE_KEY = 'tonnage.device';
@@ -49,9 +50,8 @@ interface SessionState {
   personId?: string;
 
   /**
-   * Cold start: read the device id and any stored refresh token, then try to resume. With
-   * fingerprint unlock on, a resumed session starts locked — reopening the app is not a way past
-   * the lock.
+   * Cold start (TON-62 PR 2): a stored session always starts `locked`. Reads only the non-secret
+   * markers: no network call and no read of the refresh token before `unlock()`.
    */
   init(): Promise<void>;
   ensureDeviceId(): Promise<string>;
@@ -81,11 +81,39 @@ interface SessionState {
    * rejects with `NetworkError` when offline or on a server error, leaving the session as it is.
    */
   refresh(): Promise<boolean>;
+  /**
+   * A sync-only access token for a locked phone's sync (TON-62 PR 2; the server accepts it on the
+   * sync routes alone). Rotates the stored refresh token like `refresh()`, one rotation at a time
+   * with it, and never puts the access token in this store. Null when the server refuses it (a
+   * refused token signs out, as in `refresh()`) or there is no business.
+   */
+  rotateForSync(): Promise<{ accessToken: string; accessExpiresAt: string } | null>;
   lock(): void;
-  unlock(): void;
+  /**
+   * After the person proved who they are (phone lock or Tonnage PIN): reads the refresh token, then
+   * resumes like a cold start used to (refresh with an 8 s cap; offline or slow opens the stored
+   * session; a refused token signs out; a lost business goes to the chooser).
+   */
+  unlock(): Promise<void>;
 }
 
 let inflight: Promise<boolean> | null = null;
+let syncInflight: Promise<{ accessToken: string; accessExpiresAt: string } | null> | null = null;
+/**
+ * Every rotation of the refresh token (a full refresh, a locked phone's sync refresh) runs after
+ * the one before it, and each reads the newest stored token first. Two rotations of one token in
+ * parallel would look like a stolen token to the server and sign the phone out.
+ */
+let rotation: Promise<unknown> = Promise.resolve();
+function serially<T>(fn: () => Promise<T>): Promise<T> {
+  const run = rotation.then(fn, fn);
+  rotation = run.catch(() => undefined);
+  return run;
+}
+/** The newest refresh token: SecureStore is written before any use, so it is the source of truth. */
+async function currentRefreshToken(fallback: string | undefined): Promise<string | undefined> {
+  return (await SecureStore.getItemAsync(REFRESH_KEY)) ?? fallback;
+}
 /**
  * Bumped by signIn and signOut (a change of person). A refresh that started in an older epoch must
  * not write its result back — otherwise a sign-out racing a refresh could revive the session.
@@ -127,6 +155,19 @@ const signOutListeners = new Set<SignOutListener>();
 export function onSignOut(fn: SignOutListener): () => void {
   signOutListeners.add(fn);
   return () => signOutListeners.delete(fn);
+}
+
+type SignInListener = (session: VerifyResponse['session']) => Promise<void> | void;
+const signInListeners = new Set<SignInListener>();
+
+/**
+ * Runs `fn` on every sign-in that carries the person's session (a verify answer), before the
+ * session status changes; awaited. The lock (TON-62 PR 2) remembers the person and rule this way,
+ * without this module importing it. Returns unsubscribe.
+ */
+export function onSignedIn(fn: SignInListener): () => void {
+  signInListeners.add(fn);
+  return () => signInListeners.delete(fn);
 }
 
 type TenantChangeListener = (s: { accessToken: string | undefined; deviceId: string; tenantId: string }) => void;
@@ -176,6 +217,8 @@ const signedOutState = () => ({
 });
 
 async function forgetStored(): Promise<void> {
+  await SecureStore.deleteItemAsync(SESSION_PRESENT_KEY);
+  await forgetUnlock();
   await SecureStore.deleteItemAsync(REFRESH_KEY);
   await SecureStore.deleteItemAsync(TENANT_KEY);
   await SecureStore.deleteItemAsync(PERSON_KEY);
@@ -197,16 +240,36 @@ export const useSession = create<SessionState>((set, get) => ({
 
   async init() {
     await get().ensureDeviceId();
-    const refreshToken = (await SecureStore.getItemAsync(REFRESH_KEY)) ?? undefined;
-    if (!refreshToken) {
+    let present = (await SecureStore.getItemAsync(SESSION_PRESENT_KEY)) === '1';
+    if (!present) {
+      // An install from before PR 2 has a token but no marker: mark it once, then never again.
+      present = (await SecureStore.getItemAsync(REFRESH_KEY)) !== null;
+      if (present) await SecureStore.setItemAsync(SESSION_PRESENT_KEY, '1');
+    }
+    if (!present) {
       set({ status: 'signedOut' });
       return;
     }
     const tenantId = (await SecureStore.getItemAsync(TENANT_KEY)) ?? undefined;
     const personId = (await SecureStore.getItemAsync(PERSON_KEY)) ?? undefined;
-    set({ refreshToken, tenantId, personId });
-    const locked = (await getDevicePrefs()).fingerprint;
+    // Killing and reopening the app is never a way past the lock.
+    set({ tenantId, personId, resumed: true, status: 'locked' });
+  },
 
+  async unlock() {
+    if (get().status !== 'locked') return;
+    if (get().accessToken) {
+      // Locked by auto-lock while in use: the session in memory is still good.
+      set({ status: get().tenantId ? 'signedIn' : 'person', resumed: true });
+      return;
+    }
+    const refreshToken = (await SecureStore.getItemAsync(REFRESH_KEY)) ?? undefined;
+    if (!refreshToken) {
+      set(signedOutState());
+      await forgetStored();
+      return;
+    }
+    set({ refreshToken });
     const attempt = get()
       .refresh()
       .then((ok) => (ok ? 'ok' : 'refused'))
@@ -222,13 +285,22 @@ export const useSession = create<SessionState>((set, get) => ({
     clearTimeout(cap);
     if (outcome === 'refused' && get().status !== 'person') return; // signed out by refresh()
     // Offline or slow → open with the stored session; the next request refreshes once the network
-    // is back (a slow refresh keeps going meanwhile). In a business → the app (locked if fingerprint
-    // unlock is on: reopening the app is not a way past the lock); without one → account screens.
-    set({ resumed: true, status: get().tenantId ? (locked ? 'locked' : 'signedIn') : 'person' });
+    // is back (a slow refresh keeps going meanwhile). In a business → the app; else account screens.
+    set({ resumed: true, status: get().tenantId ? 'signedIn' : 'person' });
   },
 
   async signIn(pair) {
     epoch += 1;
+    await SecureStore.setItemAsync(SESSION_PRESENT_KEY, '1');
+    if ('session' in pair) {
+      for (const fn of signInListeners) {
+        try {
+          await fn(pair.session);
+        } catch {
+          // a listener's failure must not stop the sign-in
+        }
+      }
+    }
     const personId = 'session' in pair ? pair.session.person.id : undefined;
     const tenantId = pair.tenantId ?? undefined;
     await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
@@ -309,7 +381,7 @@ export const useSession = create<SessionState>((set, get) => ({
         // a listener's failure must not keep the person signed in
       }
     }
-    const pending = inflight;
+    const pending = inflight ?? syncInflight;
     // Signed out on this phone at once, whatever the network does next.
     set(signedOutState());
     await forgetStored();
@@ -324,10 +396,11 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   refresh() {
-    inflight ??= (async () => {
+    inflight ??= serially(async () => {
       const started = epoch;
-      const { refreshToken, deviceId, tenantId } = get();
-      if (!refreshToken) return false;
+      const { deviceId, tenantId } = get();
+      const refreshToken = await currentRefreshToken(get().refreshToken);
+      if (!refreshToken || started !== epoch) return false;
       const t = await getTransport();
       const res = await timed(
         t.request({
@@ -374,18 +447,61 @@ export const useSession = create<SessionState>((set, get) => ({
       }
       // 5xx and the like: a server hiccup must not sign everyone out.
       throw new NetworkError(`Refresh failed (${res.status})`);
-    })().finally(() => {
+    }).finally(() => {
       inflight = null;
     });
     return inflight;
   },
 
-  lock() {
-    if (get().status === 'signedIn') set({ status: 'locked' });
+  rotateForSync() {
+    syncInflight ??= serially(async () => {
+      const started = epoch;
+      const { deviceId, tenantId } = get();
+      const refreshToken = await currentRefreshToken(get().refreshToken);
+      if (!refreshToken || !tenantId || started !== epoch) return null;
+      const t = await getTransport();
+      const res = await timed(
+        t.request({
+          method: 'POST',
+          path: '/v1/auth/refresh',
+          headers: {},
+          body: { refreshToken, deviceId, tenantId, scope: 'sync' },
+        }),
+      );
+      if (started !== epoch) {
+        if (res.status === 200) orphan = tokenPairSchema.parse(res.body).refreshToken;
+        return null;
+      }
+      if (res.status === 200) {
+        const pair = tokenPairSchema.parse(res.body);
+        await SecureStore.setItemAsync(REFRESH_KEY, pair.refreshToken);
+        if (started !== epoch) {
+          orphan = pair.refreshToken;
+          await forgetStored();
+          return null;
+        }
+        // Unlocked meanwhile: the store's copy follows the rotation (its access token stays full).
+        if (get().refreshToken !== undefined) set({ refreshToken: pair.refreshToken });
+        if (pair.scope !== 'sync') return null; // never treat a full token as the sync one, or the reverse
+        return { accessToken: pair.accessToken, accessExpiresAt: pair.accessExpiresAt };
+      }
+      if (res.status === 401) {
+        epoch += 1;
+        set(signedOutState());
+        await forgetStored();
+        return null;
+      }
+      if (res.status === 403) return null; // no capture role in this business: nothing to sync
+      throw new NetworkError(`Sync refresh failed (${res.status})`);
+    }).finally(() => {
+      syncInflight = null;
+    });
+    return syncInflight;
   },
 
-  unlock() {
-    if (get().status === 'locked') set({ status: 'signedIn' });
+  lock() {
+    const { status } = get();
+    if (status === 'signedIn' || status === 'person') set({ status: 'locked' });
   },
 }));
 
@@ -403,6 +519,8 @@ export class ChooseTenantError extends Error {
 /** Tests and "app killed" simulations: forget everything held in memory. */
 export function resetSessionForTests(): void {
   inflight = null;
+  syncInflight = null;
+  rotation = Promise.resolve();
   orphan = undefined;
   epoch += 1;
   useSession.setState({ ...initial, tenantId: undefined, personId: undefined, identity: nextIdentity() });

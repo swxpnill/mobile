@@ -5,7 +5,6 @@ import type { ReactElement } from 'react';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
-import { getDevicePrefs } from '../src/prefs/device';
 import { maskMobile, SignInScreen } from '../src/screens/SignInScreen';
 import { VerifyScreen } from '../src/screens/VerifyScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
@@ -78,6 +77,14 @@ describe('sign-in', () => {
     expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
+  it('after the app signed this phone out (lock removed, too many PINs), Sign in says why', async () => {
+    const { useUnlock } = jest.requireActual('../src/auth/unlock/store');
+    useUnlock.setState({ notice: 'Too many wrong PINs. Sign in again with a code.' });
+    await wrap(<SignInScreen />);
+    expect(screen.getByText('Too many wrong PINs. Sign in again with a code.')).toBeOnTheScreen();
+    useUnlock.setState({ notice: null });
+  });
+
   it('masks the number like the canvas: +91 98260 ••345', () => {
     expect(maskMobile('+919826012345')).toBe('+91 98260 ••345');
   });
@@ -94,11 +101,11 @@ describe('verify', () => {
     });
   });
 
-  it('shows where the code went, the resend countdown and the fingerprint option', async () => {
+  it('shows where the code went and the resend countdown; no fingerprint switch (TON-62 PR 2)', async () => {
     await wrap(<VerifyScreen />);
     expect(screen.getByText(/\+91 91000 ••012/)).toBeOnTheScreen();
     expect(screen.getByText('Resend code in 0:30')).toBeOnTheScreen();
-    expect(await screen.findByRole('switch', { name: 'Unlock with fingerprint' })).toBeChecked();
+    expect(screen.queryByRole('switch', { name: 'Unlock with fingerprint' })).toBeNull();
   });
 
   it('OTP_INVALID shows "That code is not right. Try again." and clears the boxes', async () => {
@@ -119,13 +126,11 @@ describe('verify', () => {
     expect(await screen.findByText('Too many tries. Try again in 15 minutes.')).toBeOnTheScreen();
   });
 
-  it('the right code signs in, remembers the fingerprint choice and leaves the auth flow', async () => {
+  it('the right code signs in and leaves the auth flow', async () => {
     await wrap(<VerifyScreen />);
-    await fireEvent.press(await screen.findByRole('switch', { name: 'Unlock with fingerprint' })); // turn it off
     await fireEvent.changeText(screen.getByLabelText('One-time code'), '123456');
     await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
-    expect((await getDevicePrefs()).fingerprint).toBe(false);
   });
 
   it('a number with a pending invitation signs in as the person and goes to the invitations (TON-62)', async () => {

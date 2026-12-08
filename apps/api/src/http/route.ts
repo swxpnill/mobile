@@ -108,6 +108,11 @@ interface AuthedBase<B, Q> extends CommonConfig<B, Q> {
   person?: never;
   action: Action;
   idempotent?: true;
+  /**
+   * Also accepts a sync-scoped token (a locked phone's sync, TON-62 PR 2). Every other route
+   * refuses one with 401 `SCOPE`.
+   */
+  sync?: true;
 }
 
 export interface AuthedRouteConfig<B, Q> extends AuthedBase<B, Q> {
@@ -129,6 +134,8 @@ export interface RouteTableEntry {
   person?: true;
   action?: Action;
   idempotent?: true;
+  /** Accepts a sync-scoped token. */
+  sync?: true;
   /** The route validates a request body (checked after the permission, before the handler). */
   body?: true;
 }
@@ -299,6 +306,7 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
   if (config.person) entry.person = true;
   if (config.action) entry.action = config.action;
   if (config.idempotent) entry.idempotent = true;
+  if (!config.public && !config.person && config.sync) entry.sync = true;
   if (config.body) entry.body = true;
   pipeline.routes.push(entry);
 
@@ -338,6 +346,7 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
         const now = pipeline.clock.now();
         const claims = await bearerClaims(pipeline.tokens, req.headers.authorization, now);
         if (!claims) throw new AppError(401, 'UNAUTHENTICATED');
+        if (claims.kind === 'tenant' && claims.scope === 'sync') throw new AppError(401, 'SCOPE');
         req.auth = { claims, now };
       },
       handler: async (req, reply) => {
@@ -374,6 +383,8 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
       const claims = await bearerClaims(pipeline.tokens, req.headers.authorization, now);
       // A person token (no business chosen) never reaches a business route.
       if (claims?.kind !== 'tenant') throw new AppError(401, 'UNAUTHENTICATED');
+      // A sync-only token reaches only the sync routes.
+      if (claims.scope === 'sync' && !c.sync) throw new AppError(401, 'SCOPE');
       req.auth = { claims, now };
     },
     handler: async (req: FastifyRequest, reply: FastifyReply) => {

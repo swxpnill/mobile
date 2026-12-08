@@ -183,10 +183,12 @@ describe('session', () => {
     expect(useSession.getState().deviceId).toBe(id);
   });
 
-  it('init: stored refresh token → refreshed and signedIn (cold start)', async () => {
+  it('init: stored refresh token → locked; unlock refreshes and signs in (cold start)', async () => {
     await signIn();
     resetSessionForTests(); // app killed: memory gone, SecureStore kept
     await useSession.getState().init();
+    expect(useSession.getState().status).toBe('locked');
+    await useSession.getState().unlock();
     expect(useSession.getState().status).toBe('signedIn');
     expect((await api('/v1/me', { schema: meSchema })).name).toBe('Rahul Mehta');
   });

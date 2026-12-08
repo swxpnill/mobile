@@ -78,6 +78,7 @@ function recordRejection(
 export const supervisorRoutes: RouteDef[] = [
   route('GET', '/v1/supervisor/tasks', {
     action: 'tasks.view',
+    sync: true,
     query: tasksQuerySchema,
     async handler(ctx) {
       const a = authed(ctx);
@@ -127,6 +128,7 @@ export const supervisorRoutes: RouteDef[] = [
 
   route('GET', '/v1/supervisor/done-today', {
     action: 'tasks.view',
+    sync: true,
     async handler(ctx) {
       const a = authed(ctx);
       const { state, now } = ctx;
@@ -161,6 +163,7 @@ export const supervisorRoutes: RouteDef[] = [
   // Not route-transactional: each event commits or rolls back on its own (§6.4).
   route('POST', '/v1/weighments/sync', {
     action: 'weighment.capture',
+    sync: true,
     idempotent: true,
     body: syncBodySchema,
     async handler(ctx) {

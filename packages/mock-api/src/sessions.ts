@@ -14,11 +14,53 @@ export function isJoinedActive(u: UserRec): boolean {
   return u.active && u.joinedAt !== null && u.personId !== null;
 }
 
-function issueAccess(state: MockState, personId: string, user: UserRec | null, deviceId: string, now: number) {
+function issueAccess(
+  state: MockState,
+  personId: string,
+  user: UserRec | null,
+  deviceId: string,
+  now: number,
+  scope?: 'sync',
+) {
   const accessToken = opaque('at');
   const accessExpiresAt = toIso(now + ACCESS_TTL_MS);
-  state.accessTokens[accessToken] = { personId, userId: user?.id ?? null, deviceId, expiresAt: accessExpiresAt };
+  state.accessTokens[accessToken] = {
+    personId,
+    userId: user?.id ?? null,
+    deviceId,
+    expiresAt: accessExpiresAt,
+    ...(scope ? { scope } : {}),
+  };
   return { accessToken, accessExpiresAt };
+}
+
+/**
+ * Records that the person used this phone: creates it, or updates when it was last seen (and its
+ * name when one is given). `revive` (a fresh OTP sign-in) lists a signed-out phone again.
+ */
+export function touchDevice(
+  state: MockState,
+  personId: string,
+  deviceId: string,
+  name: string | null,
+  now: number,
+  revive: boolean,
+): void {
+  const at = toIso(now);
+  const found = state.personDevices.find((d) => d.id === deviceId && d.personId === personId);
+  if (!found) {
+    state.personDevices.push({ id: deviceId, personId, name, createdAt: at, lastSeenAt: at, revokedAt: null });
+    return;
+  }
+  found.lastSeenAt = at;
+  if (name !== null) found.name = name;
+  if (revive) found.revokedAt = null;
+}
+
+/** The access-token scope of a live token (`full` when unscoped), or null for no valid token. */
+export function accessScope(state: MockState, authorization: string | undefined, now: number): 'full' | 'sync' | null {
+  const rec = liveAccess(state, authorization, now);
+  return rec ? (rec.scope ?? 'full') : null;
 }
 
 /** An access token into `user`'s business; marks the membership used. */
@@ -35,6 +77,7 @@ export function issueTokens(
   deviceId: string,
   user: UserRec | null,
   now: number,
+  scope?: 'sync',
 ): TokenPair {
   const refreshToken = opaque('rt');
   state.refreshTokens[refreshToken] = {
@@ -45,6 +88,10 @@ export function issueTokens(
     rotatedAt: null,
     successor: null,
   };
+  if (user && scope) {
+    const access = issueAccess(state, personId, user, deviceId, now, scope);
+    return { ...access, refreshToken, tenantId: user.tenantId, scope };
+  }
   if (user) {
     const access = issueTenantAccess(state, user, deviceId, now);
     return { accessToken: access.accessToken, accessExpiresAt: access.accessExpiresAt, refreshToken, tenantId: user.tenantId };
@@ -88,6 +135,9 @@ export function authenticatePerson(state: MockState, authorization: string | und
 /** Revokes every refresh token of the person on one phone (reuse detection, sign out of a phone). */
 export function revokeDevice(state: MockState, personId: string, deviceId: string, now: number): void {
   const at = toIso(now);
+  for (const d of state.personDevices) {
+    if (d.personId === personId && d.id === deviceId && d.revokedAt === null) d.revokedAt = at;
+  }
   for (const rec of Object.values(state.refreshTokens)) {
     if (rec.personId === personId && rec.deviceId === deviceId && rec.revokedAt === null) rec.revokedAt = at;
   }

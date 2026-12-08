@@ -134,6 +134,7 @@ describe('person session and businesses', () => {
     resetSessionForTests(); // the app was killed; SecureStore and AsyncStorage remain
     sent = [];
     await useSession.getState().init();
+    await useSession.getState().unlock();
     expect(sent.find((r) => r.path === '/v1/auth/refresh')?.body).toMatchObject({ tenantId: T });
     expect(useSession.getState()).toMatchObject({ status: 'signedIn', tenantId: T });
   });

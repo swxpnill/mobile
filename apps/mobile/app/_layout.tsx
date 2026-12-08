@@ -7,7 +7,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { metaSchema } from '@tonnage/shared';
-import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -16,11 +16,15 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { api, needsForceUpdate } from '../src/api/client';
 import { UnitBasisProvider } from '../src/api/hooks/me';
-import { useIdleLock } from '../src/auth/lock';
+import { useAutoLock, useScreenCaptureWhileLocked } from '../src/auth/unlock/autoLock';
+import { PrivacyCover } from '../src/auth/unlock/PrivacyCover';
 import { useSession } from '../src/auth/session';
 import { holdSplash, shouldHoldSplash } from '../src/onboarding/splashGate';
 import { WelcomeHost } from '../src/onboarding/WelcomeHost';
 import { LockScreen } from '../src/screens/LockScreen';
+import { LockedSync } from '../src/offline/LockedSync';
+import { SetupGate } from '../src/screens/unlock/SetupGate';
+import '../src/auth/unlock/lockInfo'; // remembers the lock rule at every sign-in
 import { UpdateRequiredScreen } from '../src/screens/UpdateRequiredScreen';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
 import { WakingBanner } from '../src/ui/WakingBanner';
@@ -40,17 +44,37 @@ focusManager.setEventListener((setFocused) => {
 function AppShell({ updateRequired }: { updateRequired: boolean }) {
   const { t } = useTheme();
   const status = useSession((s) => s.status);
-  const onActivity = useIdleLock();
+  useAutoLock();
+  useScreenCaptureWhileLocked();
+
+  const hasSession = useSession((s) => s.accessToken !== undefined);
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      // Nothing was fetched while locked (TON-62 PR 2): refresh everything once it opens.
+      useSession.subscribe((s, prev) => {
+        if (prev.status === 'locked' && (s.status === 'signedIn' || s.status === 'person')) void qc.invalidateQueries();
+      }),
+    [qc],
+  );
 
   if (updateRequired) return <UpdateRequiredScreen />;
   const locked = status === 'locked';
+  // A cold start shows only the lock: no screen mounts (or asks for data) before the first unlock.
+  if (locked && !hasSession) {
+    return (
+      <View style={styles.fill}>
+        <LockedSync />
+        <LockScreen />
+      </View>
+    );
+  }
   // The app stays mounted under the lock, so unlocking returns to exactly where the user was
   // (navigation and half-filled forms). While locked it is hidden from screen readers.
   return (
     <View style={styles.fill}>
       <View
         style={styles.fill}
-        onTouchStart={onActivity}
         importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={locked}
       >
@@ -65,7 +89,9 @@ function AppShell({ updateRequired }: { updateRequired: boolean }) {
       </View>
       {/* Above the router so its slide-in never moves it; below the lock screen. */}
       <WelcomeHost />
+      <SetupGate />
       {locked ? <LockScreen /> : null}
+      <PrivacyCover />
     </View>
   );
 }

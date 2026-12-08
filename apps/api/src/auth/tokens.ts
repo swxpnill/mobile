@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { TokenPair } from '@tonnage/shared';
+import { can, type TokenPair } from '@tonnage/shared';
 import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { errors as joseErrors, jwtVerify, SignJWT } from 'jose';
 import { v7 as uuidv7 } from 'uuid';
@@ -7,7 +7,7 @@ import { withTenant, type Db, type Tx } from '../db/client.ts';
 import { pushDevices, refreshTokens, users } from '../db/schema/index.ts';
 import { AppError } from '../http/errors.ts';
 import { createSuccessorBox, hashesEqual, sha256Hex } from './crypto.ts';
-import { activeMembership, markDeviceRevoked, personById, personMemberships } from './people.ts';
+import { activeMembership, markDeviceRevoked, personById, personMemberships, touchDevice } from './people.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -23,7 +23,15 @@ export const REFRESH_GRACE_MS = 30_000;
  * person token (`sub` = `pid`, `did`, no `tid`) only on person routes (sign-up, choosing a business).
  */
 export type AccessClaims =
-  | { kind: 'tenant'; userId: string; tenantId: string; personId: string; deviceId: string }
+  | {
+      kind: 'tenant';
+      userId: string;
+      tenantId: string;
+      personId: string;
+      deviceId: string;
+      /** `sync` (claim `scp`): accepted only on routes marked `sync` (TON-62 PR 2). */
+      scope: 'full' | 'sync';
+    }
   | { kind: 'person'; personId: string; deviceId: string };
 
 /** A joined membership a tenant token is issued for. */
@@ -40,21 +48,35 @@ export interface AccessToken {
 
 export interface Tokens {
   issuePersonAccess(personId: string, deviceId: string, now: number): Promise<AccessToken>;
-  issueTenantAccess(user: TokenUser, deviceId: string, now: number): Promise<AccessToken>;
+  issueTenantAccess(user: TokenUser, deviceId: string, now: number, scope?: 'sync'): Promise<AccessToken>;
   /** The claims of a valid HS256 access token at `now`, or null for anything else. */
   verifyAccess(token: string, now: number): Promise<AccessClaims | null>;
   /**
    * Stores a new refresh token (hashed) for the person on the phone and issues an access token: for
    * `tenant` when given (the caller has checked the membership), else a person token.
    */
-  issuePair(tx: Tx, personId: string, deviceId: string, tenant: TokenUser | null, now: number): Promise<TokenPair>;
+  issuePair(
+    tx: Tx,
+    personId: string,
+    deviceId: string,
+    tenant: TokenUser | null,
+    now: number,
+    scope?: 'sync',
+  ): Promise<TokenPair>;
   /**
    * Rotates a refresh token. The new pair is a tenant pair when `tenantId` names a business the
    * person has joined and is active in; otherwise a person pair (`tenantId: null`). A retry within
    * the grace window gets the identical pair; reuse after it revokes that phone's tokens (committed)
    * and is refused. Throws 401 UNAUTHENTICATED.
    */
-  rotateRefresh(db: Db, token: string, deviceId: string, tenantId: string | undefined, now: number): Promise<TokenPair>;
+  rotateRefresh(
+    db: Db,
+    token: string,
+    deviceId: string,
+    tenantId: string | undefined,
+    now: number,
+    scope?: 'sync',
+  ): Promise<TokenPair>;
   /**
    * Revokes the person's refresh tokens on one phone and stops its pushes in every business. Takes
    * the person's row lock (before any token row's, the lock order).
@@ -109,8 +131,8 @@ export function createTokens(secret: string): Tokens {
   const issuePersonAccess: Tokens['issuePersonAccess'] = (personId, deviceId, now) =>
     sign({ pid: personId, did: deviceId }, personId, now);
 
-  const issueTenantAccess: Tokens['issueTenantAccess'] = (user, deviceId, now) =>
-    sign({ tid: user.tenantId, pid: user.personId, did: deviceId }, user.id, now);
+  const issueTenantAccess: Tokens['issueTenantAccess'] = (user, deviceId, now, scope) =>
+    sign({ tid: user.tenantId, pid: user.personId, did: deviceId, ...(scope ? { scp: scope } : {}) }, user.id, now);
 
   const verifyAccess: Tokens['verifyAccess'] = async (token, now) => {
     try {
@@ -119,20 +141,21 @@ export function createTokens(secret: string): Tokens {
         currentDate: new Date(now),
         requiredClaims: ['sub', 'iat', 'exp'],
       });
-      const { sub, tid, pid, did } = payload;
+      const { sub, tid, pid, did, scp } = payload;
       if (typeof sub !== 'string' || typeof pid !== 'string' || typeof did !== 'string') return null;
-      if (tid === undefined) return sub === pid ? { kind: 'person', personId: pid, deviceId: did } : null;
+      if (tid === undefined) return sub === pid && scp === undefined ? { kind: 'person', personId: pid, deviceId: did } : null;
       if (typeof tid !== 'string') return null;
-      return { kind: 'tenant', userId: sub, tenantId: tid, personId: pid, deviceId: did };
+      if (scp !== undefined && scp !== 'sync') return null;
+      return { kind: 'tenant', userId: sub, tenantId: tid, personId: pid, deviceId: did, scope: scp === 'sync' ? 'sync' : 'full' };
     } catch (error) {
       if (error instanceof joseErrors.JOSEError) return null; // expired, forged, malformed
       throw error;
     }
   };
 
-  const issuePair: Tokens['issuePair'] = async (tx, personId, deviceId, tenant, now) => {
+  const issuePair: Tokens['issuePair'] = async (tx, personId, deviceId, tenant, now, scope) => {
     const access = tenant
-      ? await issueTenantAccess(tenant, deviceId, now)
+      ? await issueTenantAccess(tenant, deviceId, now, scope)
       : await issuePersonAccess(personId, deviceId, now);
     const refreshToken = newRefreshToken();
     const at = new Date(now);
@@ -150,6 +173,7 @@ export function createTokens(secret: string): Tokens {
       refreshToken,
       accessExpiresAt: access.expiresAt,
       tenantId: tenant?.tenantId ?? null,
+      ...(tenant && scope ? { scope } : {}),
     };
   };
 
@@ -186,7 +210,7 @@ export function createTokens(secret: string): Tokens {
     await dropPushDevices(tx, personId, null);
   };
 
-  const rotateRefresh: Tokens['rotateRefresh'] = async (db, token, deviceId, tenantId, now) => {
+  const rotateRefresh: Tokens['rotateRefresh'] = async (db, token, deviceId, tenantId, now, scope) => {
     const hash = sha256Hex(token);
     // Unlocked: a token row's person never changes, and the row is re-read under lock below.
     const [owner] = await db
@@ -196,7 +220,7 @@ export function createTokens(secret: string): Tokens {
     if (!owner) throw refused();
 
     // A refusal returns (so its writes commit) and is thrown only after the commit (Ruling 5).
-    const outcome = await db.transaction(async (tx): Promise<{ pair: TokenPair; userId: string | null } | null> => {
+    const outcome = await db.transaction(async (tx): Promise<{ pair: TokenPair; userId: string | null } | 'forbidden' | null> => {
       // Lock order: the person row, then the token row (never the reverse, or two calls deadlock).
       // The person lock serialises every rotation and revoke of this person's tokens, so a revoke
       // can never miss a successor another phone is inserting at that moment.
@@ -236,8 +260,12 @@ export function createTokens(secret: string): Tokens {
       // Read without a user lock: a deactivation committing meanwhile is caught on the next request
       // (every request re-checks the membership) and its revoke-all waits for the person lock.
       const membership = tenantId === undefined ? null : await activeMembership(tx, rec.personId, tenantId);
+      // A sync-only token (a locked phone's sync) is for people who capture weights in that business.
+      // Refused before rotating, so the phone keeps its token.
+      if (scope === 'sync' && !(membership && can(membership.role, 'weighment.capture'))) return 'forbidden';
       const tenant = membership ? { id: membership.userId, tenantId: membership.tenantId, personId: rec.personId } : null;
-      const next = await issuePair(tx, rec.personId, deviceId, tenant, now);
+      await touchDevice(tx, deviceId, rec.personId, now, { revive: false });
+      const next = await issuePair(tx, rec.personId, deviceId, tenant, now, scope);
       await tx
         .update(refreshTokens)
         .set({ rotatedAt: new Date(now), successorEnc: box.sealSuccessor(next), updatedAt: new Date(now) })
@@ -245,6 +273,7 @@ export function createTokens(secret: string): Tokens {
       return { pair: next, userId: tenant?.id ?? null };
     });
     if (outcome === null) throw refused();
+    if (outcome === 'forbidden') throw new AppError(403, 'FORBIDDEN');
     if (outcome.userId !== null && outcome.pair.tenantId !== null) {
       await markUsed(db, outcome.pair.tenantId, outcome.userId, now);
     }
@@ -267,6 +296,8 @@ export function createTokens(secret: string): Tokens {
         .where(eq(refreshTokens.id, rec.id));
       // This phone's notification devices in the person's businesses, so nothing more is pushed to it.
       await dropPushDevices(tx, rec.personId, rec.deviceId);
+      // Signed out on that phone: it leaves Signed-in phones.
+      await markDeviceRevoked(tx, rec.personId, rec.deviceId, now);
     });
   };
 

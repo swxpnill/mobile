@@ -1,9 +1,10 @@
-import { meSchema } from '@tonnage/shared';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { type Me, meSchema } from '@tonnage/shared';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { useEffect } from 'react';
 import { api } from '../api/client';
-import { useMe } from '../api/hooks/me';
+import { ME_CACHE_KEY, useMe } from '../api/hooks/me';
 import { useSession } from '../auth/session';
 import { openDeviceStore } from './sqliteDeviceStore';
 import { withSyncLock } from './syncLock';
@@ -14,6 +15,16 @@ export const SYNC_TASK = 'tonnage-sync';
 export const SYNC_TASK_MINUTES = 15;
 
 let restoring: Promise<void> | null = null;
+
+/** The last known profile on this phone (written by `useMe`), or null. */
+async function cachedMe(): Promise<Me | null> {
+  try {
+    const parsed = meSchema.safeParse(JSON.parse((await AsyncStorage.getItem(ME_CACHE_KEY)) ?? 'null'));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * One background sync for whoever is signed in on this phone. With the app open, the running
@@ -34,7 +45,9 @@ export async function runBackgroundSync(): Promise<'synced' | 'skipped' | 'faile
       await syncNow();
       return 'synced';
     }
-    const me = await api('/v1/me', { schema: meSchema });
+    // Locked (TON-62 PR 2): the last known profile; the sync itself uses a sync-only token.
+    const me = status === 'locked' ? await cachedMe() : await api('/v1/me', { schema: meSchema });
+    if (!me) return 'skipped';
     if (!CAPTURE_ROLES.includes(me.role)) return 'skipped';
     const store = await openDeviceStore(me.id);
     const out = await withSyncLock(() => engineFor(store, identity).syncNow());

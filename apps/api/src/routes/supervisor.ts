@@ -11,6 +11,7 @@ const tasksQuerySchema = z.object({ cursor: z.iso.datetime({ offset: true }).opt
 export async function supervisorRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, 'GET', '/supervisor/tasks', {
     action: 'tasks.view',
+    sync: true,
     query: tasksQuerySchema,
     response: { 200: tasksPageSchema },
     async handler({ tx, user, scope, now, query }) {
@@ -20,6 +21,7 @@ export async function supervisorRoutes(app: FastifyInstance): Promise<void> {
 
   defineRoute(app, 'GET', '/supervisor/done-today', {
     action: 'tasks.view',
+    sync: true,
     response: { 200: doneTodaySchema },
     async handler({ tx, user, scope, now }) {
       return { body: await doneToday(tx, { user, scope, now }) };
@@ -29,6 +31,7 @@ export async function supervisorRoutes(app: FastifyInstance): Promise<void> {
   // Each event commits or rolls back on its own (§6.4); the request transaction keeps the key.
   defineRoute(app, 'POST', '/weighments/sync', {
     action: 'weighment.capture',
+    sync: true,
     idempotent: true,
     eventTransactions: true,
     body: syncBodySchema,

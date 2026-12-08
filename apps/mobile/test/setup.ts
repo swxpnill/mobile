@@ -14,6 +14,7 @@ jest.mock('expo-secure-store', () => {
     deleteItemAsync: jest.fn(async (k: string) => {
       store.delete(k);
     }),
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 5,
     __reset: () => store.clear(),
   };
 });
@@ -27,8 +28,10 @@ jest.mock('expo-crypto', () => {
 });
 
 jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_WEAK: 2, BIOMETRIC_STRONG: 3 },
   hasHardwareAsync: jest.fn(async () => true),
   isEnrolledAsync: jest.fn(async () => true),
+  getEnrolledLevelAsync: jest.fn(async () => 3),
   authenticateAsync: jest.fn(async () => ({ success: true })),
 }));
 
@@ -50,6 +53,11 @@ jest.mock('expo-background-task', () => ({
   registerTaskAsync: jest.fn(async () => undefined),
   unregisterTaskAsync: jest.fn(async () => undefined),
   triggerTaskWorkerForTestingAsync: jest.fn(async () => true),
+}));
+// FLAG_SECURE while locked (TON-62 PR 2).
+jest.mock('expo-screen-capture', () => ({
+  preventScreenCaptureAsync: jest.fn(async () => undefined),
+  allowScreenCaptureAsync: jest.fn(async () => undefined),
 }));
 // Clipboard is native: tests check what was copied.
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

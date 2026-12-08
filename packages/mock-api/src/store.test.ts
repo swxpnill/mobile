@@ -172,6 +172,21 @@ describe('store', () => {
     expect(parseSnapshot(JSON.stringify({ ...old, truckTombstones: 'x' }))).toBeNull();
   });
 
+  it('a snapshot saved before signed-in phones existed builds them from its refresh tokens', () => {
+    const old: Record<string, unknown> = { ...seedState(createFakeClock(START)) };
+    delete old.personDevices;
+    const at = '2026-12-02T04:30:00.000Z';
+    const tok = (deviceId: string, revokedAt: string | null) => ({
+      personId: 'p1', deviceId, expiresAt: '2027-01-01T00:00:00.000Z', revokedAt, rotatedAt: null, successor: null,
+    });
+    old.refreshTokens = { a1: tok('dev-a', null), a2: tok('dev-a', at), b1: tok('dev-b', at) };
+    const devices = parseSnapshot(JSON.stringify(old))?.personDevices ?? [];
+    expect(devices.map((d) => [d.id, d.personId, d.name, d.revokedAt === null]).sort()).toEqual([
+      ['dev-a', 'p1', null, true],
+      ['dev-b', 'p1', null, false],
+    ]);
+  });
+
   it('a snapshot from before people (v6 or older) is dropped, so the demo re-seeds', () => {
     const old = { ...seedState(createFakeClock(START)), schemaVersion: 6 };
     expect(parseSnapshot(JSON.stringify(old))).toBeNull();

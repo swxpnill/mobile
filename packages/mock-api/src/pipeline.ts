@@ -13,7 +13,7 @@ import { DAY, type Clock, fromIso, toIso } from './clock.ts';
 import { ApiError, issueDetails, notFound, unauthenticated, validationError } from './errors.ts';
 import type { RouteDef, Router } from './router.ts';
 import { type PushBus, drainOutbox, runDailyDigest } from './notifications.ts';
-import { type PersonAuth, authenticate, authenticatePerson } from './sessions.ts';
+import { type PersonAuth, accessScope, authenticate, authenticatePerson } from './sessions.ts';
 import type { MockState, Store, UserRec } from './store.ts';
 
 const IDEMPOTENCY_TTL_MS = DAY;
@@ -104,6 +104,9 @@ export function createPipeline(deps: { router: Router; store: Store; clock: Cloc
     let user: UserRec | undefined;
     let scope: PlantScope | undefined;
     let person: PersonAuth | undefined;
+    if (!r.public && !r.sync && accessScope(state, headers.authorization, now) === 'sync') {
+      throw new ApiError(401, 'SCOPE');
+    }
     if (r.person) {
       person = authenticatePerson(state, headers.authorization, now) ?? undefined;
       if (!person) throw unauthenticated();
