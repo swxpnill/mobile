@@ -47,7 +47,7 @@ Anti-goals
 - Keyboard: the step's first field is focused on arrival; return moves to the next field, then submits; the footer button rides above the keyboard (`Screen keyboard`).
 - Validation: quiet until a field is left or Continue is pressed; the button stays enabled and a press shows the reason under the field.
 - Session ordering (the auth layout redirects a `person` or `signedIn` session away from `(auth)`): verify's result is held by the screen, not put in the session, until the flow decides. New person (no tenants, no invitations): create the business with the person's access token, show Created, and only on Start setup enter the business (`enterTenant`) and land on Home. Existing person: Already have an account; Continue signs in as Verify does today.
-- Offline or 5xx at any step: the step's message, the values kept, the button retries (create is idempotent).
+- Offline or 5xx at any step: the step's message, the values kept, the button retries. Create is a person route (no Idempotency-Key): a retry with the same names within 10 minutes returns the business already made (server dedupe); Back from Verify after the code was accepted starts the verification over, so changed names or a changed number need a new code, and a number that meanwhile has a business ends on Already have an account. A 401 after the code (the 15-minute person token ran out) sends the person back for a new code.
 - Sign in: the three "owners create a business…" notes go; one line "New to Tonnage? Create a business account" links to sign-up. New here keeps its "I run a steel business" path.
 
 ### 4.3 Look
