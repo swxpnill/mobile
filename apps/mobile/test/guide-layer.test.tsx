@@ -1,8 +1,10 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { SetupStepKey } from '@tonnage/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BackHandler, Dimensions, Keyboard, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import { useSession } from '../src/auth/session';
+import { contrastRatio } from '../src/theme/contrast';
+import { lightTokens } from '../src/theme/tokens';
 import { blockersAround } from '../src/onboarding/geometry';
 import { setGuideHandlers } from '../src/onboarding/guideHandlers';
 import { registerGuideScroll } from '../src/onboarding/guideScroll';
@@ -79,6 +81,15 @@ describe('guide layer', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Exit guide' }));
     expect(tourStore.getState().guide).toBeNull();
     expect(screen.queryByTestId('coach-card')).toBeNull();
+  });
+
+  it('the bar is opaque (card under the blue tint), so its text stays readable over the dim', async () => {
+    await start();
+    const bar = StyleSheet.flatten(screen.getByTestId('guide-bar').props.style) as { backgroundColor?: string };
+    const tint = StyleSheet.flatten(screen.getByTestId('guide-bar-tint').props.style) as { backgroundColor?: string };
+    expect(bar.backgroundColor).toBe(lightTokens.card);
+    expect(tint.backgroundColor).toBe(lightTokens.brs);
+    expect(contrastRatio(lightTokens.brt, lightTokens.brs, lightTokens.card)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('typing into the highlighted field works while the guide is up', async () => {
@@ -202,6 +213,19 @@ describe('guide layer', () => {
     expect(tourStore.getState().welcome).toBe(true);
     await act(() => tourStore.getState().hideWelcome());
     expect(title()).toBe(GUIDES.company.cards[1]!.title);
+  });
+
+  it('a guide begun by a form that mounts with the app survives the layer mounting (deep link, cold start)', async () => {
+    await signInAs(ctx.mock, MOBILE.owner);
+    onboardingStore.getState().update(ids.users.rahul, { introSeen: true });
+    function BeginsOnMount() {
+      useEffect(() => tourStore.getState().beginGuide('company', ids.users.rahul), []);
+      return <Form />;
+    }
+    await wrap(ctx.client, <TourProvider><BeginsOnMount /></TourProvider>);
+    await place();
+    expect(tourStore.getState().guide).toMatchObject({ step: 'company' });
+    expect(screen.getByText('Setup guide · 1 of 7 · Add company')).toBeOnTheScreen();
   });
 
   it('a person switch ends the guide', async () => {

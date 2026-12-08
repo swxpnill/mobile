@@ -73,9 +73,11 @@ beforeEach(async () => {
 describe('empty states (screen 54)', () => {
   it('Orders, owner of a new business: says what is missing and opens it; Continue setup', async () => {
     await newBusinessOwner();
+    // A slow server, as on a busy CI runner: the reason comes with the setup status, after the list.
+    mock.controls.setLatency(300);
     await wrap(<OrdersScreen />);
     expect(await screen.findByText('No orders yet')).toBeOnTheScreen();
-    expect(screen.getByText('Needs a product and a customer first.')).toBeOnTheScreen();
+    expect(await screen.findByText('Needs a product and a customer first.')).toBeOnTheScreen();
     expect(screen.queryByText(/Excel/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Add your products' }));
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/products/form', params: { guide: 'products' } });

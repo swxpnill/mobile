@@ -25,6 +25,8 @@ All notable changes to Tonnage are listed here, newest first. The format follows
 
 ### Fixed
 
+- Setup guides: the bar is readable over the dim, and a guide opened by a link while the app starts (cold start) no longer closes itself at once.
+- Two app tests that raced on a slow CI runner (Create sheet tiles, the empty Orders reason) now wait for their data.
 - Weighment sync: the same events in two requests at once (different Idempotency-Keys) are applied once; the second used to fail with 500 on the tare.
 - Move quantity gives the source and target sub-orders a new version, so a short close from an older screen is 409 `STALE`.
 - A repeated order number (a format without `YYMM` after the financial year resets) is 409 `ORDER_NUMBER_TAKEN`, not 500.

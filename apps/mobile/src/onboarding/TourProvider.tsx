@@ -43,8 +43,13 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const paused = status !== 'signedIn' || openSheets > 0;
   const blocking = !paused && (overlay === 'tour' || overlay === 'welcome');
 
-  // A different person (or nobody): whatever was showing belonged to the last one.
+  // A different person (or nobody): whatever was showing belonged to the last one. Only on a change:
+  // on mount, a screen mounting with the app (a deep link) may already have begun its guide, and
+  // children's effects run before this one.
+  const lastIdentity = useRef(identity);
   useEffect(() => {
+    if (lastIdentity.current === identity) return;
+    lastIdentity.current = identity;
     const s = tourStore.getState();
     s.end();
     s.endGuide();

@@ -134,7 +134,9 @@ export function GuideLayer() {
           style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h }}
         />
       ))}
-      <View style={[styles.bar, { paddingTop: insets.top, height: barBottom, backgroundColor: t.brs }]}>
+      {/* Opaque card under the blue tint: the bar sits above the dim and must stay readable. */}
+      <View testID="guide-bar" style={[styles.barBase, { height: barBottom, backgroundColor: t.card }]}>
+      <View testID="guide-bar-tint" style={[styles.bar, { paddingTop: insets.top, backgroundColor: t.brs }]}>
         <Icon name="layers" size={18} color={t.brt} strokeWidth={2} />
         <Text weight="semibold" color="brt" style={styles.barText} numberOfLines={1}>
           {`Setup guide · ${n} of 7 · ${def.barTitle}`}
@@ -150,6 +152,7 @@ export function GuideLayer() {
             Exit guide
           </Text>
         </Pressable>
+      </View>
       </View>
       <View style={[styles.card, { top: place.top }]}>
         <CoachCard
@@ -176,11 +179,9 @@ export function GuideLayer() {
 }
 
 const styles = StyleSheet.create({
+  barBase: { position: 'absolute', left: 0, right: 0, top: 0 },
   bar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

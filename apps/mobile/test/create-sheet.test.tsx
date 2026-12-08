@@ -72,8 +72,11 @@ const tile = (label: string) => screen.getByRole('button', { name: new RegExp(`^
 describe('Create new sheet', () => {
   it('owner: header, the six tiles in canvas order, and a labelled close button', async () => {
     await setup();
+    // A slow server, as on a busy CI runner: the header shows before the profile, the tiles after.
+    mock.controls.setLatency(300);
     await wrap(<CreateSheet visible onClose={jest.fn()} />);
     expect(await screen.findByText('Create new')).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^Transporter\. / })).toBeOnTheScreen();
     expect(screen.getByText('What do you want to add?')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Close' })).toBeOnTheScreen(); // the ✕ (the backdrop sits behind the modal view)
     const labels = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string).filter((l) => l !== 'Close');
