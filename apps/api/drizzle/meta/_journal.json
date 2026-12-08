@@ -78,6 +78,13 @@
       "when": 1796191268551,
       "tag": "0010_otp_sends",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796640875010,
+      "tag": "0011_setup_guide",
+      "breakpoints": true
     }
   ]
 }

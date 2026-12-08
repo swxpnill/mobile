@@ -118,6 +118,15 @@ const B5_IDENTITY_ROUTES = [
 /** TON-62 PR 2: signed-in phones. */
 const B5_DEVICE_ROUTES = ['GET /v1/devices', 'DELETE /v1/devices/:id'];
 
+/** TON-62 PR 3a: the owner's setup guide. */
+const B5_SETUP_ROUTES = [
+  'GET /v1/setup',
+  'POST /v1/setup/skip',
+  'POST /v1/setup/unskip',
+  'POST /v1/setup/dismiss',
+  'POST /v1/setup/show',
+];
+
 const normalise = (path: string) => path.replace(/\{(\w+)\}/g, ':$1');
 
 const shape = (r: {
@@ -181,6 +190,7 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       ...B4_ROUTES,
       ...B5_IDENTITY_ROUTES,
       ...B5_DEVICE_ROUTES,
+      ...B5_SETUP_ROUTES,
     ]);
     const mock = ALL_ROUTES.map((r) => shape({ ...r, path: r.pattern }))
       .filter((s) => wanted.has(s.route))
@@ -190,7 +200,7 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       .map((r) => shape({ ...r, path: r.url }))
       .sort(byRoute);
     expect(api).toHaveLength(
-      48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length,
+      48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length,
     );
     expect(api).toEqual(mock);
   });

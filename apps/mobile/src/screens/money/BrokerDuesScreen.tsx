@@ -1,10 +1,13 @@
 import type { BrokerDues } from '@tonnage/shared';
+import { can } from '@tonnage/shared';
+import { useMe } from '../../api/hooks/me';
+import { FirstRunEmpty } from '../setup/FirstRunEmpty';
 import { useRouter } from 'expo-router';
 import { memo, useCallback } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useBrokerDues } from '../../api/hooks/money';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Avatar, Badge, Button, EmptyState, Group, Row, Screen, Text } from '../../ui';
+import { Avatar, Badge, Button, Group, Row, Screen, Text } from '../../ui';
 import { BackHeader } from '../admin/parts';
 import { messageFor } from '../messages';
 import { dueText } from './captions';
@@ -14,6 +17,8 @@ type DueItem = BrokerDues['items'][number];
 /** More → Broker ledger (Ruling 8): every broker with what is due, highest first; rows as board 18. */
 export function BrokerDuesScreen() {
   const router = useRouter();
+  const me = useMe().data;
+  const canManage = me ? can(me.role, 'masters.manage') : false;
   const { t } = useTheme();
   const dues = useBrokerDues();
   const open = useCallback((id: string) => router.push(`/parties/${id}`), [router]);
@@ -32,7 +37,16 @@ export function BrokerDuesScreen() {
           </Button>
         </View>
       ) : dues.data.items.length === 0 ? (
-        <EmptyState icon="wallet" title="No brokers yet" body="Brokers you add under Customers & brokers show here with what is due to them." />
+        <FirstRunEmpty
+          icon="wallet"
+          title="No brokers yet"
+          body="Brokers you add under Customers & brokers show here with what is due to them."
+          action={{
+            label: 'Add broker',
+            onPress: () => router.push({ pathname: '/parties/form', params: { type: 'broker' } }),
+            allowed: canManage,
+          }}
+        />
       ) : (
         <Group>
           {dues.data.items.map((b) => (

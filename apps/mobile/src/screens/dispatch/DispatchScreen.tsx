@@ -1,4 +1,5 @@
 import { can, toDisplayQty } from '@tonnage/shared';
+import { FirstRunEmpty } from '../setup/FirstRunEmpty';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -126,6 +127,14 @@ export function DispatchScreen() {
                 Try again
               </Button>
             </View>
+          ) : !q && counts && Object.values(counts).every((n) => n === 0) ? (
+            // TON-62 PR 3a: nothing at all yet, in any state: say why and what comes next.
+            <FirstRunEmpty
+              icon="truck"
+              title="No trucks yet"
+              body="Trucks appear here once an order has a vehicle assigned."
+              action={{ label: 'Assign vehicle', onPress: () => router.push('/pick-loading'), allowed: canLoad }}
+            />
           ) : (
             <Text color="tx2" style={styles.empty}>
               {q ? `No trucks match “${q}”` : 'No trucks here right now'}

@@ -30,3 +30,5 @@ export * from './fixtures/renamed-world.ts';
 export * from './reports/index.ts';
 export * from './notifications/index.ts';
 export * from './unlock/index.ts';
+export * from './rules/setup.ts';
+export * from './schemas/setup.ts';

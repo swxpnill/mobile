@@ -26,6 +26,7 @@ import { partyRoutes } from './routes/parties.ts';
 import { productRoutes } from './routes/products.ts';
 import { plantRoutes } from './routes/plants.ts';
 import { settingsRoutes } from './routes/settings.ts';
+import { setupRoutes } from './routes/setup.ts';
 import { rejectionRoutes } from './routes/rejections.ts';
 import { truckRoutes } from './routes/trucks.ts';
 import { vehicleRequestRoutes } from './routes/vehicleRequests.ts';
@@ -102,6 +103,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(companyRoutes, { prefix: '/v1' });
   await app.register(plantRoutes, { prefix: '/v1' });
   await app.register(settingsRoutes, { prefix: '/v1' });
+  await app.register(setupRoutes, { prefix: '/v1' });
   await app.register(meRoutes, { prefix: '/v1' });
   await app.register(userRoutes({ tokens }), { prefix: '/v1' });
   await app.register(sessionRoutes({ tokens }), { prefix: '/v1' });

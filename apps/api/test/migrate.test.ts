@@ -118,7 +118,7 @@ describe('migrate', () => {
     });
   });
 
-  it('tonnage_app may read tenants and update only settings and updated_at; never insert or delete', async () => {
+  it('tonnage_app may read tenants and update only settings, the setup guide fields and updated_at; never insert or delete', async () => {
     const check = () =>
       withOwner(async (client) => {
         const r = await client.query<{ privilege: string; granted: boolean }>(
@@ -145,6 +145,9 @@ describe('migrate', () => {
       'UPDATE(created_by_person_id)': false,
       'UPDATE(plan)': false,
       'UPDATE(trial_ends_at)': false,
+      // TON-62 PR 3a: the owner hides the setup guide and skips steps.
+      'UPDATE(setup_dismissed_at)': true,
+      'UPDATE(setup_skipped)': true,
     };
     expect(await check()).toEqual(expected);
     // rls.sql re-grants DML on every table each run, then narrows tenants again: still the same.
@@ -163,6 +166,11 @@ describe('migrate', () => {
         await expect(app.query(stmt), stmt).rejects.toMatchObject({ code: '42501' });
       }
       await expect(app.query(`update tenants set settings = settings, updated_at = updated_at`)).resolves.toBeDefined();
+      await expect(app.query(`update tenants set setup_dismissed_at = null, setup_skipped = '{}'`)).resolves.toBeDefined();
+      const cols = await app.query<{ setup_dismissed_at: Date | null; setup_skipped: string[] }>(
+        `select setup_dismissed_at, setup_skipped from tenants limit 1`,
+      );
+      expect(cols.rows.every((r) => r.setup_dismissed_at === null && Array.isArray(r.setup_skipped))).toBe(true);
     } finally {
       await app.end();
     }

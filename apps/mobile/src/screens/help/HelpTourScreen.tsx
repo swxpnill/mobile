@@ -1,7 +1,10 @@
-import type { Role } from '@tonnage/shared';
+import { type Role, can } from '@tonnage/shared';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMe } from '../../api/hooks/me';
+import { useShowSetup } from '../../api/hooks/setup';
+import { setupCopy } from '../../copy/setup';
 import { type HowTo, howToFor } from '../../onboarding/howTo';
 import { onboardingStore, useProgress } from '../../onboarding/store';
 import { ROLE_TOUR_NAME, tourSummary } from '../../onboarding/tours';
@@ -32,6 +35,8 @@ export function HelpTourScreen() {
   const tour = useTour();
   const progress = useProgress();
   const [topic, setTopic] = useState<HowTo | null>(null);
+  const router = useRouter();
+  const showSetup = useShowSetup();
 
   if (!me) {
     return (
@@ -64,6 +69,27 @@ export function HelpTourScreen() {
           </View>
         </Pressable>
       </Group>
+
+      {can(me.role, 'settings.manage') ? (
+        <Group>
+          <Row
+            accessibilityLabel={`${setupCopy.helpRow}, ${setupCopy.helpRowHint}`}
+            onPress={() =>
+              showSetup.mutate(undefined, {
+                onSuccess: () => router.replace('/'),
+                onError: () => showToast(setupCopy.hideFailed),
+              })
+            }
+          >
+            <IconTile icon="check" tone="bl" size={32} />
+            <View style={styles.fill}>
+              <Text weight="medium">{setupCopy.helpRow}</Text>
+              <Text variant="caption">{setupCopy.helpRowHint}</Text>
+            </View>
+            <Icon name="chevronRight" size={18} color={t.tx3} />
+          </Row>
+        </Group>
+      ) : null}
 
       {seesTeam ? (
         <>

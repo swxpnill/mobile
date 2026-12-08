@@ -1,5 +1,6 @@
 // F5 Task 8: every colour on screen comes from the active palette (Graphite dark and light).
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setupStatus } from '@tonnage/shared';
 import { render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
@@ -15,6 +16,7 @@ import { resetUnitFilterForTests } from '../src/prefs/unitFilter';
 import { CreateSheet } from '../src/screens/create/CreateSheet';
 import { DispatchScreen } from '../src/screens/dispatch/DispatchScreen';
 import { HomeScreen } from '../src/screens/home/HomeScreen';
+import { SetupHome } from '../src/screens/setup/SetupHome';
 import { MoreScreen } from '../src/screens/MoreScreen';
 import { NotificationsScreen } from '../src/screens/notifications/NotificationsScreen';
 import { OrdersScreen } from '../src/screens/orders/OrdersScreen';
@@ -95,6 +97,20 @@ const SCREENS: { name: string; user: string; ui: () => ReactElement; ready: stri
   { name: 'Profile (supervisor)', user: ids.users.rohit, ui: () => <ProfileScreen />, ready: 'Notifications' },
   { name: 'Help & tour', user: ids.users.rahul, ui: () => <HelpTourScreen />, ready: 'What your team sees' },
   { name: 'Welcome back', user: ids.users.rohit, ui: () => <WelcomeScreen />, ready: 'Welcome back' },
+  {
+    name: 'Setup card (TON-62 PR 3a)',
+    user: ids.users.rahul,
+    ui: () => (
+      <SetupHome
+        status={setupStatus(
+          { companies: [{ name: 'Alpha Ispat Pvt Ltd', code: 'ALP' }], plants: [], products: 0, customers: 0, brokers: 0, transporters: 0, teammates: 0, firstOrderNumber: null },
+          { offered: true, dismissed: false, skipped: ['team'] },
+        )}
+        onHidden={jest.fn()}
+      />
+    ),
+    ready: 'Set up Tonnage',
+  },
   {
     name: 'Tour coach card',
     user: ids.users.rahul,

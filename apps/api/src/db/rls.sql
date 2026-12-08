@@ -30,7 +30,7 @@ alter default privileges in schema public grant select, insert, update, delete o
 -- the column grant follows it; re-running after step 2 lands in the same state.
 revoke insert, delete on public.tenants from tonnage_app;
 revoke update on public.tenants from tonnage_app;
-grant update (settings, updated_at) on public.tenants to tonnage_app;
+grant update (settings, setup_dismissed_at, setup_skipped, updated_at) on public.tenants to tonnage_app;
 
 -- 3. Tenant isolation, on every public table with a tenant_id column, so a table a later migration
 -- adds is covered without anyone listing it. Nothing is exempt today (refresh_tokens lost its
