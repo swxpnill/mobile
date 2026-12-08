@@ -14,6 +14,7 @@ export function toCompany(c: CompanyRec): Company {
     name: c.name,
     gstin: c.gstin,
     orderPrefix: c.orderPrefix,
+    colorSlot: c.colorSlot,
     active: c.active,
     version: c.version,
   };

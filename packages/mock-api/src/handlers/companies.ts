@@ -56,6 +56,7 @@ export const companyRoutes: RouteDef[] = [
         name: body.name,
         gstin: body.gstin,
         orderPrefix: body.orderPrefix,
+        colorSlot: body.colorSlot ?? null,
         active: true,
         version: 1,
         createdAt: at,
@@ -86,6 +87,7 @@ export const companyRoutes: RouteDef[] = [
       if (body.name !== undefined) c.name = body.name;
       if (body.gstin !== undefined) c.gstin = body.gstin;
       if (body.orderPrefix !== undefined) c.orderPrefix = body.orderPrefix;
+      if (body.colorSlot !== undefined) c.colorSlot = body.colorSlot;
       if (body.active !== undefined) c.active = body.active;
       c.version += 1;
       c.updatedAt = toIso(now);

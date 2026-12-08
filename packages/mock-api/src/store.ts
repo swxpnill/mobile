@@ -61,6 +61,8 @@ export interface CompanyRec {
   name: string;
   gstin: string | null;
   orderPrefix: string;
+  /** One of the 4 unit colour slots; null = automatic (TON-62 PR 3b). */
+  colorSlot: number | null;
   active: boolean;
   version: number;
   createdAt: string;
@@ -522,7 +524,7 @@ export function seedState(clock: Clock, fixtures: SeedFixtures = { world: SAMPLE
     createdAt: now,
   });
   for (const c of w.companies) {
-    s.companies.push({ ...c, tenantId, active: true, version: 1, createdAt: now, updatedAt: now });
+    s.companies.push({ ...c, tenantId, colorSlot: null, active: true, version: 1, createdAt: now, updatedAt: now });
   }
   for (const p of w.plants) {
     s.plants.push({ ...p, tenantId, active: true, version: 1, createdAt: now, updatedAt: now });
@@ -635,6 +637,8 @@ export function parseSnapshot(raw: string | null): MockState | null {
   // TON-62 PR 2: signed-in phones, built from the refresh tokens of a snapshot saved before them.
   if (!Array.isArray(v.personDevices) && isObj(v.refreshTokens)) v.personDevices = devicesFromTokens(v.refreshTokens);
   for (const g of v.truckTombstones as Record<string, unknown>[]) if (isObj(g)) g.reason ??= 'deleted';
+  // TON-62 PR 3b: companies saved before colours could be chosen are automatic.
+  if (Array.isArray(v.companies)) for (const c of v.companies as unknown[]) if (isObj(c)) c.colorSlot ??= null;
   // TON-57 (approval): trucks saved before it were weighed and dispatched in the same instant.
   if (Array.isArray(v.trucks)) for (const t of v.trucks as unknown[]) if (isObj(t)) t.weighedAt ??= t.dispatchedAt ?? null;
   const arrays = [
