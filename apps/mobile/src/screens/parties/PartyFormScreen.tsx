@@ -1,4 +1,5 @@
-import { type Party, type PartyType, checkGstin, normalizeGstin, unitLabel } from '@tonnage/shared';
+import { type Party, type PartyType, normalizeGstin, unitLabel } from '@tonnage/shared';
+import { gstinHint } from '../../format/gstin';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -104,7 +105,6 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
     setD((x) => ({ ...x, contacts: x.contacts.map((c, ci) => (ci === i ? { ...c, ...change } : c)) }));
 
   const err = (key: string) => errors[key];
-  const gstinCheck = d.gstin.replace(/\s/g, '').length === 15 ? checkGstin(d.gstin) : null;
 
   const submit = async () => {
     setFormError(undefined);
@@ -207,7 +207,7 @@ function PartyForm({ party, type: initialType }: { party: Party | undefined; typ
         value={d.gstin}
         onChangeText={(v) => patch({ gstin: normalizeGstin(v) })}
         error={err('gstin')}
-        hint={gstinHint(gstinCheck, d.gstin)}
+        hint={gstinHint(d.gstin, '15 characters, e.g. 27AAAFS1005S1Z5. Leave empty if not registered.')}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={15}
@@ -390,13 +390,6 @@ function AddRow({ label, onPress }: { label: string; onPress(): void }) {
       </Text>
     </Pressable>
   );
-}
-
-function gstinHint(check: ReturnType<typeof checkGstin> | null, typed: string): string {
-  if (typed.trim() === '') return '15 characters, e.g. 27AAAFS1005S1Z5. Leave empty if not registered.';
-  if (!check) return `${typed.replace(/\s/g, '').length} of 15 characters`;
-  if (!check.ok) return check.reason === 'state' ? 'Unknown state code' : 'Not a GSTIN shape';
-  return check.checksumOk ? `Valid · ${check.state}` : `${check.state} · check digit doesn’t match — double-check`;
 }
 
 /** Row keys are UI-only; dirty means the content changed. */

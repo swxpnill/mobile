@@ -27,6 +27,7 @@ import { currentIdentity } from '../../api/hooks/cache';
 import { useSingleFlight, useSubmitKey } from '../../api/submitKey';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ColourPicker } from './ColourPicker';
+import { gstinHint } from '../../format/gstin';
 import {
   Badge,
   Button,
@@ -263,7 +264,7 @@ function CompanyForm({ company }: { company: Company | undefined }) {
             onBlur={field.onBlur}
             ref={field.ref}
             error={fieldState.error?.message}
-            hint="15 characters, e.g. 22AAACA1001A1ZQ. Leave empty if not registered yet."
+            hint={gstinHint(field.value, '15 characters, e.g. 22AAACA1001A1ZQ. Leave empty if not registered yet.')}
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={20}

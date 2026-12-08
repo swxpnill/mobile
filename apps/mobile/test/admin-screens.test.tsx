@@ -364,6 +364,26 @@ describe('Companies & units', () => {
     expect(writes(path, 'PATCH')[0]!.body).toMatchObject({ colorSlot: null });
   });
 
+  it('GSTIN is checked as it is typed: count, then the state', async () => {
+    await wrap(<CompanyFormScreen id="new" />);
+    await fireEvent.changeText(screen.getByLabelText('GSTIN'), '22AAA');
+    expect(screen.getByText('5 of 15 characters')).toBeOnTheScreen();
+    // The check character of 22AAACA1001A1Z is 5 (the sample world's ZQ is not a real GSTIN).
+    await fireEvent.changeText(screen.getByLabelText('GSTIN'), '22AAACA1001A1Z5');
+    expect(screen.getByText('Valid · Chhattisgarh')).toBeOnTheScreen();
+  });
+
+  it('a wrong GSTIN check digit warns but does not block saving', async () => {
+    await wrap(<CompanyFormScreen id="new" />);
+    await fireEvent.changeText(screen.getByLabelText('Code'), 'BSP');
+    await fireEvent.changeText(screen.getByLabelText('Company name'), 'Bhilai Steel Products');
+    await fireEvent.changeText(screen.getByLabelText('GSTIN'), '22AAACA1001A1ZR');
+    expect(screen.getByText('Chhattisgarh · check digit doesn’t match — double-check')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add company' }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(writes('/v1/companies')[0]!.body).toMatchObject({ gstin: '22AAACA1001A1ZR' });
+  });
+
   it('duplicate code shows the server message under Code', async () => {
     await wrap(<CompanyFormScreen id="new" />);
     await fireEvent.changeText(screen.getByLabelText('Code'), 'ALP');
