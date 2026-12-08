@@ -134,7 +134,8 @@ describe('org schemas', () => {
       expect(createCompanyBodySchema.safeParse({ ...body, colorSlot }).success).toBe(false);
       expect(updateCompanyBodySchema.safeParse({ colorSlot, version: 1 }).success).toBe(false);
     }
-    const { colorSlot: _omit, ...without } = company;
+    const without: Partial<typeof company> = { ...company };
+    delete without.colorSlot;
     expect(companySchema.safeParse(without).success).toBe(false);
   });
   const plant = { id, companyId: id2, name: 'Raipur', location: 'Birchwood', active: true, version: 3 };
