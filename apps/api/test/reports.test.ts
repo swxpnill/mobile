@@ -57,15 +57,15 @@ beforeEach(async () => {
     expect(res.status).toBe(201);
     orders.set(side, res.body as Order);
   }
-  const aip = (s: Side) => o(s).subOrders[0]!;
-  const krm = (s: Side) => o(s).subOrders[1]!;
+  const alp = (s: Side) => o(s).subOrders[0]!;
+  const brm = (s: Side) => o(s).subOrders[1]!;
   // Either side of IST midnight on 31 October, on two companies.
   to(ist(10, 31, 23, 50));
-  for (const [side, id] of await dispatch(aip, 0, 14_000, 'CG 04 MK 2291')) truckA.set(side, id);
+  for (const [side, id] of await dispatch(alp, 0, 14_000, 'CG 04 MK 2291')) truckA.set(side, id);
   to(ist(11, 1, 0, 10));
-  await dispatch(krm, 0, 9_000, 'CG 07 AB 1100');
+  await dispatch(brm, 0, 9_000, 'CG 07 AB 1100');
   to(ist(11, 1, 0, 20));
-  await dispatch(aip, 1, 9_000, 'CG 04 MK 3300');
+  await dispatch(alp, 1, 9_000, 'CG 04 MK 3300');
   // In November: a correction of the October truck, a short close, a payment with TDS.
   to(ist(11, 2, 10, 0));
   for (const side of [p.mock, p.api]) {
@@ -114,7 +114,7 @@ describe('reports equal the mock (B4 Task 7)', () => {
 
   it('refusals: an unknown kind 404, a plant head 403, bad ranges 422', async () => {
     expectSame(await p.both('GET', () => '/v1/reports/nonsense?from=2026-11-01&to=2026-11-02'));
-    expectSame(await p.both('GET', () => '/v1/reports/unit-sales?from=2026-11-01&to=2026-11-02', () => ({ as: 'kiran' })));
+    expectSame(await p.both('GET', () => '/v1/reports/unit-sales?from=2026-11-01&to=2026-11-02', () => ({ as: 'kavya' })));
     for (const q of ['from=2026-11-02&to=2026-11-01', 'from=2026-11-01&to=2026-11-05', 'from=2025-10-01&to=2026-11-02']) {
       const res = await p.both('GET', () => `/v1/reports/unit-sales?${q}`);
       expect(res[1].status).toBe(422);

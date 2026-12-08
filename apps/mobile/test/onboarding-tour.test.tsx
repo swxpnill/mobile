@@ -63,7 +63,7 @@ async function startOwnerTour() {
 }
 
 const title = () => screen.getByTestId('coach-title').props.children as string;
-const progress = () => onboardingStore.getState().byUser[ids.users.rajesh];
+const progress = () => onboardingStore.getState().byUser[ids.users.rahul];
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -116,7 +116,7 @@ describe('tour', () => {
   it('the last button finishes the tour', async () => {
     await startOwnerTour();
     for (let i = 0; i < 7; i++) await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(title()).toBe('You’re all set, Rajesh');
+    expect(title()).toBe('You’re all set, Rahul');
     await fireEvent.press(screen.getByRole('button', { name: 'Start using Tonnage' }));
     expect(screen.queryByTestId('coach-title')).toBeNull();
     expect(progress()?.tourDone).toBe(true);

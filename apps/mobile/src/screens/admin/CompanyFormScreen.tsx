@@ -228,7 +228,7 @@ function CompanyForm({ company }: { company: Company | undefined }) {
             onBlur={field.onBlur}
             ref={field.ref}
             error={fieldState.error?.message}
-            hint="2 to 5 letters. Shown on unit tags, e.g. AIP."
+            hint="2 to 5 letters. Shown on unit tags, e.g. ALP."
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={5}
@@ -262,7 +262,7 @@ function CompanyForm({ company }: { company: Company | undefined }) {
             onBlur={field.onBlur}
             ref={field.ref}
             error={fieldState.error?.message}
-            hint="15 characters, e.g. 22AAJCA4410K1ZQ. Leave empty if not registered yet."
+            hint="15 characters, e.g. 22AAACA1001A1ZQ. Leave empty if not registered yet."
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={20}

@@ -6,14 +6,14 @@ import { withTenant } from '../src/db/client.ts';
 import { seed } from '../src/db/seed.ts';
 import { nextNumber } from '../src/services/numbering.ts';
 import { bearerFor, buildTestApp, closeTestApps, TEST_NOW, type TestApp } from './helpers.ts';
-import { createMasters, krmOrder, type Masters } from './support/masters.ts';
+import { createMasters, brmOrder, type Masters } from './support/masters.ts';
 import { apiSide } from './support/parity.ts';
 import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
 
 afterEach(closeTestApps);
 
 const TENANT = SAMPLE_WORLD.tenant.id;
-const RAJESH = SAMPLE_WORLD.ids.users.rajesh;
+const RAHUL = SAMPLE_WORLD.ids.users.rahul;
 
 let t: TestApp;
 let clock: ReturnType<typeof createFakeClock>;
@@ -25,7 +25,7 @@ beforeEach(async () => {
   t = await buildTestApp({ clock });
   await t.reset();
   await seed(t.ownerDb, clock);
-  owner = await bearerFor(t, TENANT, RAJESH);
+  owner = await bearerFor(t, TENANT, RAHUL);
   masters = await createMasters(apiSide(t, () => owner));
 });
 
@@ -34,7 +34,7 @@ const book = () =>
     method: 'POST',
     url: '/v1/orders',
     headers: { ...owner, 'idempotency-key': uuidv7() },
-    payload: krmOrder(masters),
+    payload: brmOrder(masters),
   });
 
 const numberOf = (res: { statusCode: number; body: string; json<T>(): T }) => {
@@ -85,11 +85,11 @@ describe('numbering (Ruling 5)', () => {
 
   it('the IST financial-year boundary: 2027-03-31T18:29:59Z is FY 2026-27 (2703), 18:30:00Z starts 2027-28 at 0001 (2704)', async () => {
     clock.advance(Date.parse('2027-03-31T18:29:59Z') - clock.now());
-    owner = await bearerFor(t, TENANT, RAJESH);
+    owner = await bearerFor(t, TENANT, RAHUL);
     expect(numberOf(await book())).toBe('SO-2703-0001');
     expect(numberOf(await book())).toBe('SO-2703-0002');
     clock.advance(1_000);
-    owner = await bearerFor(t, TENANT, RAJESH);
+    owner = await bearerFor(t, TENANT, RAHUL);
     expect(numberOf(await book())).toBe('SO-2704-0001');
     const rows = await t.ownerDb.$client.query<{ fy: string; next_value: string }>(
       `select fy, next_value from number_series where series_key = 'order' order by fy`,

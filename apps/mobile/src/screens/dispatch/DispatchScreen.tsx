@@ -143,9 +143,6 @@ export function DispatchScreen() {
       />
       {canLoad ? (
         <View style={styles.fabs} pointerEvents="box-none">
-          <Button variant="secondary" icon="chat" style={[styles.fab, { shadowColor: t.shadow }]} onPress={() => router.push('/pick-loading?mode=request')}>
-            Request vehicle
-          </Button>
           <Button icon="plus" style={[styles.fab, { shadowColor: t.shadow }]} onPress={() => router.push('/pick-loading')}>
             Assign vehicle
           </Button>

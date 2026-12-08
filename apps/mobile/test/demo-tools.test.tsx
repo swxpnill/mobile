@@ -101,7 +101,7 @@ beforeEach(async () => {
       mutations: { gcTime: Infinity },
     },
   });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -128,7 +128,7 @@ describe('demoToolsEnabled', () => {
     g.__DEV__ = false;
     try {
       await wrap(<MoreScreen />);
-      await screen.findByText('Rajesh Agrawal');
+      await screen.findByText('Rahul Mehta');
       expect(screen.queryByRole('button', { name: 'Demo tools' })).toBeNull();
     } finally {
       g.__DEV__ = true;
@@ -136,30 +136,30 @@ describe('demoToolsEnabled', () => {
   });
 
   it('the supervisor Profile has the row too', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     await wrap(<ProfileScreen />);
     expect(await screen.findByRole('button', { name: 'Demo tools' })).toBeOnTheScreen();
   });
 });
 
 describe('Sign in as', () => {
-  it('Sign in as Ravi Verma lands on My tasks as Ravi', async () => {
+  it('Sign in as Rohit Singh lands on My tasks as Rohit', async () => {
     await wrap(<DemoToolsScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Ravi Verma/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rohit Singh/ }));
     await waitFor(() => expect(freshStartTab()).toBe('tasks'));
     const me = meSchema.parse(await api('/v1/me'));
-    expect(me.name).toBe('Ravi Verma');
+    expect(me.name).toBe('Rohit Singh');
   });
 
   it('marks you and deactivated people, and does not offer them', async () => {
     await mock.transport.request({
       method: 'POST',
-      path: `/v1/users/${ids.users.mohan}/deactivate`,
+      path: `/v1/users/${ids.users.manav}/deactivate`,
       headers: { authorization: `Bearer ${useSession.getState().accessToken}` },
     });
     await wrap(<DemoToolsScreen />);
-    expect(await screen.findByRole('button', { name: /^Rajesh Agrawal.*, you$/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /^Mohan Kurre.*, deactivated$/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /^Rahul Mehta.*, you$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Manav Iyer.*, deactivated$/ })).toBeDisabled();
   });
 });
 
@@ -174,7 +174,7 @@ describe('Network', () => {
     expect(await screen.findByText(/Can't reach the server/)).toBeOnTheScreen();
     mock.controls.setOffline(false);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: /Aarav Ispat Pvt Ltd/ })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /Alpha Ispat Pvt Ltd/ })).toBeOnTheScreen();
   });
 
   it('Latency 6 s shows the "Waking server…" banner after 5 s', async () => {
@@ -250,13 +250,13 @@ describe('Reset demo data', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Reset and sign out' }));
     await waitFor(() => expect(useSession.getState().status).toBe('signedOut'));
 
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     expect((await api<unknown[]>('/v1/companies')).length).toBe(4);
   });
 
   it("empties every person's device store on this phone: no old cursor, tasks or outbox survive", async () => {
     resetDeviceStoresForTests();
-    const stores = await Promise.all([ids.users.ravi, ids.users.rajesh].map(openDeviceStore));
+    const stores = await Promise.all([ids.users.rohit, ids.users.rahul].map(openDeviceStore));
     for (const store of stores) {
       const truckId = '0190a000-0000-7000-8000-0000000000aa';
       await store.replaceTasks(page([task(truckId)], [], '2026-11-03T04:30:00.000Z'));
@@ -266,7 +266,7 @@ describe('Reset demo data', () => {
     await demo.resetDemoData();
 
     expect(useSession.getState().status).toBe('signedOut');
-    for (const store of [...stores, await openDeviceStore(ids.users.ravi)]) {
+    for (const store of [...stores, await openDeviceStore(ids.users.rohit)]) {
       expect(await store.getTasks()).toEqual([]);
       expect(await store.outbox()).toEqual([]);
       expect((await store.meta()).cursor).toBeNull();
@@ -274,13 +274,13 @@ describe('Reset demo data', () => {
   });
 
   it('Reset demo data also clears every vehicle-request queue on the phone', async () => {
-    await AsyncStorage.setItem(`tonnage-vehicle-requests-${ids.users.rajesh}`, '[]');
+    await AsyncStorage.setItem(`tonnage-vehicle-requests-${ids.users.rahul}`, '[]');
     await demo.resetDemoData();
     expect((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('tonnage-vehicle-requests-'))).toEqual([]);
   });
 
   it('Reset demo data clears welcome, tour and tip progress for everyone', async () => {
-    onboardingStore.getState().update(ids.users.rajesh, { introSeen: true, tourDone: true });
+    onboardingStore.getState().update(ids.users.rahul, { introSeen: true, tourDone: true });
     await demo.resetDemoData();
     expect(onboardingStore.getState().byUser).toEqual({});
   });
@@ -295,7 +295,7 @@ describe('Reset demo data', () => {
 });
 
 describe('Demo sign-in from the Sign in screen', () => {
-  it('signed out, the Sign in screen offers sample people and signs in as Ravi without a code', async () => {
+  it('signed out, the Sign in screen offers sample people and signs in as Rohit without a code', async () => {
     await useSession.getState().signOut();
     const view = await wrap(<SignInScreen />);
     await fireEvent.press(
@@ -305,10 +305,10 @@ describe('Demo sign-in from the Sign in screen', () => {
     await view.unmount();
 
     await wrap(<DemoSignInScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Ravi Verma/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rohit Singh/ }));
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/tasks'));
     expect(useSession.getState().status).toBe('signedIn');
-    expect(meSchema.parse(await api('/v1/me')).name).toBe('Ravi Verma');
+    expect(meSchema.parse(await api('/v1/me')).name).toBe('Rohit Singh');
   });
 
   it('no shortcut on Sign in when demo tools are off', async () => {
@@ -329,17 +329,17 @@ describe('Task 10 review fixes', () => {
   it('I2: switching person turns simulated Offline off, so the new person is not stranded', async () => {
     mock.controls.setOffline(true);
     await wrap(<DemoToolsScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Ravi Verma/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rohit Singh/ }));
     await waitFor(() => expect(freshStartTab()).toBe('tasks'));
     expect(mock.controls.getState().offline).toBe(false);
-    expect(meSchema.parse(await api('/v1/me')).name).toBe('Ravi Verma');
+    expect(meSchema.parse(await api('/v1/me')).name).toBe('Rohit Singh');
   });
 
   it('M5: the previous refresh token is revoked even with a failure armed, which stays armed', async () => {
     const previous = useSession.getState().refreshToken!;
     mock.controls.failNext(409, 'STALE', { writesOnly: true });
     await wrap(<DemoToolsScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Ravi Verma/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rohit Singh/ }));
     await waitFor(() => expect(freshStartTab()).toBe('tasks'));
     await waitFor(() => expect(mock.controls.getState().failNext).toMatchObject({ code: 'STALE' }));
     mock.controls.clearFailNext();
@@ -369,15 +369,15 @@ describe('Task 10 review fixes', () => {
   it('M4: a 401 that lands after a person switch is not retried as the new person', async () => {
     let calls = 0;
     let firstAuth: string | undefined;
-    const rajeshToken = useSession.getState().accessToken;
+    const rahulToken = useSession.getState().accessToken;
     setTransport({
       request: async (req) => {
         if (req.path === '/v1/settings' && req.method === 'PATCH') {
           calls += 1;
           firstAuth ??= req.headers.authorization;
           if (calls === 1) {
-            // While the save is out, the tester switches to Priya; the old token then expires.
-            await signIn(ids.users.priya);
+            // While the save is out, the tester switches to Pooja; the old token then expires.
+            await signIn(ids.users.pooja);
             return { status: 401, headers: {}, body: { code: 'UNAUTHENTICATED', message: 'x' } };
           }
         }
@@ -387,7 +387,7 @@ describe('Task 10 review fixes', () => {
     await expect(
       api('/v1/settings', { method: 'PATCH', body: { agedOrderDays: 12 } }),
     ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
-    expect(firstAuth).toBe(`Bearer ${rajeshToken}`);
+    expect(firstAuth).toBe(`Bearer ${rahulToken}`);
     expect(calls).toBe(1);
     setTransport(null);
   });
@@ -401,10 +401,10 @@ describe('F1.11 demo follow-ups', () => {
       .mockImplementation(() => new Promise<void>((r) => (finish = r)));
     try {
       await wrap(<DemoToolsScreen />);
-      const ravi = await screen.findByRole('button', { name: /^Ravi Verma/ });
+      const rohit = await screen.findByRole('button', { name: /^Rohit Singh/ });
       await act(async () => {
-        fireEvent.press(ravi);
-        fireEvent.press(ravi);
+        fireEvent.press(rohit);
+        fireEvent.press(rohit);
       });
       expect(spy).toHaveBeenCalledTimes(1);
       await act(async () => finish());
@@ -420,7 +420,7 @@ describe('F1.11 demo follow-ups', () => {
     try {
       await wrap(<DemoToolsScreen />);
       await fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
-      expect(await screen.findByRole('button', { name: /^Ravi Verma/ })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: /^Rohit Singh/ })).toBeTruthy();
       expect(spy).toHaveBeenCalledTimes(2);
     } finally {
       spy.mockRestore();
@@ -459,7 +459,7 @@ describe('F1.11 demo follow-ups', () => {
 describe('F1.11 back stack', () => {
   it('switching from Demo tools resets the signed-in stack to fresh tabs on the new first tab', async () => {
     await wrap(<DemoToolsScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Ravi Verma/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rohit Singh/ }));
     await waitFor(() => expect(freshStartTab()).toBe('tasks'));
     const reset = mockNavigation.dispatch.mock.calls.at(-1)![0] as {
       payload: { key: string; index: number; routeNames: string[]; stale: boolean };
@@ -477,7 +477,7 @@ describe('F1.11 back stack', () => {
   it('from the signed-out Sign in as screen it opens the first tab with the router, no reset', async () => {
     await useSession.getState().signOut();
     await wrap(<DemoSignInScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: /^Ravi Verma/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Rohit Singh/ }));
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/tasks'));
     expect(mockNavigation.dispatch).not.toHaveBeenCalled();
   });
@@ -485,13 +485,13 @@ describe('F1.11 back stack', () => {
 
 describe('Replay first sign-in', () => {
   it('clears only this person’s progress and shows the welcome, then the intro, on their first tab', async () => {
-    await signIn(ids.users.rajesh);
-    onboardingStore.getState().update(ids.users.rajesh, { introSeen: true, tourDone: true, tipsSeen: ['a'] });
-    onboardingStore.getState().update(ids.users.priya, { introSeen: true });
+    await signIn(ids.users.rahul);
+    onboardingStore.getState().update(ids.users.rahul, { introSeen: true, tourDone: true, tipsSeen: ['a'] });
+    onboardingStore.getState().update(ids.users.pooja, { introSeen: true });
     await wrap(<DemoToolsScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Replay first sign-in' }));
-    expect(onboardingStore.getState().byUser[ids.users.rajesh]).toBeUndefined();
-    expect(onboardingStore.getState().byUser[ids.users.priya]?.introSeen).toBe(true);
+    expect(onboardingStore.getState().byUser[ids.users.rahul]).toBeUndefined();
+    expect(onboardingStore.getState().byUser[ids.users.pooja]?.introSeen).toBe(true);
     expect(tourStore.getState().welcome).toBe(true);
     expect(mockRouter.navigate).toHaveBeenCalledWith('/home');
   });

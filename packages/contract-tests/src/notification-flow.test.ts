@@ -20,7 +20,7 @@ import { createOrder } from './suites/orders.contract.ts';
 import { approveCall, phone, sync, synced } from './suites/sync.contract.ts';
 
 type Who = keyof typeof PEOPLE;
-const CAST: Who[] = ['rajesh', 'priya', 'amit', 'kiran', 'ravi', 'sanjay'];
+const CAST: Who[] = ['rahul', 'pooja', 'anil', 'kavya', 'rohit', 'sameer'];
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** What one person got from one step: kinds as list rows, and kinds pushed to their phone. */
@@ -84,114 +84,114 @@ describe('notifications, flow by flow (every person, rows and pushes)', () => {
   const sid = <S extends { companyId: string }>(o: { subOrders: S[] }, company: string): S => o.subOrders.find((s) => s.companyId === company)!;
   let order: ReturnType<typeof orderSchema.parse>;
   let truckId = '';
-  const ravi = () => phone(truckId, () => clock.now());
+  const rohit = () => phone(truckId, () => clock.now());
   let ph: ReturnType<typeof phone>;
 
-  it('1. Priya creates an order (AIP Siltara + KRM Borai): owner and the Siltara plant head', async () => {
+  it('1. Pooja creates an order (ALP Birchwood + BRM Ashwood): owner and the Birchwood plant head', async () => {
     const got = await step(async () => {
-      order = expectOk(await createOrder(t, tokens.priya), orderSchema, 201);
+      order = expectOk(await createOrder(t, tokens.pooja), orderSchema, 201);
     });
-    expectTold(got, { rajesh: ['order.created'], kiran: ['order.created'] });
+    expectTold(got, { rahul: ['order.created'], kavya: ['order.created'] });
   });
 
-  it('2. Priya assigns a truck at Siltara: Ravi (and his tasks refresh) and Kiran', async () => {
-    const a = sid(order, COMPANY.AIP);
+  it('2. Pooja assigns a truck at Birchwood: Rohit (and his tasks refresh) and Kavya', async () => {
+    const a = sid(order, COMPANY.ALP);
     const got = await step(async () => {
       const truck = expectOk(
         await call(t, 'POST', `/v1/sub-orders/${a.id}/trucks`, {
-          token: tokens.priya,
+          token: tokens.pooja,
           idempotencyKey: newKey(),
-          body: { vehicleNo: 'CG 04 MK 2291', transporterId: null, driverName: 'Ramesh', driverPhone: '98261 00099', lrNo: null, plan: [{ orderLineId: a.lines[0]!.id, plannedKg: 24_000 }] },
+          body: { vehicleNo: 'CG 04 MK 2291', transporterId: null, driverName: 'Ramesh', driverPhone: '91000 00099', lrNo: null, plan: [{ orderLineId: a.lines[0]!.id, plannedKg: 24_000 }] },
         }),
         truckSchema,
         201,
       );
       truckId = truck.id;
-      ph = ravi();
+      ph = rohit();
     });
-    expectTold(got, { ravi: ['truck.assigned'], kiran: ['truck.assigned'] });
-    expect(pushes.some((p) => p.token === 'push:ravi' && p.message.type === 'sync')).toBe(true);
+    expectTold(got, { rohit: ['truck.assigned'], kavya: ['truck.assigned'] });
+    expect(pushes.some((p) => p.token === 'push:rohit' && p.message.type === 'sync')).toBe(true);
   });
 
-  it('3. Ravi marks it arrived: Kiran is alerted; owner and city staff get a quiet row', async () => {
-    const got = await step(() => synced(sync(t, tokens.ravi, [ph.atGate()], { deviceId: '019a4c00-00ff-7000-8000-000000000005' })));
-    expectTold(got, { kiran: ['truck.arrived'] }, { rajesh: ['truck.arrived'], priya: ['truck.arrived'], amit: ['truck.arrived'] });
+  it('3. Rohit marks it arrived: Kavya is alerted; owner and city staff get a quiet row', async () => {
+    const got = await step(() => synced(sync(t, tokens.rohit, [ph.atGate()], { deviceId: '019a4c00-00ff-7000-8000-000000000005' })));
+    expectTold(got, { kavya: ['truck.arrived'] }, { rahul: ['truck.arrived'], pooja: ['truck.arrived'], anil: ['truck.arrived'] });
   });
 
-  it('4. Ravi weighs the tare: nobody is told', async () => {
-    const got = await step(() => synced(sync(t, tokens.ravi, [ph.tare(12_000)], { deviceId: '019a4c00-00ff-7000-8000-000000000005' })));
+  it('4. Rohit weighs the tare: nobody is told', async () => {
+    const got = await step(() => synced(sync(t, tokens.rohit, [ph.tare(12_000)], { deviceId: '019a4c00-00ff-7000-8000-000000000005' })));
     expectTold(got, {});
   });
 
-  it('5. Ravi saves the weights (2 MT over the line): the approvers, owner and city staff', async () => {
-    const lineId = sid(order, COMPANY.AIP).lines[0]!.id;
+  it('5. Rohit saves the weights (2 MT over the line): the approvers, owner and city staff', async () => {
+    const lineId = sid(order, COMPANY.ALP).lines[0]!.id;
     const got = await step(() =>
-      synced(sync(t, tokens.ravi, [ph.gross(12_000 + 26_000, [{ orderLineId: lineId, netKg: 26_000 }])], { deviceId: '019a4c00-00ff-7000-8000-000000000005' })),
+      synced(sync(t, tokens.rohit, [ph.gross(12_000 + 26_000, [{ orderLineId: lineId, netKg: 26_000 }])], { deviceId: '019a4c00-00ff-7000-8000-000000000005' })),
     );
-    expectTold(got, { rajesh: ['truck.weighed'], priya: ['truck.weighed'], amit: ['truck.weighed'] });
+    expectTold(got, { rahul: ['truck.weighed'], pooja: ['truck.weighed'], anil: ['truck.weighed'] });
   });
 
-  it('6. Amit approves: dispatched to owner, Priya, Kiran, Ravi; over-loaded to owner and Priya (the creator)', async () => {
+  it('6. Anil approves: dispatched to owner, Pooja, Kavya, Rohit; over-loaded to owner and Pooja (the creator)', async () => {
     const got = await step(async () => {
-      const now = expectOk(await call(t, 'GET', `/v1/trucks/${truckId}`, { token: tokens.amit }), truckSchema);
-      expect((await approveCall(t, tokens.amit, now)).status).toBe(200);
+      const now = expectOk(await call(t, 'GET', `/v1/trucks/${truckId}`, { token: tokens.anil }), truckSchema);
+      expect((await approveCall(t, tokens.anil, now)).status).toBe(200);
     });
     expectTold(got, {
-      rajesh: ['order.over_tolerance', 'truck.dispatched'],
-      priya: ['order.over_tolerance', 'truck.dispatched'],
-      kiran: ['truck.dispatched'],
-      ravi: ['truck.dispatched'],
+      rahul: ['order.over_tolerance', 'truck.dispatched'],
+      pooja: ['order.over_tolerance', 'truck.dispatched'],
+      kavya: ['truck.dispatched'],
+      rohit: ['truck.dispatched'],
     });
   });
 
-  it('7. A weight from Sanjay’s phone on a truck cancelled meanwhile: the owner (Needs attention)', async () => {
-    const b = sid(order, COMPANY.KRM);
+  it('7. A weight from Sameer’s phone on a truck cancelled meanwhile: the owner (Needs attention)', async () => {
+    const b = sid(order, COMPANY.BRM);
     let other = '';
     const assigned = await step(async () => {
       other = expectOk(
         await call(t, 'POST', `/v1/sub-orders/${b.id}/trucks`, {
-          token: tokens.priya,
+          token: tokens.pooja,
           idempotencyKey: newKey(),
-          body: { vehicleNo: 'CG 07 BR 8810', transporterId: null, driverName: 'Rakesh', driverPhone: '98261 00098', lrNo: null, plan: [{ orderLineId: b.lines[0]!.id, plannedKg: 10_000 }] },
+          body: { vehicleNo: 'CG 07 BR 8810', transporterId: null, driverName: 'Rakesh', driverPhone: '91000 00098', lrNo: null, plan: [{ orderLineId: b.lines[0]!.id, plannedKg: 10_000 }] },
         }),
         truckSchema,
         201,
       ).id;
     });
-    expectTold(assigned, { sanjay: ['truck.assigned'] }); // Borai has no plant head
+    expectTold(assigned, { sameer: ['truck.assigned'] }); // Ashwood has no plant head
     const cancelled = await step(async () => {
-      const v = expectOk(await call(t, 'GET', `/v1/trucks/${other}`, { token: tokens.priya }), truckSchema).version;
-      expect((await call(t, 'POST', `/v1/trucks/${other}/cancel`, { token: tokens.priya, idempotencyKey: newKey(), body: { reason: 'Wrong vehicle', note: '', version: v } })).status).toBe(200);
+      const v = expectOk(await call(t, 'GET', `/v1/trucks/${other}`, { token: tokens.pooja }), truckSchema).version;
+      expect((await call(t, 'POST', `/v1/trucks/${other}/cancel`, { token: tokens.pooja, idempotencyKey: newKey(), body: { reason: 'Wrong vehicle', note: '', version: v } })).status).toBe(200);
     });
     expectTold(cancelled, {});
-    const refused = await step(() => synced(sync(t, tokens.sanjay, [phone(other, () => clock.now()).tare(11_000)], { deviceId: '019a4c00-00ff-7000-8000-000000000006' })));
-    expectTold(refused, { rajesh: ['rejection.created'] });
+    const refused = await step(() => synced(sync(t, tokens.sameer, [phone(other, () => clock.now()).tare(11_000)], { deviceId: '019a4c00-00ff-7000-8000-000000000006' })));
+    expectTold(refused, { rahul: ['rejection.created'] });
   });
 
-  it('8. Amit records a payment to R.K. Agarwal: owner and Priya (money roles), never plant roles', async () => {
+  it('8. Anil records a payment to R.K. Mehra: owner and Pooja (money roles), never plant roles', async () => {
     const got = await step(async () => {
-      const res = await call(t, 'POST', `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkAgarwal}/payments`, {
-        token: tokens.amit,
+      const res = await call(t, 'POST', `/v1/brokers/${SAMPLE_MASTERS.ids.parties.rkMehra}/payments`, {
+        token: tokens.anil,
         idempotencyKey: newKey(),
         body: { paidRupees: 1_000, tdsRupees: 0, mode: 'neft', utr: '223614', paidOn: istDateOf(clock.now()) },
       });
       expect(res.status).toBe(201);
     });
-    expectTold(got, { rajesh: ['broker.payment_recorded'], priya: ['broker.payment_recorded'] });
+    expectTold(got, { rahul: ['broker.payment_recorded'], pooja: ['broker.payment_recorded'] });
   });
 
-  it('9. Amit short closes the Siltara part: owner, Priya (the creator) and Kiran', async () => {
+  it('9. Anil short closes the Birchwood part: owner, Pooja (the creator) and Kavya', async () => {
     const got = await step(async () => {
-      const fresh = expectOk(await call(t, 'GET', `/v1/orders/${order.id}`, { token: tokens.amit }), orderSchema);
-      const a = sid(fresh, COMPANY.AIP);
+      const fresh = expectOk(await call(t, 'GET', `/v1/orders/${order.id}`, { token: tokens.anil }), orderSchema);
+      const a = sid(fresh, COMPANY.ALP);
       const res = await call(t, 'POST', `/v1/sub-orders/${a.id}/short-close`, {
-        token: tokens.amit,
+        token: tokens.anil,
         idempotencyKey: newKey(),
         body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: false, version: a.version },
       });
       expect(res.status).toBe(200);
     });
-    expectTold(got, { rajesh: ['order.short_closed'], priya: ['order.short_closed'], kiran: ['order.short_closed'] });
+    expectTold(got, { rahul: ['order.short_closed'], pooja: ['order.short_closed'], kavya: ['order.short_closed'] });
   });
 
   it('10. Twelve days later at 09:00 IST (aged = more than 10 full days), the first request sends the digest: owner and city staff', async () => {
@@ -200,6 +200,6 @@ describe('notifications, flow by flow (every person, rows and pushes)', () => {
     const startOfIstDay = Math.floor((clock.now() + IST) / DAY) * DAY - IST;
     clock.advance(startOfIstDay + 12 * DAY + 9 * 60 * MINUTE - clock.now());
     const got = await step(() => signInAll());
-    expectTold(got, { rajesh: ['orders.aged'], priya: ['orders.aged'], amit: ['orders.aged'] });
+    expectTold(got, { rahul: ['orders.aged'], pooja: ['orders.aged'], anil: ['orders.aged'] });
   });
 });

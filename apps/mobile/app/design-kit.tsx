@@ -105,7 +105,7 @@ export default function DesignKit() {
 
       <SectionLabel>Tags</SectionLabel>
       <View style={styles.wrap}>
-        {['AIP', 'VSL', 'KRM', 'NAP'].map((c, i) => (
+        {['ALP', 'GSL', 'BRM', 'DAP'].map((c, i) => (
           <UnitTag key={c} code={c} slot={i} />
         ))}
         <Badge kind="br" dot>

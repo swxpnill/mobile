@@ -27,8 +27,8 @@ describe('membershipStatus', () => {
 
 describe('initialsOf', () => {
   it('takes the first letter of the first two words, upper case', () => {
-    expect(initialsOf('Agrawal Group')).toBe('AG');
-    expect(initialsOf('R.K. Agarwal')).toBe('RA');
+    expect(initialsOf('Acme Group')).toBe('AG');
+    expect(initialsOf('R.K. Mehra')).toBe('RM');
   });
 
   it('takes the first two letters of a single word, ignoring spaces', () => {

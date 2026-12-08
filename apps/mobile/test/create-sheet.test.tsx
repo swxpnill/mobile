@@ -37,7 +37,7 @@ const wrap = (ui: ReactElement) =>
     </SafeAreaProvider>,
   );
 
-async function setup({ seedOrders = true, userId = ids.users.rajesh as string }: { seedOrders?: boolean; userId?: string } = {}) {
+async function setup({ seedOrders = true, userId = ids.users.rahul as string }: { seedOrders?: boolean; userId?: string } = {}) {
   mock = await createMockApi({ clock: createFakeClock(NOW), seedOrders });
   setTransport(null);
   setMockApi(mock);
@@ -104,7 +104,7 @@ describe('Create new sheet', () => {
   });
 
   it('city staff see all six', async () => {
-    await setup({ userId: ids.users.priya });
+    await setup({ userId: ids.users.pooja });
     await wrap(<CreateSheet visible onClose={jest.fn()} />);
     await screen.findByText('Create new');
     await waitFor(() => TILES.forEach((l) => expect(tile(l)).toBeOnTheScreen()));
@@ -121,7 +121,7 @@ describe('Create new sheet', () => {
   });
 
   it('a plant head who reaches the sheet sees no tiles', async () => {
-    await setup({ userId: ids.users.kiran });
+    await setup({ userId: ids.users.kavya });
     await wrap(<CreateSheet visible onClose={jest.fn()} />);
     await screen.findByText('Create new');
     await waitFor(() => expect(screen.queryByText('Order')).toBeNull());
@@ -181,10 +181,10 @@ describe('Loading picker', () => {
     await wrap(<LoadingPickerScreen />);
     await screen.findAllByRole('button', { name: / pending$/ });
     await fireEvent.press(screen.getByRole('button', { name: 'Switch unit — All units' }));
-    await fireEvent.press(await screen.findByRole('radio', { name: /^Kalinga Rolling Mills/ }));
+    await fireEvent.press(await screen.findByRole('radio', { name: /^Beta Rolling Mills/ }));
     await waitFor(() => {
       const rows = screen.getAllByRole('button', { name: / pending$/ });
-      rows.forEach((r) => expect(r.props.accessibilityLabel).toContain('unit KRM'));
+      rows.forEach((r) => expect(r.props.accessibilityLabel).toContain('unit BRM'));
     });
   });
 

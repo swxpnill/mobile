@@ -5,7 +5,7 @@ import { createMemoryStorage, parseSnapshot, seedState } from './store.ts';
 import { createMockApi } from './index.ts';
 
 const START = Date.UTC(2026, 10, 3, 4, 30);
-const owner = SAMPLE_WORLD.ids.users.rajesh;
+const owner = SAMPLE_WORLD.ids.users.rahul;
 const device = '019a4c00-00ff-7000-8000-000000000001';
 const KEY = 'tonnage.mockState';
 
@@ -21,7 +21,7 @@ describe('store', () => {
     expect(s.plants).toHaveLength(4);
     expect(s.users).toHaveLength(8);
     expect(s.users.every((u) => u.tenantId === SAMPLE_WORLD.tenant.id)).toBe(true);
-    expect(s.users.find((u) => u.id === SAMPLE_WORLD.ids.users.deepak)?.lastSeenAt).toBeNull();
+    expect(s.users.find((u) => u.id === SAMPLE_WORLD.ids.users.dinesh)?.lastSeenAt).toBeNull();
     // seeding copies: mutating state never touches the fixture
     s.users[3]?.plantIds.push('x');
     expect(SAMPLE_WORLD.users[3]?.plantIds).toHaveLength(1);
@@ -38,7 +38,7 @@ describe('store', () => {
       path: '/v1/plants',
       headers: { authorization: `Bearer ${pair.accessToken}`, 'idempotency-key': 'k1' },
       body: {
-        companyId: SAMPLE_WORLD.ids.companies.AIP,
+        companyId: SAMPLE_WORLD.ids.companies.ALP,
         name: 'Mandir Hasaud',
         location: 'Raipur',
       },
@@ -51,12 +51,12 @@ describe('store', () => {
     const b = await createMockApi({ storage, clock });
     const list = await b.transport.request({
       method: 'GET',
-      path: `/v1/plants?companyId=${SAMPLE_WORLD.ids.companies.AIP}`,
+      path: `/v1/plants?companyId=${SAMPLE_WORLD.ids.companies.ALP}`,
       headers: { authorization: `Bearer ${pair.accessToken}` }, // sessions survive restarts too
     });
     expect(list.status).toBe(200);
     expect((list.body as { name: string }[]).map((p) => p.name)).toEqual([
-      'Siltara',
+      'Birchwood',
       'Mandir Hasaud',
     ]);
   });
@@ -69,13 +69,13 @@ describe('store', () => {
     const post = (api: typeof a, path: string, body: unknown) =>
       api.transport.request({ method: 'POST', path, headers: {}, body });
 
-    // Lock Priya's number with five wrong codes (the 5th is a 429).
-    const priya = '+919826100013';
-    await post(a, '/v1/auth/request-code', { mobile: priya });
+    // Lock Pooja's number with five wrong codes (the 5th is a 429).
+    const pooja = '+919100000013';
+    await post(a, '/v1/auth/request-code', { mobile: pooja });
     for (let i = 0; i < 5; i++) {
-      await post(a, '/v1/auth/verify', { mobile: priya, code: '000000', deviceId: device });
+      await post(a, '/v1/auth/verify', { mobile: pooja, code: '000000', deviceId: device });
     }
-    // Reuse Rajesh's rotated refresh token after the grace window: a 401 that revokes every token.
+    // Reuse Rahul's rotated refresh token after the grace window: a 401 that revokes every token.
     const pair = await a.controls.signInAs(owner, device);
     const rotated = await post(a, '/v1/auth/refresh', {
       refreshToken: pair.refreshToken,
@@ -92,7 +92,7 @@ describe('store', () => {
 
     const b = await createMockApi({ storage, clock });
     const locked = await post(b, '/v1/auth/verify', {
-      mobile: priya,
+      mobile: pooja,
       code: '123456',
       deviceId: device,
     });
@@ -177,7 +177,7 @@ describe('store', () => {
     expect(parseSnapshot(JSON.stringify(old))).toBeNull();
     expect(parseSnapshot(JSON.stringify({ ...old, schemaVersion: 5 }))).toBeNull();
     const fresh = seedState(createFakeClock(START));
-    expect(parseSnapshot(JSON.stringify(fresh))?.people).toHaveLength(7); // everyone but Deepak, who is invited
+    expect(parseSnapshot(JSON.stringify(fresh))?.people).toHaveLength(7); // everyone but Dinesh, who is invited
   });
 
   it('TON-57: a truck saved before approval existed was weighed when it was dispatched', () => {

@@ -15,7 +15,7 @@ beforeEach(async () => {
 });
 
 const pull = (cursor?: (s: Side) => string) =>
-  w.p.both('GET', (s) => `/v1/supervisor/tasks${cursor ? `?cursor=${encodeURIComponent(cursor(s))}` : ''}`, () => ({ as: 'ravi' }));
+  w.p.both('GET', (s) => `/v1/supervisor/tasks${cursor ? `?cursor=${encodeURIComponent(cursor(s))}` : ''}`, () => ({ as: 'rohit' }));
 const cursorOf = (r: [Res, Res]) => (s: Side) => ((s === w.p.api ? r[1] : r[0]).body as TasksPage).cursor;
 
 describe('order writes and the phones (B3 Task 8)', () => {
@@ -23,8 +23,8 @@ describe('order writes and the phones (B3 Task 8)', () => {
     const first = await pull();
     w.p.clock.advance(60_000);
     for (const side of [w.p.mock, w.p.api]) {
-      const res = await side.call('POST', `/v1/sub-orders/${w.aip(side).id}/short-close`, {
-        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: w.aip(side).version },
+      const res = await side.call('POST', `/v1/sub-orders/${w.alp(side).id}/short-close`, {
+        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: w.alp(side).version },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }

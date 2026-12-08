@@ -37,17 +37,17 @@ interface World {
 
 async function seed(t: TestApp): Promise<World> {
   await t.reset();
-  const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  const companyId = await ownerInsertCompany(t.ownerDb, tenantId, 'VSL');
+  const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  const companyId = await ownerInsertCompany(t.ownerDb, tenantId, 'GSL');
   const plantId = uuidv7();
   const at = new Date(TEST_NOW);
   await t.ownerDb
     .insert(plants)
-    .values({ id: plantId, tenantId, companyId, name: 'Siltara', location: 'Raipur', createdAt: at, updatedAt: at });
-  const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9826100012', name: 'Rajesh Agrawal' });
+    .values({ id: plantId, tenantId, companyId, name: 'Birchwood', location: 'Raipur', createdAt: at, updatedAt: at });
+  const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9100000012', name: 'Rahul Mehta' });
   const supervisorId = await ownerInsertUser(t.ownerDb, tenantId, {
-    mobile: '9826100014',
-    name: 'Ravi Verma',
+    mobile: '9100000014',
+    name: 'Rohit Singh',
     role: 'supervisor',
   });
   await t.ownerDb
@@ -79,7 +79,7 @@ const MONEY_PAYLOAD = {
     { kg: 10_000, rate: 52_000, nested: { amountRupees: 520, breakdown: { a: 1 }, note: 'kept' } },
     { kg: 5_000, rate: 51_000, nested: { due: 3, note: 'kept' } },
   ],
-  broker: { name: 'R.K. Agarwal', earned: 100, payments: [{ paidOn: '2026-11-01', paid: 50 }] },
+  broker: { name: 'R.K. Mehra', earned: 100, payments: [{ paidOn: '2026-11-01', paid: 50 }] },
 };
 
 const insertCompany = (ctx: RouteCtx<unknown, unknown>, code: string) =>
@@ -179,8 +179,8 @@ describe('order of checks (Ruling 10)', () => {
   });
 
   it('a role without the action → 403 before the body; then 422, then 400 without a key', async () => {
-    const ravi = await bearer(t, w, w.supervisorId);
-    const forbidden = await t.app.inject({ method: 'POST', url: '/v1/test/ordered', headers: ravi, payload: { n: 'x' } });
+    const rohit = await bearer(t, w, w.supervisorId);
+    const forbidden = await t.app.inject({ method: 'POST', url: '/v1/test/ordered', headers: rohit, payload: { n: 'x' } });
     expect(forbidden.statusCode).toBe(403);
     expect(forbidden.json().code).toBe('FORBIDDEN');
 
@@ -223,11 +223,11 @@ describe('order of checks (Ruling 10)', () => {
       user: {
         id: w.supervisorId,
         tenantId: w.tenantId,
-        tenantName: 'Agrawal Group',
+        tenantName: 'Acme Group',
         role: 'supervisor',
         plantIds: [w.plantId],
-        name: 'Ravi Verma',
-        mobile: '9826100014',
+        name: 'Rohit Singh',
+        mobile: '9100000014',
         preferences: { unitBasis: 'mt' },
       },
       scope: { kind: 'plants', plantIds: [w.plantId] },
@@ -307,7 +307,7 @@ describe('transaction', () => {
     expect((await t.app.inject({ method: 'POST', url: '/v1/test/write-ok', headers })).statusCode).toBe(201);
 
     const codes = (await t.ownerDb.select({ code: companies.code }).from(companies)).map((c) => c.code);
-    expect(codes.sort()).toEqual(['OKAY', 'VSL']);
+    expect(codes.sort()).toEqual(['GSL', 'OKAY']);
     const activity = await t.ownerDb.select().from(activityLog);
     expect(activity).toHaveLength(1);
     expect(activity[0]).toMatchObject({
@@ -353,7 +353,7 @@ describe('redaction', () => {
         { kg: 10_000, nested: { note: 'kept' } },
         { kg: 5_000, nested: { note: 'kept' } },
       ],
-      broker: { name: 'R.K. Agarwal', payments: [{ paidOn: '2026-11-01' }] },
+      broker: { name: 'R.K. Mehra', payments: [{ paidOn: '2026-11-01' }] },
     });
 
     const owner = await t.app.inject({ method: 'GET', url: '/v1/test/money', headers: await bearer(t, w, w.ownerId) });
@@ -635,20 +635,20 @@ describe('responses are checked against their schema before commit', () => {
     const res = await post('/v1/test/bad-shape', w.ownerId, 'shape-1');
     expect(res.statusCode).toBe(500);
     expect(res.json()).toEqual({ code: 'INTERNAL', message: ERROR_MESSAGES.INTERNAL });
-    expect(await companyCodes()).toEqual(['VSL']);
+    expect(await companyCodes()).toEqual(['GSL']);
     expect(await t.ownerDb.select().from(idempotencyKeys)).toEqual([]);
   });
 
   it('the redacted view is what is checked: a schema needing a money key fails for a supervisor, nothing committed', async () => {
     const sup = await post('/v1/test/money-required', w.supervisorId, 'money-1');
     expect(sup.statusCode).toBe(500);
-    expect(await companyCodes()).toEqual(['VSL']);
+    expect(await companyCodes()).toEqual(['GSL']);
     expect(await t.ownerDb.select().from(idempotencyKeys)).toEqual([]);
 
     // Control: the owner's unredacted view passes and commits.
     const owner = await post('/v1/test/money-required', w.ownerId, 'money-2');
     expect(owner.statusCode).toBe(201);
-    expect((await companyCodes()).sort()).toEqual(['M5', 'VSL']);
+    expect((await companyCodes()).sort()).toEqual(['GSL', 'M5']);
   });
 
   it('a replay is checked too, for the caller’s current role', async () => {

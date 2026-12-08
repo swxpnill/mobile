@@ -18,7 +18,7 @@ it('rejects invalid numbers', () => {
 
 describe('formatMobile', () => {
   it('shows a stored number the way the canvas does', () => {
-    expect(formatMobile('+919826100012')).toBe('+91 98261 00012');
+    expect(formatMobile('+919100000012')).toBe('+91 91000 00012');
   });
   it('leaves anything that is not a normalised Indian mobile unchanged', () => {
     expect(formatMobile('12345')).toBe('12345');

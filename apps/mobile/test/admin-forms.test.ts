@@ -22,63 +22,63 @@ const companies: Company[] = SAMPLE_WORLD.companies.map((c) => ({
   version: 1,
 }));
 const plants: Plant[] = SAMPLE_WORLD.plants.map((p) => ({ ...p, active: true, version: 1 }));
-const tilda = plants.find((p) => p.id === ids.plants.tilda)!;
-const nap = companies.find((c) => c.id === ids.companies.NAP)!;
+const cedarwood = plants.find((p) => p.id === ids.plants.cedarwood)!;
+const dap = companies.find((c) => c.id === ids.companies.DAP)!;
 
 const okCompany = {
-  code: 'krm',
-  name: '  Kalinga Rolling Mills ',
+  code: 'brm',
+  name: '  Beta Rolling Mills ',
   gstin: '',
-  orderPrefix: 'SO-KRM',
+  orderPrefix: 'SO-BRM',
 };
 
 describe('company form', () => {
   it('uppercases and trims the code, empty GSTIN becomes null in the body', () => {
     const v = companyFormSchema.parse(okCompany);
-    expect(v.code).toBe('KRM');
+    expect(v.code).toBe('BRM');
     expect(toCompanyBody(v)).toEqual({
-      code: 'KRM',
-      name: 'Kalinga Rolling Mills',
+      code: 'BRM',
+      name: 'Beta Rolling Mills',
       gstin: null,
-      orderPrefix: 'SO-KRM',
+      orderPrefix: 'SO-BRM',
     });
   });
 
   it('invalid GSTIN shows "Enter a valid 15-character GSTIN"; a lowercase valid one is accepted', () => {
-    const bad = companyFormSchema.safeParse({ ...okCompany, gstin: '22AADFK7781M1' });
+    const bad = companyFormSchema.safeParse({ ...okCompany, gstin: '22AAAFB1002B1' });
     expect(bad.success).toBe(false);
     expect(bad.error?.issues[0]).toMatchObject({
       path: ['gstin'],
       message: 'Enter a valid 15-character GSTIN',
     });
-    expect(companyFormSchema.parse({ ...okCompany, gstin: ' 22aadfk7781m1z2 ' }).gstin).toBe(
-      '22AADFK7781M1Z2',
+    expect(companyFormSchema.parse({ ...okCompany, gstin: ' 22aaafb1002b1z2 ' }).gstin).toBe(
+      '22AAAFB1002B1Z2',
     );
   });
 
   it('code must be 2–5 letters', () => {
     const r = companyFormSchema.safeParse({ ...okCompany, code: 'K1' });
-    expect(r.error?.issues[0]?.message).toBe('Use 2 to 5 letters, like AIP');
+    expect(r.error?.issues[0]?.message).toBe('Use 2 to 5 letters, like ALP');
   });
 
   it('patch sends only changed fields plus version; nothing changed → null', () => {
-    const krm = companies.find((c) => c.code === 'KRM')!;
+    const brm = companies.find((c) => c.code === 'BRM')!;
     const same = companyFormSchema.parse({
-      code: krm.code,
-      name: krm.name,
-      gstin: krm.gstin ?? '',
-      orderPrefix: krm.orderPrefix,
+      code: brm.code,
+      name: brm.name,
+      gstin: brm.gstin ?? '',
+      orderPrefix: brm.orderPrefix,
     });
-    expect(companyPatch(krm, same)).toBeNull();
-    expect(companyPatch(krm, { ...same, name: 'Kalinga Steel' })).toEqual({
-      name: 'Kalinga Steel',
+    expect(companyPatch(brm, same)).toBeNull();
+    expect(companyPatch(brm, { ...same, name: 'Beta Steel' })).toEqual({
+      name: 'Beta Steel',
       version: 1,
     });
   });
 });
 
 describe('invite form', () => {
-  const base = { name: 'Deepak Sahu', mobile: '99261 44508', plantIds: [] as string[] };
+  const base = { name: 'Dinesh Nair', mobile: '99261 44508', plantIds: [] as string[] };
 
   it('normalises the mobile and requires a role', () => {
     const r = inviteFormSchema.safeParse({ ...base, role: undefined });
@@ -105,23 +105,23 @@ describe('invite form', () => {
     expect(head.error?.issues[0]?.message).toBe('Choose at least one plant');
     // Plants left over from a previous role choice are dropped, not sent.
     expect(
-      inviteFormSchema.parse({ ...base, role: 'owner', plantIds: [ids.plants.tilda] }).plantIds,
+      inviteFormSchema.parse({ ...base, role: 'owner', plantIds: [ids.plants.cedarwood] }).plantIds,
     ).toEqual([]);
     expect(
       inviteFormSchema.parse({
         ...base,
         role: 'supervisor',
-        plantIds: [ids.plants.tilda, ids.plants.tilda],
+        plantIds: [ids.plants.cedarwood, ids.plants.cedarwood],
       }).plantIds,
-    ).toEqual([ids.plants.tilda]);
+    ).toEqual([ids.plants.cedarwood]);
   });
 });
 
 describe('role preview', () => {
   it('fills {plant} with the chosen plant and uses the first name', () => {
-    const p = rolePreview('supervisor', 'Deepak Sahu', ['Nandan · Tilda']);
-    expect(p.title).toBe('Deepak will be able to');
-    expect(p.can).toContain('See trucks assigned to Nandan · Tilda');
+    const p = rolePreview('supervisor', 'Dinesh Nair', ['Delta · Cedarwood']);
+    expect(p.title).toBe('Dinesh will be able to');
+    expect(p.can).toContain('See trucks assigned to Delta · Cedarwood');
     expect(p.cannot).toContain('See rates, order values or broker money');
   });
 
@@ -129,7 +129,7 @@ describe('role preview', () => {
     const p = rolePreview('plant_head', '  ', []);
     expect(p.title).toBe('They will be able to');
     expect(p.can[0]).toBe('See orders and dispatch of their plant');
-    expect(rolePreview('plant_head', 'Kiran', ['A · X', 'B · Y']).can[0]).toBe(
+    expect(rolePreview('plant_head', 'Kavya', ['A · X', 'B · Y']).can[0]).toBe(
       'See orders and dispatch of A · X and B · Y',
     );
   });
@@ -137,49 +137,49 @@ describe('role preview', () => {
 
 describe('labels', () => {
   it('plant picker label uses two words of the company name', () => {
-    expect(pickerPlantLabel(tilda, nap)).toBe('Nandan Alloys · Tilda');
+    expect(pickerPlantLabel(cedarwood, dap)).toBe('Delta Alloys · Cedarwood');
   });
 
   it('supervisor caption counts active supervisors at the plant', () => {
     const u = (over: Partial<User>): User => ({
       id: '019a4c00-0000-7000-8000-0000000000aa',
       name: 'X',
-      mobile: '+919826100099',
+      mobile: '+919100000099',
       role: 'supervisor',
-      plantIds: [tilda.id],
+      plantIds: [cedarwood.id],
       active: true,
       status: 'active',
       version: 1,
       ...over,
     });
-    expect(supervisorCaption(tilda.id, [])).toBe('No supervisor yet');
-    expect(supervisorCaption(tilda.id, [u({})])).toBe('1 supervisor already');
-    expect(supervisorCaption(tilda.id, [u({}), u({}), u({ active: false })])).toBe(
+    expect(supervisorCaption(cedarwood.id, [])).toBe('No supervisor yet');
+    expect(supervisorCaption(cedarwood.id, [u({})])).toBe('1 supervisor already');
+    expect(supervisorCaption(cedarwood.id, [u({}), u({}), u({ active: false })])).toBe(
       '2 supervisors already',
     );
   });
 
   it('user scope line: "All units" or the plants with "only"', () => {
-    const sup = { role: 'supervisor' as const, plantIds: [tilda.id] };
+    const sup = { role: 'supervisor' as const, plantIds: [cedarwood.id] };
     expect(userScopeLine({ role: 'owner', plantIds: [] }, companies, plants)).toBe('All units');
-    expect(userScopeLine(sup, companies, plants)).toBe('Nandan · Tilda only');
+    expect(userScopeLine(sup, companies, plants)).toBe('Delta · Cedarwood only');
     expect(
       userScopeLine(
-        { role: 'plant_head', plantIds: [ids.plants.siltara, tilda.id] },
+        { role: 'plant_head', plantIds: [ids.plants.birchwood, cedarwood.id] },
         companies,
         plants,
       ),
-    ).toBe('Aarav · Siltara, Nandan · Tilda');
+    ).toBe('Alpha · Birchwood, Delta · Cedarwood');
   });
 });
 
 describe('user patch', () => {
   it('sends only role/plants that changed; none → null', () => {
-    const user = { role: 'supervisor' as const, plantIds: [tilda.id], version: 3 };
-    expect(userPatch(user, { role: 'supervisor', plantIds: [tilda.id] })).toBeNull();
-    expect(userPatch(user, { role: 'plant_head', plantIds: [tilda.id] })).toEqual({
+    const user = { role: 'supervisor' as const, plantIds: [cedarwood.id], version: 3 };
+    expect(userPatch(user, { role: 'supervisor', plantIds: [cedarwood.id] })).toBeNull();
+    expect(userPatch(user, { role: 'plant_head', plantIds: [cedarwood.id] })).toEqual({
       role: 'plant_head',
-      plantIds: [tilda.id],
+      plantIds: [cedarwood.id],
       version: 3,
     });
   });

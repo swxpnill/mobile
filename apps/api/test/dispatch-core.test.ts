@@ -15,7 +15,7 @@ const orders = new Map<Side, Order>();
 const truckOf = new Map<Side, Truck>();
 const m = (s: Side) => masters.get(s)!;
 const o = (s: Side) => orders.get(s)!;
-const aip = (s: Side) => o(s).subOrders[0]!;
+const alp = (s: Side) => o(s).subOrders[0]!;
 const tId = (s: Side) => truckOf.get(s)!.id;
 
 /**
@@ -31,7 +31,7 @@ function expectSame([mock, api]: [Res, Res]): void {
   expect(withoutChangedAt(normaliseIds(api))).toEqual(withoutChangedAt(normaliseIds(mock)));
 }
 
-const DEVICE = 'device-ravi-0001';
+const DEVICE = 'device-rohit-0001';
 /** One event id per step, shared by both sides (each side keeps its own store). */
 const ev = { atGate: uuidv7(), tare: uuidv7(), gross: uuidv7() };
 
@@ -45,14 +45,14 @@ const event = (s: Side, type: 'AT_GATE' | 'TARE' | 'GROSS', extra: Record<string
 });
 
 const syncBoth = (events: (s: Side) => object[]) =>
-  p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'ravi', body: { deviceId: DEVICE, events: events(s) } }));
+  p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'rohit', body: { deviceId: DEVICE, events: events(s) } }));
 
 const gross = (s: Side) =>
   event(s, 'GROSS', {
     grossKg: 12_000 + 14_000 + 9_000,
     allocations: [
-      { orderLineId: aip(s).lines[0]!.id, netKg: 14_000 },
-      { orderLineId: aip(s).lines[1]!.id, netKg: 9_000 },
+      { orderLineId: alp(s).lines[0]!.id, netKg: 14_000 },
+      { orderLineId: alp(s).lines[1]!.id, netKg: 9_000 },
     ],
   });
 
@@ -68,7 +68,7 @@ beforeEach(async () => {
     orders.set(side, res.body as Order);
   }
   for (const side of [p.mock, p.api]) {
-    const res = await side.call('POST', `/v1/sub-orders/${aip(side).id}/trucks`, {
+    const res = await side.call('POST', `/v1/sub-orders/${alp(side).id}/trucks`, {
       body: {
         vehicleNo: 'CG 04 MK 2291',
         transporterId: m(side).transporter.id,
@@ -76,8 +76,8 @@ beforeEach(async () => {
         driverPhone: '9425210877',
         lrNo: '',
         plan: [
-          { orderLineId: aip(side).lines[0]!.id, plannedKg: 14_000 },
-          { orderLineId: aip(side).lines[1]!.id, plannedKg: 9_000 },
+          { orderLineId: alp(side).lines[0]!.id, plannedKg: 14_000 },
+          { orderLineId: alp(side).lines[1]!.id, plannedKg: 9_000 },
         ],
       },
     });
@@ -98,7 +98,7 @@ describe('the dispatch core equals the mock (B3 Task 5)', () => {
     p.clock.advance(60_000);
     const approved = await p.both('POST', (s) => `/v1/trucks/${tId(s)}/approve`, () => ({ body: { version: 4 } }));
     expectSame(approved);
-    expect((approved[1].body as Truck).loadingSlipNo).toMatch(/^LS-AIP-\d{4}-0001$/);
+    expect((approved[1].body as Truck).loadingSlipNo).toMatch(/^LS-ALP-\d{4}-0001$/);
     expect((approved[1].body as Truck).earningRupees).toBeGreaterThan(0);
     expectSame(await p.both('GET', (s) => `/v1/orders/${o(s).id}`));
     expectSame(await p.both('GET', (s) => `/v1/orders/${o(s).id}/activity`));
@@ -117,8 +117,8 @@ describe('the dispatch core equals the mock (B3 Task 5)', () => {
 
   it('replays: the same key answers the first answer; the same events on a new key are duplicates', async () => {
     const key = uuidv7();
-    const first = await p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'ravi', key, body: { deviceId: DEVICE, events: [event(s, 'AT_GATE')] } }));
-    const again = await p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'ravi', key, body: { deviceId: DEVICE, events: [event(s, 'AT_GATE')] } }));
+    const first = await p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'rohit', key, body: { deviceId: DEVICE, events: [event(s, 'AT_GATE')] } }));
+    const again = await p.both('POST', () => '/v1/weighments/sync', (s) => ({ as: 'rohit', key, body: { deviceId: DEVICE, events: [event(s, 'AT_GATE')] } }));
     expectSame(first);
     expectSame(again);
     expect(again[1].body).toEqual(first[1].body);
@@ -130,15 +130,15 @@ describe('the dispatch core equals the mock (B3 Task 5)', () => {
   it('tolerance: the last truck within 1,000 kg closes the sub-order', async () => {
     // A second truck takes the rest of both lines but 400 kg: the sub-order closes on approval.
     for (const side of [p.mock, p.api]) {
-      await side.call('POST', '/v1/weighments/sync', { as: 'ravi', body: { deviceId: DEVICE, events: [event(side, 'AT_GATE'), event(side, 'TARE', { tareKg: 12_000 })] } });
+      await side.call('POST', '/v1/weighments/sync', { as: 'rohit', body: { deviceId: DEVICE, events: [event(side, 'AT_GATE'), event(side, 'TARE', { tareKg: 12_000 })] } });
     }
-    const left = (s: Side) => aip(s).lines.map((l) => l.orderedKg);
+    const left = (s: Side) => alp(s).lines.map((l) => l.orderedKg);
     expectSame(
       await syncBoth((s) => [
         event(s, 'GROSS', {
           grossKg: 12_000 + left(s).reduce((n, kg) => n + kg, 0) - 400,
           // Every line of the sub-order loaded in full, but 400 kg short on the first.
-          allocations: aip(s).lines.map((l, i) => ({ orderLineId: l.id, netKg: left(s)[i]! - (i === 0 ? 400 : 0) })),
+          allocations: alp(s).lines.map((l, i) => ({ orderLineId: l.id, netKg: left(s)[i]! - (i === 0 ? 400 : 0) })),
         }),
       ]),
     );
@@ -152,9 +152,9 @@ describe('the dispatch core equals the mock (B3 Task 5)', () => {
 
   it('a gross after the sub-order was short closed is TRUCK_CANCELLED and lands in Needs attention', async () => {
     for (const side of [p.mock, p.api]) {
-      await side.call('POST', '/v1/weighments/sync', { as: 'ravi', body: { deviceId: DEVICE, events: [event(side, 'AT_GATE'), event(side, 'TARE', { tareKg: 12_000 })] } });
-      const res = await side.call('POST', `/v1/sub-orders/${aip(side).id}/short-close`, {
-        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: aip(side).version },
+      await side.call('POST', '/v1/weighments/sync', { as: 'rohit', body: { deviceId: DEVICE, events: [event(side, 'AT_GATE'), event(side, 'TARE', { tareKg: 12_000 })] } });
+      const res = await side.call('POST', `/v1/sub-orders/${alp(side).id}/short-close`, {
+        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: alp(side).version },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
@@ -170,13 +170,13 @@ describe('two approvals at once (B3 Review Focus 1)', () => {
   it('exactly one dispatches: one slip, one earning; the other is NOT_AWAITING_APPROVAL', async () => {
     const api = p.api;
     await api.call('POST', '/v1/weighments/sync', {
-      as: 'ravi',
+      as: 'rohit',
       body: { deviceId: DEVICE, events: [event(api, 'AT_GATE'), event(api, 'TARE', { tareKg: 12_000 }), gross(api)] },
     });
     const [a, b] = await withLockHolder(p.t.ownerDb, async (client, track) => {
       await client.query('select id from orders where id = $1 for update', [o(api).id]);
       const one = track(api.call('POST', `/v1/trucks/${tId(api)}/approve`, { body: { version: 4 } }));
-      const two = track(api.call('POST', `/v1/trucks/${tId(api)}/approve`, { as: 'priya', body: { version: 4 } }));
+      const two = track(api.call('POST', `/v1/trucks/${tId(api)}/approve`, { as: 'pooja', body: { version: 4 } }));
       await waitForLockWaiters(p.t.ownerDb, 2);
       await client.query('commit');
       return Promise.all([one, two]);

@@ -101,14 +101,14 @@ async function verifyAs(mobile: string) {
   return v;
 }
 
-/** Rajesh (owner) invites a number to the sample business, as a supervisor at Siltara. */
-async function inviteAsOwner(mobile: string, name = 'Meera Jain') {
-  const owner = await mock.controls.signInAs(ids.users.rajesh, 'owner-phone');
+/** Rahul (owner) invites a number to the sample business, as a supervisor at Birchwood. */
+async function inviteAsOwner(mobile: string, name = 'Meera Kumar') {
+  const owner = await mock.controls.signInAs(ids.users.rahul, 'owner-phone');
   const res = await mock.transport.request({
     method: 'POST',
     path: '/v1/users',
     headers: { authorization: `Bearer ${owner.accessToken}`, 'idempotency-key': `k-${mobile}` },
-    body: { name, mobile, role: 'supervisor', plantIds: [ids.plants.siltara] },
+    body: { name, mobile, role: 'supervisor', plantIds: [ids.plants.birchwood] },
   });
   expect(res.status).toBe(201);
 }
@@ -143,21 +143,21 @@ describe('New here (48) and Create business (49)', () => {
     audit();
   });
 
-  it('"I run a steel business" → Create business; creating "Jain Steels" lands on Home in it', async () => {
+  it('"I run a steel business" → Create business; creating "Kumar Steels" lands on Home in it', async () => {
     await verifyAs('9899900001');
     await start();
     await fireEvent.press(await screen.findByRole('button', { name: /I run a steel business/ }));
     expect(await screen.findByText('Create your business')).toBeOnTheScreen();
     audit();
-    await fireEvent.changeText(screen.getByLabelText('Your name'), 'Meera Jain');
-    await fireEvent.changeText(screen.getByLabelText('Business group name'), 'Jain Steels');
-    expect(screen.getByText('Jain Steels')).toBeOnTheScreen(); // the preview
+    await fireEvent.changeText(screen.getByLabelText('Your name'), 'Meera Kumar');
+    await fireEvent.changeText(screen.getByLabelText('Business group name'), 'Kumar Steels');
+    expect(screen.getByText('Kumar Steels')).toBeOnTheScreen(); // the preview
     expect(screen.getByText(/You’ll be the Owner/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
     expect(await screen.findByText('home screen')).toBeOnTheScreen();
     expect(useSession.getState().status).toBe('signedIn');
     const me = await api('/v1/me', { schema: meSchema });
-    expect(me).toMatchObject({ role: 'owner', tenant: { name: 'Jain Steels' } });
+    expect(me).toMatchObject({ role: 'owner', tenant: { name: 'Kumar Steels' } });
   });
 
   it('"Check again" asks the server again and shows an invitation that arrived meanwhile', async () => {
@@ -178,10 +178,10 @@ describe('Invitations (50)', () => {
     await verifyAs('9899900002');
     await start();
     expect(await screen.findByText('You’ve been invited')).toBeOnTheScreen();
-    expect(screen.getByText(/Invited by Rajesh Agrawal/)).toBeOnTheScreen();
-    expect(screen.getByText('Weighs trucks at Siltara, no prices')).toBeOnTheScreen();
+    expect(screen.getByText(/Invited by Rahul Mehta/)).toBeOnTheScreen();
+    expect(screen.getByText('Weighs trucks at Birchwood, no prices')).toBeOnTheScreen();
     audit();
-    await fireEvent.press(screen.getByRole('button', { name: /Join Agrawal Group/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /Join Acme Group/ }));
     expect(await screen.findByText('tasks screen')).toBeOnTheScreen();
     expect(useSession.getState()).toMatchObject({ status: 'signedIn', tenantId: SAMPLE_WORLD.tenant.id });
   });
@@ -190,52 +190,52 @@ describe('Invitations (50)', () => {
     await inviteAsOwner('9899900002');
     await verifyAs('9899900002');
     await start();
-    await fireEvent.press(await screen.findByRole('button', { name: /Decline Agrawal Group/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /Decline Acme Group/ }));
     expect(await screen.findByText('You’re new here')).toBeOnTheScreen();
-    expect(screen.queryByText('Agrawal Group')).toBeNull();
+    expect(screen.queryByText('Acme Group')).toBeNull();
   });
 });
 
 describe('Choose business (51) and Switch business', () => {
-  /** Priya: city staff in the sample business, and owner of one she makes a minute later. */
-  async function priyaInTwo() {
-    await verifyAs('9826100013');
+  /** Pooja: city staff in the sample business, and owner of one she makes a minute later. */
+  async function poojaInTwo() {
+    await verifyAs('9100000013');
     clock.advance(MIN);
-    await api('/v1/tenants', { method: 'POST', body: { personName: 'Priya Sharma', tenantName: 'Sharma Traders' } });
+    await api('/v1/tenants', { method: 'POST', body: { personName: 'Pooja Kapoor', tenantName: 'Kapoor Traders' } });
   }
 
   it('two businesses → Choose business, "Last used" on the most recent; choosing one enters it', async () => {
-    await priyaInTwo();
+    await poojaInTwo();
     await useSession.getState().leaveToChooser();
     await start();
     expect(await screen.findByText('Choose a business')).toBeOnTheScreen();
-    expect(screen.getByText('Signed in as +91 98261 00013')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: /Sharma Traders.*Last used/ })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: /^Agrawal Group/ })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /Agrawal Group.*Last used/ })).toBeNull();
+    expect(screen.getByText('Signed in as +91 91000 00013')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /Kapoor Traders.*Last used/ })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Acme Group/ })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Acme Group.*Last used/ })).toBeNull();
     audit();
-    await fireEvent.press(screen.getByRole('button', { name: /^Agrawal Group/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Acme Group/ }));
     expect(await screen.findByText('home screen')).toBeOnTheScreen();
     expect(useSession.getState().tenantId).toBe(SAMPLE_WORLD.tenant.id);
   });
 
   it('Switch business from More changes the business and empties the old one’s cached data', async () => {
-    await priyaInTwo();
+    await poojaInTwo();
     await useSession.getState().chooseTenant(SAMPLE_WORLD.tenant.id);
     client.setQueryData(['orders', 'list', 'cached-for-test'], { items: ['an old order'] });
     await renderRouter(routes, { initialUrl: '/more', wrapper: Providers });
     await fireEvent.press(await screen.findByRole('button', { name: /Switch business/ }));
-    await fireEvent.press(await screen.findByRole('button', { name: /^Sharma Traders/ }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Kapoor Traders/ }));
     await waitFor(() => expect(useSession.getState().tenantId).not.toBe(SAMPLE_WORLD.tenant.id));
     const me = await api('/v1/me', { schema: meSchema });
-    expect(me.tenant.name).toBe('Sharma Traders');
+    expect(me.tenant.name).toBe('Kapoor Traders');
     expect(client.getQueryData(['orders', 'list', 'cached-for-test'])).toBeUndefined();
   });
 });
 
 describe('Profile (supervisors)', () => {
   it('has Switch business too', async () => {
-    const pair = await mock.controls.signInAs(ids.users.ravi, await useSession.getState().ensureDeviceId());
+    const pair = await mock.controls.signInAs(ids.users.rohit, await useSession.getState().ensureDeviceId());
     await useSession.getState().signIn(pair);
     await renderRouter(routes, { initialUrl: '/profile', wrapper: Providers });
     expect(await screen.findByRole('button', { name: /Switch business/ })).toBeOnTheScreen();

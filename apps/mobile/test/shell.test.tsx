@@ -121,12 +121,12 @@ describe('TabBar', () => {
 
 describe('More', () => {
   it('owner: profile card with scope, admin rows, coming-soon masters, sign out', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     await wrap(<MoreScreen />);
-    expect(await screen.findByText('Rajesh Agrawal')).toBeOnTheScreen();
+    expect(await screen.findByText('Rahul Mehta')).toBeOnTheScreen();
     expect(
       // The number is joined with non-breaking spaces so it never wraps mid-number.
-      await screen.findByText('Owner · all 4 units · +91 98261 00012'),
+      await screen.findByText('Owner · all 4 units · +91 91000 00012'),
     ).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Companies & units' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Users & roles' })).toBeEnabled();
@@ -138,26 +138,26 @@ describe('More', () => {
   });
 
   it('city staff: no Companies & units or Users & roles; Settings still there', async () => {
-    await signInAs('9826100013');
+    await signInAs('9100000013');
     await wrap(<MoreScreen />);
-    expect(await screen.findByText('Priya Sharma')).toBeOnTheScreen();
+    expect(await screen.findByText('Pooja Kapoor')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Companies & units' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Users & roles' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Settings' })).toBeOnTheScreen();
   });
 
   it('plant head: no money rows (money is hidden from plant roles)', async () => {
-    await signInAs('9826100018');
+    await signInAs('9100000018');
     await wrap(<MoreScreen />);
-    expect(await screen.findByText('Kiran Rao')).toBeOnTheScreen();
-    expect(await screen.findByText(/Plant head · Aarav · Siltara/)).toBeOnTheScreen();
+    expect(await screen.findByText('Kavya Menon')).toBeOnTheScreen();
+    expect(await screen.findByText(/Plant head · Alpha · Birchwood/)).toBeOnTheScreen();
     expect(screen.queryByText('Broker ledger')).toBeNull();
   });
 });
 
 describe('route guard', () => {
   it('deep link to an admin screen as supervisor redirects to /tasks', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     await wrap(
       <RequireAction action="users.manage">
         <></>
@@ -167,7 +167,7 @@ describe('route guard', () => {
   });
 
   it('owner passes through', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     const { Text } = jest.requireActual('react-native');
     await wrap(
       <RequireAction action="users.manage">
@@ -180,7 +180,7 @@ describe('route guard', () => {
 
 describe('unit basis', () => {
   it('switching to kg re-renders 24180 from "24.180 MT" to "24,180 kg" and PATCHes once; survives restart', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     let setBasis: ((b: 'mt' | 'kg') => Promise<void>) | undefined;
     function Grab() {
       setBasis = useUnitBasis().setBasis;
@@ -202,21 +202,21 @@ describe('unit basis', () => {
   });
 
   it('Profile: supervisor sees plant and the Units control', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     await wrap(<ProfileScreen />);
-    expect(await screen.findByText('Ravi Verma')).toBeOnTheScreen();
-    expect(await screen.findByText(/Aarav · Siltara/)).toBeOnTheScreen();
+    expect(await screen.findByText('Rohit Singh')).toBeOnTheScreen();
+    expect(await screen.findByText(/Alpha · Birchwood/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('radio', { name: 'kg / ₹ per kg' }));
     await waitFor(() => expect(patches).toBe(1));
-    expect(ids.users.ravi).toBeDefined();
+    expect(ids.users.rohit).toBeDefined();
   });
 });
 
 describe('sign-out clears cached data', () => {
   it('the cached profile is removed so the next user never sees it', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     await wrap(<MoreScreen />);
-    await screen.findByText('Rajesh Agrawal');
+    await screen.findByText('Rahul Mehta');
     expect(await AsyncStorage.getItem(ME_CACHE_KEY)).not.toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(async () => expect(await AsyncStorage.getItem(ME_CACHE_KEY)).toBeNull());
@@ -241,7 +241,7 @@ describe('client data follows the person signed in (review #2, #3)', () => {
   }
 
   it('a /v1/me answer that lands after sign-out is not cached', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     const release = gate('/v1/me');
     await wrap(<MoreScreen />);
     await useSession.getState().signOut();
@@ -252,7 +252,7 @@ describe('client data follows the person signed in (review #2, #3)', () => {
   });
 
   it('a unit switch that lands after sign-out does not bring the old profile back', async () => {
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     let setBasis: ((b: 'mt' | 'kg') => Promise<void>) | undefined;
     function Grab() {
       setBasis = useUnitBasis().setBasis;
@@ -270,26 +270,26 @@ describe('client data follows the person signed in (review #2, #3)', () => {
   });
 
   it('signing in as someone else without signing out ("Sign in as") replaces the profile', async () => {
-    await signInAs('9826100012');
+    await signInAs('9100000012');
     await wrap(<MoreScreen />);
-    expect(await screen.findByText('Rajesh Agrawal')).toBeOnTheScreen();
-    await signInAs('9826100014');
-    expect(await screen.findByText('Ravi Verma')).toBeOnTheScreen();
-    expect(screen.queryByText('Rajesh Agrawal')).toBeNull();
+    expect(await screen.findByText('Rahul Mehta')).toBeOnTheScreen();
+    await signInAs('9100000014');
+    expect(await screen.findByText('Rohit Singh')).toBeOnTheScreen();
+    expect(screen.queryByText('Rahul Mehta')).toBeNull();
   });
 
   it('after a fresh sign-in, a cached profile left by someone else is never shown', async () => {
     const stale = {
-      id: ids.users.rajesh,
-      name: 'Rajesh Agrawal',
-      mobile: '+919826100012',
+      id: ids.users.rahul,
+      name: 'Rahul Mehta',
+      mobile: '+919100000012',
       role: 'owner',
       plantIds: [],
       preferences: { unitBasis: 'mt' },
-      tenant: { id: SAMPLE_WORLD.tenant.id, name: 'Agrawal Group' },
+      tenant: { id: SAMPLE_WORLD.tenant.id, name: 'Acme Group' },
     };
     await AsyncStorage.setItem(ME_CACHE_KEY, JSON.stringify(stale));
-    await signInAs('9826100014');
+    await signInAs('9100000014');
     const release = gate('/v1/me'); // the network is slow: the cache gets its chance first
     const seen: string[] = [];
     const { Text } = jest.requireActual('react-native');
@@ -301,7 +301,7 @@ describe('client data follows the person signed in (review #2, #3)', () => {
     await wrap(<Who />);
     await new Promise((r) => setTimeout(r, 50));
     release();
-    expect(await screen.findByText('Ravi Verma')).toBeOnTheScreen();
-    expect(seen).not.toContain('Rajesh Agrawal');
+    expect(await screen.findByText('Rohit Singh')).toBeOnTheScreen();
+    expect(seen).not.toContain('Rahul Mehta');
   });
 });

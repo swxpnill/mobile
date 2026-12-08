@@ -13,8 +13,8 @@ const masters = new Map<Side, Masters>();
 const orders = new Map<Side, Order>();
 const m = (s: Side) => masters.get(s)!;
 const o = (s: Side) => orders.get(s)!;
-const aip = (s: Side) => o(s).subOrders[0]!;
-const krm = (s: Side) => o(s).subOrders[1]!;
+const alp = (s: Side) => o(s).subOrders[0]!;
+const brm = (s: Side) => o(s).subOrders[1]!;
 
 function expectSame([mock, api]: [Res, Res]): void {
   expect(api.status, JSON.stringify(api.body)).toBe(mock.status);
@@ -39,11 +39,11 @@ const assignBody = (s: Side, over: Record<string, unknown> = {}) => ({
   driverName: 'Mahesh',
   driverPhone: '9425210877',
   lrNo: '',
-  plan: [{ orderLineId: aip(s).lines[0]!.id, plannedKg: 10_000 }],
+  plan: [{ orderLineId: alp(s).lines[0]!.id, plannedKg: 10_000 }],
   ...over,
 });
 
-const assignBoth = (over: (s: Side) => Record<string, unknown> = () => ({}), sub = aip) =>
+const assignBoth = (over: (s: Side) => Record<string, unknown> = () => ({}), sub = alp) =>
   p.both('POST', (s) => `/v1/sub-orders/${sub(s).id}/trucks`, (s) => ({ body: assignBody(s, over(s)) }));
 
 describe('assign, edit, cancel equal the mock (B3 Task 4)', () => {
@@ -57,23 +57,23 @@ describe('assign, edit, cancel equal the mock (B3 Task 4)', () => {
 
   it('assign warnings: the same vehicle open elsewhere, and more than is left to assign', async () => {
     await assignBoth();
-    expectSame(await assignBoth((s) => ({ plan: [{ orderLineId: aip(s).lines[0]!.id, plannedKg: 999_000 }] })));
+    expectSame(await assignBoth((s) => ({ plan: [{ orderLineId: alp(s).lines[0]!.id, plannedKg: 999_000 }] })));
   });
 
   it('assign refusals: a line of another sub-order, a foreign plant, an inactive transporter field, no key', async () => {
-    expectSame(await assignBoth((s) => ({ plan: [{ orderLineId: krm(s).lines[0]!.id, plannedKg: 1_000 }] })));
-    expectSame(await assignBoth(() => ({ plantId: SAMPLE_WORLD.ids.plants.borai })));
-    expectSame(await assignBoth(() => ({ transporterId: SAMPLE_WORLD.ids.users.rajesh })));
+    expectSame(await assignBoth((s) => ({ plan: [{ orderLineId: brm(s).lines[0]!.id, plannedKg: 1_000 }] })));
+    expectSame(await assignBoth(() => ({ plantId: SAMPLE_WORLD.ids.plants.ashwood })));
+    expectSame(await assignBoth(() => ({ transporterId: SAMPLE_WORLD.ids.users.rahul })));
     expectSame(
-      await p.both('POST', (s) => `/v1/sub-orders/${aip(s).id}/trucks`, (s) => ({ body: { ...assignBody(s), plan: [] } })),
+      await p.both('POST', (s) => `/v1/sub-orders/${alp(s).id}/trucks`, (s) => ({ body: { ...assignBody(s), plan: [] } })),
     );
   });
 
   it('a plant head may not assign; a truck on a closed sub-order is refused', async () => {
-    expectSame(await p.both('POST', (s) => `/v1/sub-orders/${aip(s).id}/trucks`, (s) => ({ as: 'kiran', body: assignBody(s) })));
+    expectSame(await p.both('POST', (s) => `/v1/sub-orders/${alp(s).id}/trucks`, (s) => ({ as: 'kavya', body: assignBody(s) })));
     for (const side of [p.mock, p.api]) {
-      const res = await side.call('POST', `/v1/sub-orders/${aip(side).id}/short-close`, {
-        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: aip(side).version },
+      const res = await side.call('POST', `/v1/sub-orders/${alp(side).id}/short-close`, {
+        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: alp(side).version },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
@@ -85,7 +85,7 @@ describe('assign, edit, cancel equal the mock (B3 Task 4)', () => {
     const id = (s: Side) => (s === p.mock ? mockT!.id : apiT!.id);
     expectSame(
       await p.both('PATCH', (s) => `/v1/trucks/${id(s)}`, (s) => ({
-        body: { driverName: 'Suresh', lrNo: 'LR-77', plan: [{ orderLineId: aip(s).lines[1]!.id, plannedKg: 999_000 }], version: 1 },
+        body: { driverName: 'Suresh', lrNo: 'LR-77', plan: [{ orderLineId: alp(s).lines[1]!.id, plannedKg: 999_000 }], version: 1 },
       })),
     );
     expectSame(await p.both('PATCH', (s) => `/v1/trucks/${id(s)}`, () => ({ body: { driverName: 'Old', version: 1 } })));
@@ -94,12 +94,12 @@ describe('assign, edit, cancel equal the mock (B3 Task 4)', () => {
       dispatched.set(
         side,
         await side.addTruck({
-          subOrderId: aip(side).id,
+          subOrderId: alp(side).id,
           state: 'dispatched',
           vehicleNo: 'CG 07 BR 8810',
           tareKg: 12_000,
-          plan: [{ orderLineId: aip(side).lines[0]!.id, plannedKg: 5_000 }],
-          allocations: [{ orderLineId: aip(side).lines[0]!.id, netKg: 5_010 }],
+          plan: [{ orderLineId: alp(side).lines[0]!.id, plannedKg: 5_000 }],
+          allocations: [{ orderLineId: alp(side).lines[0]!.id, netKg: 5_010 }],
         }),
       );
     }
@@ -121,7 +121,7 @@ describe('assign, edit, cancel equal the mock (B3 Task 4)', () => {
 describe('races (B3 Review Focus 4)', () => {
   it('an assignment racing a short close of the same sub-order never leaves a truck on a closed line', async () => {
     const api = p.api;
-    const sub = aip(api);
+    const sub = alp(api);
     const results = await withLockHolder(p.t.ownerDb, async (client, track) => {
       // Hold the order row: both requests queue behind it, then go in whatever order Postgres picks.
       await client.query('select id from orders where id = $1 for update', [o(api).id]);
@@ -139,11 +139,11 @@ describe('races (B3 Review Focus 4)', () => {
     expect([200, 201, 409]).toContain(assigned.status);
     expect([200, 409]).toContain(closed.status);
     const order = (await api.call('GET', `/v1/orders/${o(api).id}`)).body as Order;
-    const aipNow = order.subOrders[0]!;
-    if (aipNow.closeKind !== null) {
+    const alpNow = order.subOrders[0]!;
+    if (alpNow.closeKind !== null) {
       // Closed: no truck of it may still be open.
       const board = (await api.call('GET', '/v1/dispatch?state=open')).body as { items: Truck[] };
-      expect(board.items.filter((t) => t.subOrderId === aipNow.id)).toEqual([]);
+      expect(board.items.filter((t) => t.subOrderId === alpNow.id)).toEqual([]);
     }
   });
 });

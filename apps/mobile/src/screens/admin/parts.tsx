@@ -175,7 +175,7 @@ export function AccessFields({
   );
 }
 
-/** "Deepak will be able to ✓ … ✕ …" from the shared policy text. */
+/** "Dinesh will be able to ✓ … ✕ …" from the shared policy text. */
 export function PermissionPreview({
   role,
   name,

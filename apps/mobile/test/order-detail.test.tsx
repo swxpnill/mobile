@@ -72,7 +72,7 @@ beforeEach(async () => {
   setTransport(null);
   setMockApi(mock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -84,7 +84,7 @@ describe('OrderDetailScreen', () => {
   it('SO-2611-0141: status, customer, dispatched card, lines with pending, the loading truck, the one to approve', async () => {
     const o = await orderNo('SO-2611-0141');
     await wrap(<OrderDetailScreen id={o.id} />);
-    expect(await screen.findByText('Patel Infra Projects')).toBeOnTheScreen();
+    expect(await screen.findByText('Pandey Infra Projects')).toBeOnTheScreen();
     expect(screen.getByText('Partly dispatched')).toBeOnTheScreen();
     expect(screen.getByLabelText('Dispatched 72.400 of 120.000 MT')).toBeOnTheScreen();
     expect(screen.getByLabelText('Pending, 47.600 MT')).toBeOnTheScreen();
@@ -135,7 +135,7 @@ describe('OrderDetailScreen', () => {
   });
 
   it('city staff: no Delete forever and no Reopen', async () => {
-    await signIn(ids.users.priya);
+    await signIn(ids.users.pooja);
     client.clear();
     const o = await orderNo('SO-2610-0136'); // short closed
     await wrap(<OrderDetailScreen id={o.id} />);
@@ -147,24 +147,24 @@ describe('OrderDetailScreen', () => {
   });
 
   it('plant head: only their sub-order, no money, no actions', async () => {
-    await signIn(ids.users.kiran);
+    await signIn(ids.users.kavya);
     client.clear();
     const o = await orderNo('SO-2611-0142');
     await wrap(<OrderDetailScreen id={o.id} />);
-    expect(await screen.findByText('Aarav Ispat Pvt Ltd')).toBeOnTheScreen();
-    expect(screen.queryByText('Kalinga Rolling Mills')).toBeNull();
+    expect(await screen.findByText('Alpha Ispat Pvt Ltd')).toBeOnTheScreen();
+    expect(screen.queryByText('Beta Rolling Mills')).toBeNull();
     expect(screen.queryAllByText(/₹/)).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Short close' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 
-  it('move 10 MT of the AIP 16 mm · 12 m line to Kalinga (the 12 mm · 12 m line is planned on CG 04 MK 2291)', async () => {
+  it('move 10 MT of the ALP 16 mm · 12 m line to Beta (the 12 mm · 12 m line is planned on CG 04 MK 2291)', async () => {
     const o = await orderNo('SO-2611-0142');
     await wrap(<OrderDetailScreen id={o.id} />);
     await fireEvent.press(await screen.findByRole('button', { name: 'More actions' }));
     await fireEvent.press(await screen.findByRole('button', { name: /^Move quantity/ }));
-    await fireEvent.press(await screen.findByRole('radio', { name: /^AIP · TMT Fe500D · 16 mm · 12 m/ }));
-    await fireEvent.press(screen.getByRole('radio', { name: /^Kalinga Rolling Mills/ }));
+    await fireEvent.press(await screen.findByRole('radio', { name: /^ALP · TMT Fe500D · 16 mm · 12 m/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /^Beta Rolling Mills/ }));
     await fireEvent.changeText(screen.getByLabelText('Quantity to move'), '10');
     await fireEvent.press(screen.getByRole('button', { name: 'Move 10.000 MT' }));
     await waitFor(async () => {
@@ -197,11 +197,11 @@ describe('OrderDetailScreen: Request vehicle (canvas 04)', () => {
   });
 
   it('plant head sees neither button', async () => {
-    await signIn(ids.users.kiran);
+    await signIn(ids.users.kavya);
     client.clear();
     const o = await orderNo('SO-2611-0142');
     await wrap(<OrderDetailScreen id={o.id} />);
-    expect(await screen.findByText('Aarav Ispat Pvt Ltd')).toBeOnTheScreen();
+    expect(await screen.findByText('Alpha Ispat Pvt Ltd')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Request vehicle' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Assign vehicle' })).toBeNull();
   });
@@ -209,13 +209,13 @@ describe('OrderDetailScreen: Request vehicle (canvas 04)', () => {
   it('plant head: the note is plain text (not a button), trimmed to their sub-order', async () => {
     const o = await orderNo('SO-2611-0142');
     const seeded = o.vehicleRequests[0]!;
-    const aip = o.subOrders.find((s) => s.companyCode === 'AIP')!;
+    const alp = o.subOrders.find((s) => s.companyCode === 'ALP')!;
     await api(`/v1/orders/${o.id}/vehicle-requests`, {
       method: 'POST',
       idempotencyKey: 'rv-ph-1',
-      body: { partyId: seeded.partyId, contactName: seeded.contactName, number: seeded.number, channel: 'call', lines: [{ orderLineId: aip.lines[0]!.id, kg: 5_000 }], totalKg: 5_000 },
+      body: { partyId: seeded.partyId, contactName: seeded.contactName, number: seeded.number, channel: 'call', lines: [{ orderLineId: alp.lines[0]!.id, kg: 5_000 }], totalKg: 5_000 },
     });
-    await signIn(ids.users.kiran);
+    await signIn(ids.users.kavya);
     client.clear();
     await wrap(<OrderDetailScreen id={o.id} />);
     expect(await screen.findByLabelText(/^Vehicle requested · 5\.000 MT/)).toBeOnTheScreen();
@@ -265,7 +265,7 @@ describe('OrderDetailScreen: Request vehicle (canvas 04)', () => {
   it('a request still waiting on the phone is the newest note, "waiting to send", with the older one counted', async () => {
     const o = await orderNo('SO-2611-0142');
     const seeded = o.vehicleRequests[0]!;
-    await enqueueVehicleRequest(ids.users.rajesh, {
+    await enqueueVehicleRequest(ids.users.rahul, {
       orderId: o.id,
       key: 'queued-1',
       queuedAt: new Date(NOW).toISOString(),
@@ -295,13 +295,13 @@ describe('OrderDetailScreen: Request vehicle (canvas 04)', () => {
 
 describe('noteRequests', () => {
   it('a request still on the phone is by the signed-in person, not the order\'s creator', async () => {
-    await signIn(ids.users.priya);
+    await signIn(ids.users.pooja);
     const o = await orderNo('SO-2611-0142');
-    expect(o.createdBy.id).not.toBe(ids.users.priya);
+    expect(o.createdBy.id).not.toBe(ids.users.pooja);
     const seeded = o.vehicleRequests[0]!;
     const queued = { partyId: seeded.partyId, contactName: seeded.contactName, number: seeded.number, channel: 'call' as const, lines: [{ orderLineId: seeded.lines[0]!.orderLineId, kg: 1_000 }], totalKg: 1_000, queuedAt: new Date(NOW).toISOString(), key: 'q-1' };
-    const [newest] = noteRequests(o, [queued], { id: ids.users.priya, name: 'Priya Sharma' });
-    expect(newest).toMatchObject({ waiting: true, request: { id: 'queued-q-1', requestedBy: { id: ids.users.priya, name: 'Priya Sharma' } } });
+    const [newest] = noteRequests(o, [queued], { id: ids.users.pooja, name: 'Pooja Kapoor' });
+    expect(newest).toMatchObject({ waiting: true, request: { id: 'queued-q-1', requestedBy: { id: ids.users.pooja, name: 'Pooja Kapoor' } } });
   });
 });
 
@@ -309,8 +309,8 @@ describe('shareText', () => {
   it('uses the business unit for outside parties (MT), whatever the sender reads in', async () => {
     const o = await orderNo('SO-2611-0141');
     const text = shareText(o, 'mt');
-    expect(text).toContain('Order SO-2611-0141 · Patel Infra Projects');
-    expect(text).toContain('Kalinga Rolling Mills (SO-2611-0141-A)');
+    expect(text).toContain('Order SO-2611-0141 · Pandey Infra Projects');
+    expect(text).toContain('Beta Rolling Mills (SO-2611-0141-A)');
     expect(text).toContain('TMT Fe500D · 16 mm · 12 m: 28.400 of 40.000 MT dispatched, 11.600 pending');
     expect(text).toContain('Pending 47.600 MT');
     expect(shareText(o, 'kg')).toContain('Pending 47,600 kg');

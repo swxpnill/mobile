@@ -33,24 +33,24 @@ it('redacts money keys for plant roles (also on idempotent replay) and maps thro
       headers: { authorization: `Bearer ${tok(userId)}`, 'idempotency-key': key },
     });
 
-  const sup = await post(SAMPLE_WORLD.ids.users.ravi, 'a');
+  const sup = await post(SAMPLE_WORLD.ids.users.rohit, 'a');
   expect(sup.body).toEqual({ id: 'o1', qty: 5, nested: [{ x: 1 }] });
-  expect((await post(SAMPLE_WORLD.ids.users.ravi, 'a')).body).toEqual({
+  expect((await post(SAMPLE_WORLD.ids.users.rohit, 'a')).body).toEqual({
     id: 'o1',
     qty: 5,
     nested: [{ x: 1 }],
   });
-  expect((await post(SAMPLE_WORLD.ids.users.kiran, 'b')).body).toEqual({
+  expect((await post(SAMPLE_WORLD.ids.users.kavya, 'b')).body).toEqual({
     id: 'o1',
     qty: 5,
     nested: [{ x: 1 }],
   });
-  expect((await post(SAMPLE_WORLD.ids.users.rajesh, 'c')).body).toEqual(payload);
+  expect((await post(SAMPLE_WORLD.ids.users.rahul, 'c')).body).toEqual(payload);
 
   const boom = await handle({
     method: 'GET',
     path: '/v1/boom',
-    headers: { authorization: `Bearer ${tok(SAMPLE_WORLD.ids.users.rajesh)}` },
+    headers: { authorization: `Bearer ${tok(SAMPLE_WORLD.ids.users.rahul)}` },
   });
   expect(boom.status).toBe(500);
   expect(boom.body).toMatchObject({ code: 'INTERNAL' });
@@ -74,7 +74,7 @@ describe('pipeline order: auth → policy → validation', () => {
 
   it('supervisor + invalid body on an owner-only route → 403 FORBIDDEN', async () => {
     const api = await createMockApi({ clock: createFakeClock(start) });
-    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.ravi, 'd');
+    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rohit, 'd');
     const res = await api.transport.request({
       method: 'POST',
       path: '/v1/companies',
@@ -124,7 +124,7 @@ describe('transactional routes', () => {
       }),
     ]);
     const { handle } = createPipeline({ router, store, clock });
-    const auth = { authorization: `Bearer ${issueTokensForUser(store.state, SAMPLE_WORLD.ids.users.rajesh, 'd', clock.now()).accessToken}` };
+    const auth = { authorization: `Bearer ${issueTokensForUser(store.state, SAMPLE_WORLD.ids.users.rahul, 'd', clock.now()).accessToken}` };
     const name = store.state.parties[0]!.name;
 
     expect((await handle({ method: 'POST', path: '/v1/tx', headers: auth })).status).toBe(500);

@@ -32,7 +32,7 @@ import {
 import * as Toast from '../src/ui/Toast';
 
 const { ids } = SAMPLE_WORLD;
-const RAJESH = ids.users.rajesh;
+const RAHUL = ids.users.rahul;
 let mock: MockApi;
 let client: QueryClient;
 
@@ -54,7 +54,7 @@ async function pickOrder(kg = 1_000): Promise<{ order: Order; body: VehicleReque
         body: {
           partyId: party.id,
           contactName: party.name,
-          number: '+919826100501',
+          number: '+919100000501',
           channel: 'whatsapp',
           lines: [{ orderLineId: line.id, kg }],
           totalKg: kg,
@@ -80,7 +80,7 @@ beforeEach(async () => {
   setMockApi(mock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   const deviceId = await useSession.getState().ensureDeviceId();
-  await useSession.getState().signIn(await mock.controls.signInAs(RAJESH, deviceId));
+  await useSession.getState().signIn(await mock.controls.signInAs(RAHUL, deviceId));
 });
 
 afterEach(() => {
@@ -103,7 +103,7 @@ describe('useRequestVehicle', () => {
     expect(outcome).toBe('sent');
     await waitFor(() => expect(result.current.order.data?.vehicleRequests.map((r) => r.totalKg)).toContain(body.totalKg));
     await waitFor(() => expect(result.current.activity.data?.filter((e) => e.action === 'order.vehicle_requested')).toHaveLength(1));
-    expect(await readVehicleRequestQueue(RAJESH)).toEqual([]);
+    expect(await readVehicleRequestQueue(RAHUL)).toEqual([]);
   });
 
   it('Offline: send gives "queued" with the request shown at once; back online, a flush records exactly one with the same key', async () => {
@@ -125,7 +125,7 @@ describe('useRequestVehicle', () => {
     );
     await waitFor(() => expect(result.current.queued).toHaveLength(1));
     expect(result.current.queued[0]).toMatchObject({ ...body, queuedAt: expect.any(String), key: expect.any(String) });
-    const [stored] = await readVehicleRequestQueue(RAJESH);
+    const [stored] = await readVehicleRequestQueue(RAHUL);
     expect(stored!.key).toBe(result.current.queued[0]!.key);
 
     mock.controls.setOffline(false);
@@ -133,7 +133,7 @@ describe('useRequestVehicle', () => {
     const keys: string[] = [];
     let sent = -1;
     await act(async () => {
-      sent = await flushVehicleRequests(RAJESH, (item) => {
+      sent = await flushVehicleRequests(RAHUL, (item) => {
         keys.push(item.key);
         return postOf(item);
       });
@@ -159,11 +159,11 @@ describe('useRequestVehicle', () => {
     mock.controls.setOffline(false);
     let sent = -1;
     await act(async () => {
-      sent = await flushQueuedVehicleRequests(client, RAJESH);
+      sent = await flushQueuedVehicleRequests(client, RAHUL);
     });
     expect(sent).toBe(1);
     expect(await activityOf(order.id)).toHaveLength(1);
-    expect(await readVehicleRequestQueue(RAJESH)).toEqual([]);
+    expect(await readVehicleRequestQueue(RAHUL)).toEqual([]);
   });
 });
 
@@ -178,7 +178,7 @@ describe('Ruling 5: when the queue is sent', () => {
       outcome = await result.current.vr.send(body);
     });
     expect(outcome).toBe('queued');
-    expect(await readVehicleRequestQueue(RAJESH)).toHaveLength(1);
+    expect(await readVehicleRequestQueue(RAHUL)).toHaveLength(1);
     expect(await activityOf(order.id)).toHaveLength(0);
   });
 
@@ -207,7 +207,7 @@ describe('Ruling 5: when the queue is sent', () => {
     } finally {
       jest.useRealTimers();
     }
-    await waitFor(async () => expect(await readVehicleRequestQueue(RAJESH)).toEqual([]));
+    await waitFor(async () => expect(await readVehicleRequestQueue(RAHUL)).toEqual([]));
     expect(await activityOf(order.id)).toHaveLength(1);
   });
 });
@@ -223,16 +223,16 @@ describe('corrupt local data', () => {
       outcome = await result.current.send(body);
     });
     expect(outcome).toBe('queued');
-    expect(await readVehicleRequestQueue(RAJESH)).toHaveLength(1);
+    expect(await readVehicleRequestQueue(RAHUL)).toHaveLength(1);
   });
 
   it('a queue that is not JSON is read as empty and a new request can still be saved', async () => {
     const { order, body } = await pickOrder();
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    await AsyncStorage.setItem(vehicleRequestQueueKey(RAJESH), '[{oops');
-    expect(await readVehicleRequestQueue(RAJESH)).toEqual([]);
-    await enqueueVehicleRequest(RAJESH, { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' });
-    expect((await readVehicleRequestQueue(RAJESH)).map((i) => i.key)).toEqual(['k1']);
+    await AsyncStorage.setItem(vehicleRequestQueueKey(RAHUL), '[{oops');
+    expect(await readVehicleRequestQueue(RAHUL)).toEqual([]);
+    await enqueueVehicleRequest(RAHUL, { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' });
+    expect((await readVehicleRequestQueue(RAHUL)).map((i) => i.key)).toEqual(['k1']);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
@@ -241,9 +241,9 @@ describe('corrupt local data', () => {
     const { order, body } = await pickOrder();
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const good = (key: string) => ({ orderId: order.id, body, key, queuedAt: '2026-11-03T04:30:00.000Z' });
-    await AsyncStorage.setItem(vehicleRequestQueueKey(RAJESH), JSON.stringify([good('k1'), { junk: true }, 7, good('k2')]));
-    expect((await readVehicleRequestQueue(RAJESH)).map((i) => i.key)).toEqual(['k1', 'k2']);
-    expect((await readVehicleRequestQueue(RAJESH)).map((i) => i.key)).toEqual(['k1', 'k2']);
+    await AsyncStorage.setItem(vehicleRequestQueueKey(RAHUL), JSON.stringify([good('k1'), { junk: true }, 7, good('k2')]));
+    expect((await readVehicleRequestQueue(RAHUL)).map((i) => i.key)).toEqual(['k1', 'k2']);
+    expect((await readVehicleRequestQueue(RAHUL)).map((i) => i.key)).toEqual(['k1', 'k2']);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
@@ -254,30 +254,30 @@ describe('the offline queue', () => {
     const { order, body } = await pickOrder();
     const tooMuch: VehicleRequestBody = { ...body, lines: [{ orderLineId: body.lines[0]!.orderLineId, kg: 900_000_000 }], totalKg: 900_000_000 };
     const toast = jest.spyOn(Toast, 'showToast');
-    await enqueueVehicleRequest(RAJESH, { orderId: order.id, body: tooMuch, key: 'k-bad', queuedAt: '2026-11-03T04:30:00.000Z' });
-    await enqueueVehicleRequest(RAJESH, { orderId: order.id, body, key: 'k-good', queuedAt: '2026-11-03T04:31:00.000Z' });
-    const sent = await flushVehicleRequests(RAJESH, postOf);
+    await enqueueVehicleRequest(RAHUL, { orderId: order.id, body: tooMuch, key: 'k-bad', queuedAt: '2026-11-03T04:30:00.000Z' });
+    await enqueueVehicleRequest(RAHUL, { orderId: order.id, body, key: 'k-good', queuedAt: '2026-11-03T04:31:00.000Z' });
+    const sent = await flushVehicleRequests(RAHUL, postOf);
     expect(sent).toBe(1);
-    expect(await readVehicleRequestQueue(RAJESH)).toEqual([]);
+    expect(await readVehicleRequestQueue(RAHUL)).toEqual([]);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't record the vehicle request: .+/));
     expect(await activityOf(order.id)).toHaveLength(1);
   });
 
   it('a network failure keeps the item and everything behind it, in order', async () => {
     const { order, body } = await pickOrder();
-    await enqueueVehicleRequest(RAJESH, { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' });
-    await enqueueVehicleRequest(RAJESH, { orderId: order.id, body, key: 'k2', queuedAt: '2026-11-03T04:31:00.000Z' });
+    await enqueueVehicleRequest(RAHUL, { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' });
+    await enqueueVehicleRequest(RAHUL, { orderId: order.id, body, key: 'k2', queuedAt: '2026-11-03T04:31:00.000Z' });
     mock.controls.setOffline(true);
-    const sent = await flushVehicleRequests(RAJESH, postOf);
+    const sent = await flushVehicleRequests(RAHUL, postOf);
     expect(sent).toBe(0);
-    expect((await readVehicleRequestQueue(RAJESH)).map((i) => i.key)).toEqual(['k1', 'k2']);
+    expect((await readVehicleRequestQueue(RAHUL)).map((i) => i.key)).toEqual(['k1', 'k2']);
   });
 
   it('is kept per person: another person never sees or sends it', async () => {
     const { order, body } = await pickOrder();
-    await enqueueVehicleRequest(RAJESH, { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' });
-    expect(await readVehicleRequestQueue(ids.users.priya)).toEqual([]);
-    expect(await AsyncStorage.getItem(`tonnage-vehicle-requests-${RAJESH}`)).toContain('k1');
+    await enqueueVehicleRequest(RAHUL, { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' });
+    expect(await readVehicleRequestQueue(ids.users.pooja)).toEqual([]);
+    expect(await AsyncStorage.getItem(`tonnage-vehicle-requests-${RAHUL}`)).toContain('k1');
   });
 });
 
@@ -295,9 +295,9 @@ describe('refused queued items and the cache', () => {
     expect(phantom()).toHaveLength(1);
     mock.controls.setOffline(false);
     await act(async () => {
-      await flushQueuedVehicleRequests(client, RAJESH);
+      await flushQueuedVehicleRequests(client, RAHUL);
     });
-    expect(await readVehicleRequestQueue(RAJESH)).toEqual([]);
+    expect(await readVehicleRequestQueue(RAHUL)).toEqual([]);
     expect(phantom()).toEqual([]);
   });
 
@@ -312,17 +312,17 @@ describe('refused queued items and the cache', () => {
       outcome = await result.current.send(body);
     });
     expect(outcome).toBe('queued');
-    expect(await readVehicleRequestQueue(RAJESH)).toHaveLength(1);
+    expect(await readVehicleRequestQueue(RAHUL)).toHaveLength(1);
   });
 
   it("clearAllVehicleRequestQueues empties every person's queue", async () => {
     const { order, body } = await pickOrder();
     const item = { orderId: order.id, body, key: 'k1', queuedAt: '2026-11-03T04:30:00.000Z' };
-    await enqueueVehicleRequest(RAJESH, item);
-    await enqueueVehicleRequest(ids.users.priya, { ...item, key: 'k2' });
+    await enqueueVehicleRequest(RAHUL, item);
+    await enqueueVehicleRequest(ids.users.pooja, { ...item, key: 'k2' });
     await clearAllVehicleRequestQueues();
-    expect(await readVehicleRequestQueue(RAJESH)).toEqual([]);
-    expect(await readVehicleRequestQueue(ids.users.priya)).toEqual([]);
+    expect(await readVehicleRequestQueue(RAHUL)).toEqual([]);
+    expect(await readVehicleRequestQueue(ids.users.pooja)).toEqual([]);
     expect((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('tonnage-vehicle-requests-'))).toEqual([]);
   });
 });

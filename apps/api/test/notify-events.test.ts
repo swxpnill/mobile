@@ -10,18 +10,18 @@ afterEach(closeTestApps);
 
 /** B4 Task 3: the rows every order and dispatch write leaves, per person, equal the mock's. */
 
-const PEOPLE: Person[] = ['rajesh', 'priya', 'amit', 'kiran', 'ravi', 'sanjay', 'mohan'];
+const PEOPLE: Person[] = ['rahul', 'pooja', 'anil', 'kavya', 'rohit', 'sameer', 'manav'];
 const U = SAMPLE_WORLD.ids.users;
 
 let p: Parity;
 const masters = new Map<Side, Masters>();
 const orders = new Map<Side, Order>();
-const aipTruck = new Map<Side, Truck>();
-const krmTruck = new Map<Side, Truck>();
+const alpTruck = new Map<Side, Truck>();
+const brmTruck = new Map<Side, Truck>();
 const m = (s: Side) => masters.get(s)!;
 const o = (s: Side) => orders.get(s)!;
-const aip = (s: Side) => o(s).subOrders[0]!;
-const krm = (s: Side) => o(s).subOrders[1]!;
+const alp = (s: Side) => o(s).subOrders[0]!;
+const brm = (s: Side) => o(s).subOrders[1]!;
 
 const ev = { atGate: uuidv7(), tare: uuidv7(), gross: uuidv7(), refused: uuidv7() };
 const at = () => new Date(p.clock.now()).toISOString();
@@ -65,8 +65,8 @@ beforeEach(async () => {
   p = await buildParity();
   masters.clear();
   orders.clear();
-  aipTruck.clear();
-  krmTruck.clear();
+  alpTruck.clear();
+  brmTruck.clear();
   for (const side of [p.mock, p.api]) masters.set(side, await createMasters(side));
   for (const side of [p.mock, p.api]) {
     const res = await side.call('POST', '/v1/orders', { body: canvasOrder(m(side)) });
@@ -78,23 +78,23 @@ beforeEach(async () => {
 async function assignBoth(): Promise<void> {
   for (const side of [p.mock, p.api]) {
     p.clock.advance(1_000);
-    const a = await side.call('POST', `/v1/sub-orders/${aip(side).id}/trucks`, { body: truckBody(side, aip(side), 'CG 04 MK 2291') });
+    const a = await side.call('POST', `/v1/sub-orders/${alp(side).id}/trucks`, { body: truckBody(side, alp(side), 'CG 04 MK 2291') });
     expect(a.status, JSON.stringify(a.body)).toBe(201);
-    aipTruck.set(side, a.body as Truck);
-    const k = await side.call('POST', `/v1/sub-orders/${krm(side).id}/trucks`, { body: truckBody(side, krm(side), 'CG 07 AB 1100') });
+    alpTruck.set(side, a.body as Truck);
+    const k = await side.call('POST', `/v1/sub-orders/${brm(side).id}/trucks`, { body: truckBody(side, brm(side), 'CG 07 AB 1100') });
     expect(k.status, JSON.stringify(k.body)).toBe(201);
-    krmTruck.set(side, k.body as Truck);
+    brmTruck.set(side, k.body as Truck);
   }
 }
 
 /** Arrived, tare, then product weights 2,000 kg over the first line's order (over tolerance). */
 async function weighBoth(): Promise<void> {
   for (const side of [p.mock, p.api]) {
-    const t = aipTruck.get(side)!;
-    const sub = aip(side);
+    const t = alpTruck.get(side)!;
+    const sub = alp(side);
     const over = sub.lines[0]!.orderedKg + 2_000;
     const base = { truckId: t.id, capturedAtDevice: at() };
-    const res = await sync(side, 'ravi', 'device-ravi-0001', [
+    const res = await sync(side, 'rohit', 'device-rohit-0001', [
       { ...base, eventId: ev.atGate, deviceSeq: 1, type: 'AT_GATE' },
       { ...base, eventId: ev.tare, deviceSeq: 2, type: 'TARE', tareKg: 12_000 },
       { ...base, eventId: ev.gross, deviceSeq: 3, type: 'GROSS', grossKg: 12_000 + over, allocations: [{ orderLineId: sub.lines[0]!.id, netKg: over }] },
@@ -105,9 +105,9 @@ async function weighBoth(): Promise<void> {
 }
 
 async function approve(side: Side): Promise<{ status: number; body: unknown }> {
-  const t = aipTruck.get(side)!;
+  const t = alpTruck.get(side)!;
   const cur = await side.call('GET', `/v1/trucks/${t.id}`);
-  return side.call('POST', `/v1/trucks/${t.id}/approve`, { as: 'priya', body: { version: (cur.body as Truck).version } });
+  return side.call('POST', `/v1/trucks/${t.id}/approve`, { as: 'pooja', body: { version: (cur.body as Truck).version } });
 }
 
 describe('notifications for order and dispatch writes equal the mock (B4 Task 3)', () => {
@@ -119,18 +119,18 @@ describe('notifications for order and dispatch writes equal the mock (B4 Task 3)
     for (const side of [p.mock, p.api]) expect((await approve(side)).status).toBe(200);
     p.clock.advance(60_000);
     for (const side of [p.mock, p.api]) {
-      const sub = krm(side);
+      const sub = brm(side);
       // City staff close it, so the order's creator (the owner) is told.
       const res = await side.call('POST', `/v1/sub-orders/${sub.id}/short-close`, {
-        as: 'priya',
+        as: 'pooja',
         body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: sub.version },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
     p.clock.advance(60_000);
     for (const side of [p.mock, p.api]) {
-      const t = krmTruck.get(side)!;
-      const res = await sync(side, 'sanjay', 'device-sanjay-0001', [
+      const t = brmTruck.get(side)!;
+      const res = await sync(side, 'sameer', 'device-sameer-0001', [
         { eventId: ev.refused, truckId: t.id, deviceSeq: 1, capturedAtDevice: at(), type: 'TARE', tareKg: 11_000 },
       ]);
       expect((res.body as { results: { status: string }[] }).results[0]!.status).toBe('rejected');
@@ -153,9 +153,9 @@ describe('notifications for order and dispatch writes equal the mock (B4 Task 3)
     await weighBoth();
     expect((await approve(p.api)).status).toBe(200);
     const before = await counts();
-    const t = aipTruck.get(p.api)!;
+    const t = alpTruck.get(p.api)!;
     const cur = await p.api.call('GET', `/v1/trucks/${t.id}`);
-    const again = await p.api.call('POST', `/v1/trucks/${t.id}/approve`, { as: 'priya', body: { version: (cur.body as Truck).version } });
+    const again = await p.api.call('POST', `/v1/trucks/${t.id}/approve`, { as: 'pooja', body: { version: (cur.body as Truck).version } });
     expect(again.status).toBe(409);
     expect((again.body as { code: string }).code).toBe('NOT_AWAITING_APPROVAL');
     expect(await counts()).toEqual(before);
@@ -163,11 +163,11 @@ describe('notifications for order and dispatch writes equal the mock (B4 Task 3)
 
   it('Review Focus 1: a GROSS refused as TRUCK_CANCELLED adds exactly one rejection.created row, for the owner', async () => {
     await assignBoth();
-    const t = krmTruck.get(p.api)!;
+    const t = brmTruck.get(p.api)!;
     const cancel = await p.api.call('POST', `/v1/trucks/${t.id}/cancel`, { body: { reason: 'Vehicle did not arrive', note: '', version: t.version } });
     expect(cancel.status, JSON.stringify(cancel.body)).toBe(200);
     const before = await p.t.ownerDb.$client.query(`select count(*)::int as n from notifications`);
-    const res = await sync(p.api, 'sanjay', 'device-sanjay-0001', [
+    const res = await sync(p.api, 'sameer', 'device-sameer-0001', [
       {
         eventId: uuidv7(),
         truckId: t.id,
@@ -175,13 +175,13 @@ describe('notifications for order and dispatch writes equal the mock (B4 Task 3)
         capturedAtDevice: at(),
         type: 'GROSS',
         grossKg: 20_000,
-        allocations: [{ orderLineId: krm(p.api).lines[0]!.id, netKg: 8_000 }],
+        allocations: [{ orderLineId: brm(p.api).lines[0]!.id, netKg: 8_000 }],
       },
     ]);
     expect((res.body as { results: { status: string; code?: string }[] }).results[0]).toMatchObject({ status: 'rejected', code: 'TRUCK_CANCELLED' });
     const after = await p.t.ownerDb.$client.query(`select user_id, kind from notifications order by created_at desc, id desc`);
     expect(after.rows.length - before.rows[0].n).toBe(1);
-    expect(after.rows[0]).toEqual({ user_id: U.rajesh, kind: 'rejection.created' });
+    expect(after.rows[0]).toEqual({ user_id: U.rahul, kind: 'rejection.created' });
   });
 
   it('hard delete leaves no notification and no unsent outbox row for the order', async () => {

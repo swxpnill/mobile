@@ -111,7 +111,7 @@ describe('I3: small fixed-height elements do not clip at large system font sizes
     await render(
       <ThemeProvider>
         <Badge kind="ok">Completed</Badge>
-        <UnitTag code="AIP" slot={0} />
+        <UnitTag code="ALP" slot={0} />
         <SegmentedControl
           options={[{ value: 'a', label: 'Alpha' }]}
           value="a"
@@ -119,7 +119,7 @@ describe('I3: small fixed-height elements do not clip at large system font sizes
         />
       </ThemeProvider>,
     );
-    for (const label of ['Completed', 'AIP', 'Alpha']) {
+    for (const label of ['Completed', 'ALP', 'Alpha']) {
       const text = await screen.findByText(label);
       expect(text.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.3);
     }

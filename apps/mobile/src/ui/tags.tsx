@@ -43,7 +43,7 @@ export function Badge({
   );
 }
 
-/** Company code tag (AIP, VSL…). `slot` = the company's index in the code-sorted list. */
+/** Company code tag (ALP, GSL…). `slot` = the company's index in the code-sorted list. */
 export function UnitTag({ code, slot }: { code: string; slot: number }) {
   const { scheme } = useTheme();
   const c = unitTagColors(slot, scheme);

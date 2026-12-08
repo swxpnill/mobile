@@ -1,7 +1,7 @@
 import type { Home, Order } from '@tonnage/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeTestApps } from './helpers.ts';
-import { COMPANY, canvasOrder, createMasters, krmOrder, type Masters } from './support/masters.ts';
+import { COMPANY, canvasOrder, createMasters, brmOrder, type Masters } from './support/masters.ts';
 import { normaliseIds } from './support/normalise.ts';
 import { buildParity, type Parity, type Person, type Res, type Side } from './support/parity.ts';
 
@@ -43,34 +43,34 @@ describe('Home equals the mock', () => {
   it('per-company pending, booked today, in plant, for the owner, city staff and every unit filter', async () => {
     await setup();
     const canvas = await book(canvasOrder);
-    await book(krmOrder);
+    await book(brmOrder);
     for (const s of [p.mock, p.api]) {
-      const [aip, krm] = canvas.get(s)?.subOrders ?? [];
-      if (!aip || !krm) throw new Error('two sub-orders expected');
+      const [alp, brm] = canvas.get(s)?.subOrders ?? [];
+      if (!alp || !brm) throw new Error('two sub-orders expected');
       await s.addTruck({
-        subOrderId: krm.id,
+        subOrderId: brm.id,
         state: 'dispatched',
         vehicleNo: 'CG 07 BR 8810',
         tareKg: 12_000,
-        plan: [{ orderLineId: krm.lines[0]!.id, plannedKg: 25_000 }],
-        allocations: [{ orderLineId: krm.lines[0]!.id, netKg: 24_800 }],
+        plan: [{ orderLineId: brm.lines[0]!.id, plannedKg: 25_000 }],
+        allocations: [{ orderLineId: brm.lines[0]!.id, netKg: 24_800 }],
       });
       await s.addTruck({
-        subOrderId: aip.id,
+        subOrderId: alp.id,
         state: 'assigned',
         vehicleNo: 'CG 04 LT 6619',
-        plan: [{ orderLineId: aip.lines[0]!.id, plannedKg: 18_000 }],
+        plan: [{ orderLineId: alp.lines[0]!.id, plannedKg: 18_000 }],
       });
       await s.addTruck({
-        subOrderId: aip.id,
+        subOrderId: alp.id,
         state: 'weighed',
         vehicleNo: 'CG 04 MK 2291',
         tareKg: 11_000,
-        plan: [{ orderLineId: aip.lines[1]!.id, plannedKg: 9_000 }],
-        allocations: [{ orderLineId: aip.lines[1]!.id, netKg: 9_100 }],
+        plan: [{ orderLineId: alp.lines[1]!.id, plannedKg: 9_000 }],
+        allocations: [{ orderLineId: alp.lines[1]!.id, netKg: 9_100 }],
       });
     }
-    const owner = await home('rajesh');
+    const owner = await home('rahul');
     expect(owner[1].status).toBe(200);
     expect(owner[1].body).toMatchObject({
       openOrders: 2,
@@ -82,13 +82,13 @@ describe('Home equals the mock', () => {
       ['CG 04 LT 6619', 'assigned'],
     ]);
     same(owner);
-    same(await home('priya'));
-    for (const id of Object.values(COMPANY)) same(await home('rajesh', `?companyId=${id}`));
+    same(await home('pooja'));
+    for (const id of Object.values(COMPANY)) same(await home('rahul', `?companyId=${id}`));
   });
 
   it('dispatched today and booked today count by IST date, not UTC', async () => {
     await setup(LATE_EVENING);
-    const first = await book(krmOrder);
+    const first = await book(brmOrder);
     const dispatch = async (vehicleNo: string, kg: number) => {
       for (const s of [p.mock, p.api]) {
         const sub = first.get(s)?.subOrders[0];
@@ -105,13 +105,13 @@ describe('Home equals the mock', () => {
     };
     // 23:30 IST: this truck and the order are today.
     await dispatch('CG 07 AA 0001', 20_000);
-    expect(((await home('rajesh'))[1].body as Home).dispatchedToday.trucks).toBe(1);
+    expect(((await home('rahul'))[1].body as Home).dispatchedToday.trucks).toBe(1);
     // 00:30 IST the next day, the same UTC day: yesterday's truck is no longer today's.
     p.clock.advance(HOUR);
-    const next = await home('rajesh');
+    const next = await home('rahul');
     expect(next[1].body).toMatchObject({ dispatchedToday: { kg: 0, trucks: 0 }, bookedToday: { orders: 0, kg: 0 } });
     await dispatch('CG 07 AA 0002', 22_000);
-    const after = await home('rajesh');
+    const after = await home('rahul');
     expect(after[1].body).toMatchObject({ dispatchedToday: { kg: 22_000, trucks: 1 }, bookedToday: { orders: 0 } });
     same(next);
     same(after);
@@ -119,13 +119,13 @@ describe('Home equals the mock', () => {
 
   it('a unit outside the caller scope is 404, a malformed id 422', async () => {
     await setup();
-    await book(krmOrder);
-    // Kiran runs Siltara: some company is not his.
-    const kiran: [Res, Res][] = [];
-    for (const id of Object.values(COMPANY)) kiran.push(await home('kiran', `?companyId=${id}`));
-    expect(kiran.some(([, a]) => a.status === 404)).toBe(true);
-    for (const pair of kiran) same(pair);
-    same(await home('rajesh', '?companyId=nope'));
+    await book(brmOrder);
+    // Kavya runs Birchwood: some company is not his.
+    const kavya: [Res, Res][] = [];
+    for (const id of Object.values(COMPANY)) kavya.push(await home('kavya', `?companyId=${id}`));
+    expect(kavya.some(([, a]) => a.status === 404)).toBe(true);
+    for (const pair of kavya) same(pair);
+    same(await home('rahul', '?companyId=nope'));
   });
 });
 
@@ -147,35 +147,35 @@ describe('Home: week, change and aged orders equal the mock', () => {
 
   it('sentThisWeek and changePct against last week (Monday 00:00 IST boundary)', async () => {
     await setup();
-    const o = await book(krmOrder);
+    const o = await book(brmOrder);
     // Last week's dispatch (Tue 27 Oct), then this week's (Tue 3 Nov): +50 %.
     p.clock.advance(-7 * 24 * HOUR);
     await dispatchOn(o, 'CG 07 AA 0001', 20_000);
     p.clock.advance(7 * 24 * HOUR);
     await dispatchOn(o, 'CG 07 AA 0002', 30_000);
-    const res = await home('rajesh');
+    const res = await home('rahul');
     expect(res[1].body).toMatchObject({ sentThisWeek: { kg: 30_000, changePct: 50 } });
     same(res);
     // Sunday 8 Nov 23:59 IST is still this week; Monday 00:00 IST starts a new one.
     p.clock.advance(5 * 24 * HOUR + 13 * HOUR + 59 * 60_000); // Sun 23:59 IST
-    expect(((await home('rajesh'))[1].body as Home).sentThisWeek).toEqual({ kg: 30_000, changePct: 50 });
-    same(await home('rajesh'));
+    expect(((await home('rahul'))[1].body as Home).sentThisWeek).toEqual({ kg: 30_000, changePct: 50 });
+    same(await home('rahul'));
     p.clock.advance(60_000); // Mon 00:00 IST
-    const monday = await home('rajesh');
+    const monday = await home('rahul');
     expect(monday[1].body).toMatchObject({ sentThisWeek: { kg: 0, changePct: -100 } });
     same(monday);
   });
 
   it('agedOrders counts open orders with pending older than the setting', async () => {
     await setup();
-    await book(krmOrder);
-    const fresh = await home('rajesh');
+    await book(brmOrder);
+    const fresh = await home('rahul');
     expect(fresh[1].body).toMatchObject({ agedOrders: 0 });
     const days = (fresh[1].body as Home).agedOrderDays;
     p.clock.advance(days * 24 * HOUR);
-    expect(((await home('rajesh'))[1].body as Home).agedOrders).toBe(0);
+    expect(((await home('rahul'))[1].body as Home).agedOrders).toBe(0);
     p.clock.advance(24 * HOUR);
-    const aged = await home('rajesh');
+    const aged = await home('rahul');
     expect(aged[1].body).toMatchObject({ agedOrders: 1 });
     same(aged);
   });
@@ -186,21 +186,21 @@ describe('Home for a plant head', () => {
     await setup();
     const canvas = await book(canvasOrder);
     for (const s of [p.mock, p.api]) {
-      const aip = canvas.get(s)?.subOrders[0];
-      if (!aip) throw new Error('no sub-order');
+      const alp = canvas.get(s)?.subOrders[0];
+      if (!alp) throw new Error('no sub-order');
       await s.addTruck({
-        subOrderId: aip.id,
+        subOrderId: alp.id,
         state: 'assigned',
         vehicleNo: 'CG 04 LT 6619',
-        plan: [{ orderLineId: aip.lines[0]!.id, plannedKg: 18_000 }],
+        plan: [{ orderLineId: alp.lines[0]!.id, plannedKg: 18_000 }],
       });
     }
-    const res = await home('kiran');
+    const res = await home('kavya');
     expect(res[1].status).toBe(200);
     expect(JSON.stringify(res[1].body)).not.toMatch(/valueRupees|Rupees|estimated|commission/i);
     expect((res[1].body as Home).bookedToday).not.toHaveProperty('valueRupees');
     same(res);
     // The owner's has it.
-    expect(((await home('rajesh'))[1].body as Home).bookedToday.valueRupees).toBeGreaterThan(0);
+    expect(((await home('rahul'))[1].body as Home).bookedToday.valueRupees).toBeGreaterThan(0);
   });
 });

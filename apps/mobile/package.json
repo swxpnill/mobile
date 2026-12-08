@@ -66,6 +66,9 @@
       "/node_modules/react-native-reanimated/plugin/",
       "/node_modules/@react-native/babel-preset/"
     ],
-    "testTimeout": 20000
+    "testTimeout": 20000,
+    "moduleNameMapper": {
+      "^tonnage-dev-world$": "<rootDir>/src/dev/no-dev-world.json"
+    }
   }
 }

@@ -21,14 +21,14 @@ import { ThemeProvider } from '../src/theme/ThemeProvider';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
-  useLocalSearchParams: () => ({ mobile: '+919826100012' }),
+  useLocalSearchParams: () => ({ mobile: '+919100000012' }),
 }));
 
 const MIN = 60_000;
 let mock: MockApi;
 let clock: ReturnType<typeof createFakeClock>;
 
-async function signIn(mobile = '9826100012') {
+async function signIn(mobile = '9100000012') {
   const deviceId = await useSession.getState().ensureDeviceId();
   await mock.transport.request({
     method: 'POST',
@@ -184,8 +184,8 @@ describe('I4: a late 401 for an already-replaced token does not rotate again', (
     const fast = await api('/v1/me', { schema: meSchema }); // 401 → refresh → retry
     releaseFirst();
     const late = await slow;
-    expect(fast.name).toBe('Rajesh Agrawal');
-    expect(late.name).toBe('Rajesh Agrawal');
+    expect(fast.name).toBe('Rahul Mehta');
+    expect(late.name).toBe('Rahul Mehta');
     expect(refreshes).toBe(1);
   });
 });

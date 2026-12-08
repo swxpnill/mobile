@@ -65,7 +65,7 @@ beforeEach(async () => {
   mock = await createMockApi({ clock: createFakeClock(NOW), seedOrders: true });
   setTransport(null);
   setMockApi(mock);
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -99,7 +99,7 @@ describe('notification hooks', () => {
   });
 
   it('a supervisor sees only their own rows', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     const { result } = await renderHook(() => useNotifications(), { wrapper: Providers });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     for (const n of result.current.data!.pages[0]!.items) expect(n.kind).toBe('truck.assigned');
@@ -143,13 +143,13 @@ describe('Notifications screen (board 37)', () => {
     await waitFor(async () => expect((await serverList()).find((n) => n.id === target.id)!.readAt).not.toBeNull());
   });
 
-  it('TON-57: Kiran sees the truck that arrived at Siltara; tapping it opens that truck', async () => {
-    await signIn(ids.users.kiran);
+  it('TON-57: Kavya sees the truck that arrived at Birchwood; tapping it opens that truck', async () => {
+    await signIn(ids.users.kavya);
     const arrived = (await serverList()).find((n) => n.kind === 'truck.arrived');
     expect(arrived).toBeDefined();
     await render(<NotificationsScreen />, { wrapper: Providers });
-    const row = await screen.findByRole('button', { name: /^CG 07 KL 3304 arrived at Siltara\. / });
-    expect(within(row).getByText(/^10\.000 MT planned · Shubham Traders · \d{2}:\d{2}$/)).toBeOnTheScreen();
+    const row = await screen.findByRole('button', { name: /^CG 07 KL 3304 arrived at Birchwood\. / });
+    expect(within(row).getByText(/^10\.000 MT planned · Sunrise Traders · \d{2}:\d{2}$/)).toBeOnTheScreen();
     await fireEvent.press(row);
     expect(mockRouter.push).toHaveBeenCalledWith(arrived!.deepLink);
     expect(arrived!.deepLink).toMatch(/^\/trucks\//);
@@ -179,7 +179,7 @@ describe('Notifications screen (board 37)', () => {
   it('empty: a person with nothing yet', async () => {
     mock = await createMockApi({ clock: createFakeClock(NOW) }); // no demo orders: nothing has happened
     setMockApi(mock);
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     await render(<NotificationsScreen />, { wrapper: Providers });
     expect(await screen.findByText('No notifications yet')).toBeOnTheScreen();
     expect(screen.getByText('Orders, trucks and payments that need you show here.')).toBeOnTheScreen();
@@ -204,7 +204,7 @@ describe('Bell and entry points', () => {
   });
 
   it('a supervisor reaches the list from Profile', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     await render(<ProfileScreen />, { wrapper: Providers });
     await fireEvent.press(await screen.findByRole('button', { name: /^Notifications/ }));
     expect(mockRouter.push).toHaveBeenCalledWith('/notifications');

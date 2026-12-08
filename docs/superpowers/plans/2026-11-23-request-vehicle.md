@@ -72,10 +72,10 @@ expect(defaultRecipient(noNumbers, parties)).toBeNull();
 expect(isWhatsAppNumber({ number: '+917714042210', whatsapp: true })).toBe(false);   // landline
 expect([clampLineKg(30_001, 30_000), clampLineKg(-5, 30_000), clampLineKg(12_500, 30_000)]).toEqual([30_000, 0, 12_500]);
 expect(buildRequestMessage(canvasExample)).toBe(
-  'Namaste R.K. ji, please arrange a vehicle for order SO-2611-0142 (Shubham Traders, Nagpur):\n' +
-  '• TMT Fe500D 12 mm · 12 m — 24.000 MT (Aarav, Siltara)\n' +
-  '• TMT Fe500D 16 mm · 12 m — 30.000 MT (Kalinga, Borai)\n' +
-  'Total 54.000 MT. Please share vehicle number and driver phone.\n– Rajesh, Tonnage');
+  'Namaste R.K. ji, please arrange a vehicle for order SO-2611-0142 (Sunrise Traders, Nagpur):\n' +
+  '• TMT Fe500D 12 mm · 12 m — 24.000 MT (Alpha, Birchwood)\n' +
+  '• TMT Fe500D 16 mm · 12 m — 30.000 MT (Beta, Ashwood)\n' +
+  'Total 54.000 MT. Please share vehicle number and driver phone.\n– Rahul, Tonnage');
 expect(buildRequestMessage({ ...canvasExample, basis: 'kg' })).toContain('24,000 kg');
 expect(isRequestOpen(req, { trucks: [{ subOrderIds: [SO_A], assignedAt: AFTER }], ...ctx })).toBe(false);
 expect(isRequestOpen(req, { trucks: [{ subOrderIds: [SO_A], assignedAt: BEFORE }], ...ctx })).toBe(true);
@@ -170,8 +170,8 @@ Layout follows `RequestVehicle.dc.html` exactly:
 
 - [ ] **Step 1: Write the failing tests.**
   - **Reducer:** the default material is All pending, with every open line at its pending. Switching to Pick lines keeps those kg. Typing "35" on a 30 MT line clamps it to 30,000 kg. An empty field gives 0 and unticks the line. Any change after `messageEdited` leaves `message` unchanged and sets `messageStale`.
-  - **Screen tests (RNTL, mock API, Rajesh):**
-    - On the seeded broker order, R.K. Agarwal's WhatsApp number is preselected.
+  - **Screen tests (RNTL, mock API, Rahul):**
+    - On the seeded broker order, R.K. Mehra's WhatsApp number is preselected.
     - On a customer-only order, the customer's number is preselected and there is no segmented control.
     - Picking the landline disables "Send on WhatsApp" and shows "call only".
     - Tapping Send on WhatsApp calls `Linking.openURL` with a wa.me URL that has the encoded message (spy) and records one request.
@@ -257,7 +257,7 @@ Activity copy: "Vehicle requested from {contact} via {Call|WhatsApp} · {total}"
 **Files:** `CLAUDE.md` (one bullet under Architecture: route, open/closed rule, externalUnitBasis message, offline queue, entry points), `README.md` only if the demo steps mention the board.
 
 - [ ] **Step 1: Run everything.** `pnpm lint && pnpm typecheck && pnpm test` → all green.
-- [ ] **Step 2: Emulator walkthrough** (mock mode, Rajesh), light and dark:
+- [ ] **Step 2: Emulator walkthrough** (mock mode, Rahul), light and dark:
   - Order detail → Request vehicle. WhatsApp opens with the message, or shows the "WhatsApp isn't installed" toast on a bare emulator.
   - The note appears. Assign a truck and the note clears.
   - Dispatch board → Request vehicle → pick order → sheet.

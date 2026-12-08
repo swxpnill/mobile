@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { seed } from '../src/db/seed.ts';
 import { bearerFor, buildTestApp, closeTestApps, TEST_NOW, type TestApp } from './helpers.ts';
 import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
-import { COMPANY, addressId, canvasOrder, createMasters, krmOrder, type Masters } from './support/masters.ts';
+import { COMPANY, addressId, canvasOrder, createMasters, brmOrder, type Masters } from './support/masters.ts';
 import { apiSide } from './support/parity.ts';
 
 afterEach(closeTestApps);
@@ -20,7 +20,7 @@ beforeEach(async () => {
   t = await buildTestApp({ clock });
   await t.reset();
   await seed(t.ownerDb, clock);
-  owner = await bearerFor(t, SAMPLE_WORLD.tenant.id, SAMPLE_WORLD.ids.users.rajesh);
+  owner = await bearerFor(t, SAMPLE_WORLD.tenant.id, SAMPLE_WORLD.ids.users.rahul);
   masters = await createMasters(apiSide(t, () => owner));
 });
 
@@ -53,7 +53,7 @@ const LOCK_COMPANY = 'select 1 from companies where id = $1 for update';
 
 describe('company deactivation against an order create on the same company', () => {
   it('deactivation first: the create then sees the company inactive → 409 COMPANY_INACTIVE; no order', async () => {
-    const [patch, create] = await staged(LOCK_COMPANY, [COMPANY.KRM], [() => deactivate(COMPANY.KRM), () => book(krmOrder(masters))]);
+    const [patch, create] = await staged(LOCK_COMPANY, [COMPANY.BRM], [() => deactivate(COMPANY.BRM), () => book(brmOrder(masters))]);
     expect([codeOf(patch!), codeOf(create!)]).toEqual([
       [200, null],
       [409, 'COMPANY_INACTIVE'],
@@ -62,18 +62,18 @@ describe('company deactivation against an order create on the same company', () 
   });
 
   it('create first: the deactivation waits for it, then counts its sub-order → 409 COMPANY_HAS_OPEN_ORDERS', async () => {
-    const [create, patch] = await staged(LOCK_COMPANY, [COMPANY.KRM], [() => book(krmOrder(masters)), () => deactivate(COMPANY.KRM)]);
+    const [create, patch] = await staged(LOCK_COMPANY, [COMPANY.BRM], [() => book(brmOrder(masters)), () => deactivate(COMPANY.BRM)]);
     expect(codeOf(create!)).toEqual([201, null]);
     expect(codeOf(patch!)).toEqual([409, 'COMPANY_HAS_OPEN_ORDERS']);
     expect(patch!.json().details).toEqual({ openSubOrders: 1 });
-    const [krm] = (await t.ownerDb.$client.query<{ active: boolean }>('select active from companies where id = $1', [COMPANY.KRM])).rows;
-    expect(krm?.active).toBe(true);
+    const [brm] = (await t.ownerDb.$client.query<{ active: boolean }>('select active from companies where id = $1', [COMPANY.BRM])).rows;
+    expect(brm?.active).toBe(true);
   });
 });
 
 describe('a reference removed while the create waits on it → the 422 the checks give, not a 500', () => {
   it('the ship-to site deleted (committed while the order insert waited on it) → 422 at shipToId; nothing written', async () => {
-    const hingna = addressId(masters.shubham, 'Hingna MIDC site');
+    const hingna = addressId(masters.sunrise, 'Hingna MIDC site');
     const [res] = await staged('delete from party_addresses where id = $1', [hingna], [() => book(canvasOrder(masters))]);
     expect(res!.statusCode, res!.body).toBe(422);
     expect(res!.json()).toEqual({
@@ -99,7 +99,7 @@ describe('a reference removed while the create waits on it → the 422 the check
     ]);
     expect(await count('orders')).toBe(0);
     // The refused create used up no number.
-    const next = await book(krmOrder(masters));
+    const next = await book(brmOrder(masters));
     expect(next.json<Order>().number).toBe('SO-2611-0001');
   });
 });

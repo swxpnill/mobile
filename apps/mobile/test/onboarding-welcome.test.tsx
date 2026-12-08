@@ -36,7 +36,7 @@ async function reopenAs(mobile: string, introSeen = true) {
   await signInAs(ctx.mock, mobile);
   useSession.setState({ resumed: true });
   if (introSeen) {
-    const id = { [MOBILE.owner]: ids.users.rajesh, [MOBILE.supervisor]: ids.users.ravi }[mobile];
+    const id = { [MOBILE.owner]: ids.users.rahul, [MOBILE.supervisor]: ids.users.rohit }[mobile];
     if (id) onboardingStore.getState().update(id, { introSeen: true });
   }
 }
@@ -60,7 +60,7 @@ describe('welcome back', () => {
     jest.useFakeTimers();
     await reopenAs(MOBILE.owner);
     await wrap(ctx.client, <><TourProvider>{null}</TourProvider><WelcomeHost /></>);
-    expect(await screen.findByText('Rajesh')).toBeOnTheScreen();
+    expect(await screen.findByText('Rahul')).toBeOnTheScreen();
     expect(screen.getByText('Welcome back')).toBeOnTheScreen();
     expect(screen.getByText('Owner · All units')).toBeOnTheScreen();
     expect(await screen.findByText(/MT pending to dispatch$/)).toBeOnTheScreen();
@@ -87,7 +87,7 @@ describe('welcome back', () => {
     holdSplash(hide);
     await reopenAs(MOBILE.owner);
     await wrap(ctx.client, <><TourProvider>{null}</TourProvider><WelcomeHost /></>);
-    await screen.findByText('Rajesh');
+    await screen.findByText('Rahul');
     await layOut();
     // Screen centre 457.5; the logo slot's centre is 200 + 0 + 44: it starts 213.5 lower, on the splash's spot.
     expect(screen.getByTestId('welcome-logo', { includeHiddenElements: true })).toHaveStyle({ transform: [{ translateY: 213.5 }] });
@@ -129,7 +129,7 @@ describe('welcome back', () => {
     expect(held).toBe(true);
     expect(hide).not.toHaveBeenCalled();
     release();
-    await screen.findByText('Rajesh', {}, { timeout: 3000 });
+    await screen.findByText('Rahul', {}, { timeout: 3000 });
     await layOut();
     await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
   });
@@ -147,7 +147,7 @@ describe('welcome back', () => {
     jest.useFakeTimers();
     await reopenAs(MOBILE.owner);
     await wrap(ctx.client, <><TourProvider>{null}</TourProvider><WelcomeHost /></>);
-    await screen.findByText('Rajesh');
+    await screen.findByText('Rahul');
     await layOut();
     expect(screen.getByTestId('welcome-logo', { includeHiddenElements: true })).toHaveStyle({ transform: [{ translateY: 0 }] });
     await act(async () => void (await jest.advanceTimersByTimeAsync(WELCOME_SHOW_MS - 100)));
@@ -222,7 +222,7 @@ describe('welcome back', () => {
   it('passes the accessibility audit', async () => {
     await reopenAs(MOBILE.supervisor);
     await wrap(ctx.client, <><TourProvider>{null}</TourProvider><WelcomeHost /></>);
-    expect(await screen.findByText('Ravi')).toBeOnTheScreen();
+    expect(await screen.findByText('Rohit')).toBeOnTheScreen();
     // One spoken alert over the app, not a screen of its own: no header rule.
     expect(auditA11y(screen.toJSON() as ReactTestRendererJSON, { header: false })).toEqual([]);
   });

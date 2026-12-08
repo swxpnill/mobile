@@ -11,8 +11,8 @@ it('recording and reversing a payment write broker activity entries', async () =
   const clock = createFakeClock(Date.UTC(2026, 10, 17, 6, 0));
   const store = await createStore({ storage: createMemoryStorage(), storageKey: 'k', clock });
   const { handle } = createPipeline({ router: buildRouter(ALL_ROUTES), store, clock });
-  const token = issueTokensForUser(store.state, SAMPLE_WORLD.ids.users.rajesh, 'd', clock.now()).accessToken;
-  const broker = SAMPLE_MASTERS.ids.parties.rkAgarwal;
+  const token = issueTokensForUser(store.state, SAMPLE_WORLD.ids.users.rahul, 'd', clock.now()).accessToken;
+  const broker = SAMPLE_MASTERS.ids.parties.rkMehra;
   const post = (path: string, key: string, body: unknown) =>
     handle({ method: 'POST', path, headers: { authorization: `Bearer ${token}`, 'idempotency-key': key }, body });
 

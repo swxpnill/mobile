@@ -38,8 +38,8 @@ describe('per-event transactions (B3 Ruling 4)', () => {
     t = await buildTestApp();
     await t.reset();
     await scratch(t);
-    const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-    const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9826100012', name: 'Rajesh Agrawal' });
+    const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+    const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9100000012', name: 'Rahul Mehta' });
     owner = await bearerFor(t, tenantId, ownerId);
   });
 

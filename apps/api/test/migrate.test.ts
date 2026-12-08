@@ -250,10 +250,10 @@ describe('migration 0008 (people) on a B4 database', () => {
   it('links joined users to one person per mobile, leaves invitations unlinked, moves phones and drops refresh tokens', async () => {
     const db = await databaseAt('tonnage_migrate_0008', 7);
     const w = SAMPLE_WORLD;
-    const rajesh = w.users.find((u) => u.name === 'Rajesh Agrawal')!;
-    const deepak = w.users.find((u) => u.name === 'Deepak Sahu')!;
+    const rahul = w.users.find((u) => u.name === 'Rahul Mehta')!;
+    const dinesh = w.users.find((u) => u.name === 'Dinesh Nair')!;
     const other = '019a4b1e-0000-7000-8000-00000000b001';
-    const rajeshInOther = '019a4b1e-0000-7000-8000-00000000b002';
+    const rahulInOther = '019a4b1e-0000-7000-8000-00000000b002';
     const invitedOnly = '019a4b1e-0000-7000-8000-00000000b003';
     const phone = '019a4b1e-0000-7000-8000-00000000d001';
     const created = new Date('2026-11-01T00:00:00Z');
@@ -262,7 +262,7 @@ describe('migration 0008 (people) on a B4 database', () => {
     const c = new pg.Client({ connectionString: db.owner });
     await c.connect();
     try {
-      // The B4 seed's org layer (no plants needed here), plus a second business holding Rajesh's
+      // The B4 seed's org layer (no plants needed here), plus a second business holding Rahul's
       // number and an invitation for a number that never signed in anywhere.
       for (const [id, name] of [[w.tenant.id, w.tenant.name], [other, 'Other Group']]) {
         await c.query(
@@ -277,18 +277,18 @@ describe('migration 0008 (people) on a B4 database', () => {
           [id, tenantId, u.name, u.mobile, u.role, created, seen],
         );
       for (const u of w.users) await insertUser(u.id, w.tenant.id, u, u.status === 'invited' ? null : created);
-      await insertUser(rajeshInOther, other, { ...rajesh, name: 'Rajesh A.' }, later);
+      await insertUser(rahulInOther, other, { ...rahul, name: 'Rahul A.' }, later);
       await insertUser(invitedOnly, other, { name: 'New Person', mobile: '9899900002', role: 'supervisor' }, null);
       // The same phone registered in both businesses (B4 kept devices per tenant).
       await c.query(
         `insert into devices (id, tenant_id, user_id, last_seen_at, created_at, updated_at)
          values ($1, $2, $3, $4, $4, $4), ($1, $5, $6, $7, $7, $7)`,
-        [phone, w.tenant.id, rajesh.id, created, other, rajeshInOther, later],
+        [phone, w.tenant.id, rahul.id, created, other, rahulInOther, later],
       );
       await c.query(
         `insert into refresh_tokens (id, tenant_id, user_id, device_id, token_hash, expires_at, created_at, updated_at)
          values (gen_random_uuid(), $1, $2, $3, 'h1', $4, $4, $4)`,
-        [w.tenant.id, rajesh.id, phone, later],
+        [w.tenant.id, rahul.id, phone, later],
       );
 
       await migrate(db.owner, db.app);
@@ -306,13 +306,13 @@ describe('migration 0008 (people) on a B4 database', () => {
         expect(byId.get(u.id)?.person_id, u.name).toBe(personOf.get(u.mobile));
         expect(byId.get(u.id)?.joined_at?.getTime(), u.name).toBe(created.getTime());
       }
-      // One person for Rajesh's number across both businesses.
-      expect(byId.get(rajeshInOther)?.person_id).toBe(personOf.get(rajesh.mobile));
-      expect(byId.get(deepak.id)).toMatchObject({ person_id: null, joined_at: null });
+      // One person for Rahul's number across both businesses.
+      expect(byId.get(rahulInOther)?.person_id).toBe(personOf.get(rahul.mobile));
+      expect(byId.get(dinesh.id)).toMatchObject({ person_id: null, joined_at: null });
       expect(byId.get(invitedOnly)).toMatchObject({ person_id: null, joined_at: null });
 
       const devices = await c.query('select id, person_id, last_seen_at from person_devices');
-      expect(devices.rows).toEqual([{ id: phone, person_id: personOf.get(rajesh.mobile), last_seen_at: later }]);
+      expect(devices.rows).toEqual([{ id: phone, person_id: personOf.get(rahul.mobile), last_seen_at: later }]);
       expect((await c.query('select * from refresh_tokens')).rows).toEqual([]);
 
       const tenants = await c.query<{ plan: string; trial_ends_at: Date }>('select plan, trial_ends_at from tenants');

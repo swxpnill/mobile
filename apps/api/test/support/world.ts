@@ -15,12 +15,12 @@ const P = SAMPLE_MASTERS.ids.parties;
 const PR = SAMPLE_MASTERS.ids.products;
 const A = SAMPLE_MASTERS.ids.addresses;
 
-/** The person who plays each role in the generated tests (Kiran: Siltara, Ravi: Siltara). */
+/** The person who plays each role in the generated tests (Kavya: Birchwood, Rohit: Birchwood). */
 export const PERSON_FOR: Record<Role, string> = {
-  owner: U.rajesh,
-  city_staff: U.priya,
-  plant_head: U.kiran,
-  supervisor: U.ravi,
+  owner: U.rahul,
+  city_staff: U.pooja,
+  plant_head: U.kavya,
+  supervisor: U.rohit,
 };
 
 /** The kinds of `:id` the M1 and M2 routes take, read from the path. */
@@ -74,42 +74,42 @@ const line = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-/** The canvas order on the seeded masters: AIP (Siltara) 2 lines + KRM (Borai) 1 line, via a broker. */
+/** The canvas order on the seeded masters: ALP (Birchwood) 2 lines + BRM (Ashwood) 1 line, via a broker. */
 const CANVAS = {
   draftId: null,
   type: 'customer_broker',
-  customerId: P.shubham,
-  brokerId: P.rkAgarwal,
+  customerId: P.sunrise,
+  brokerId: P.rkMehra,
   commissionPerMt: 150,
-  billToId: A.shubhamBill,
-  shipToId: A.shubhamHingna,
+  billToId: A.sunriseBill,
+  shipToId: A.sunriseHingna,
   pricingMethod: 'basic_conversion',
   basicRate: 44_500,
   subOrders: [
-    { companyId: C.AIP, lines: [line(), line({ productId: PR.tmt16, orderedKg: 20_000, typedRate: 46_100 })] },
-    { companyId: C.KRM, lines: [line({ productId: PR.tmt16, length: { value: 40, unit: 'ft' }, orderedKg: 30_000 })] },
+    { companyId: C.ALP, lines: [line(), line({ productId: PR.tmt16, orderedKg: 20_000, typedRate: 46_100 })] },
+    { companyId: C.BRM, lines: [line({ productId: PR.tmt16, length: { value: 40, unit: 'ft' }, orderedKg: 30_000 })] },
   ],
   notify: { customer: true, broker: true },
 };
 
-/** A direct-priced order on KRM (Borai) only: out of Siltara's scope. */
-const KRM_ONLY = {
+/** A direct-priced order on BRM (Ashwood) only: out of Birchwood's scope. */
+const BRM_ONLY = {
   ...CANVAS,
   type: 'customer',
-  customerId: P.patel,
+  customerId: P.pandey,
   brokerId: null,
   commissionPerMt: null,
-  billToId: A.patelBill,
-  shipToId: A.patelSite2,
+  billToId: A.pandeyBill,
+  shipToId: A.pandeySite2,
   pricingMethod: 'direct',
   basicRate: null,
-  subOrders: [{ companyId: C.KRM, lines: [line({ productId: PR.tmt20, typedRate: 46_000, overpricePerMt: 0 })] }],
+  subOrders: [{ companyId: C.BRM, lines: [line({ productId: PR.tmt20, typedRate: 46_000, overpricePerMt: 0 })] }],
   notify: { customer: true, broker: false },
 };
 
-/** Real records for every `:id` kind: in Siltara's scope, out of it, and in another tenant. */
+/** Real records for every `:id` kind: in Birchwood's scope, out of it, and in another tenant. */
 export interface World {
-  /** Records every role may name (a plant role sees them through Siltara); drafts per person. */
+  /** Records every role may name (a plant role sees them through Birchwood); drafts per person. */
   inScope(role: Role): Ids;
   /** Same tenant, outside the role's scope (another plant; another person's draft), per kind. */
   otherScope(role: Role): Partial<Ids>;
@@ -127,10 +127,10 @@ export interface World {
 
 /**
  * Truncates and seeds (org layer + SAMPLE_MASTERS), then books two orders through the API as the
- * owner (one with a Siltara sub-order carrying a dispatched and a weighed truck, one on Borai only),
- * a draft each for Rajesh, Priya and Amit, and a second tenant with one record of every kind.
- * With `history`, the canvas order also goes through an edit (a rate), a quantity move (Borai to
- * Siltara) and a short close of its Siltara sub-order, so its activity holds each kind of entry.
+ * owner (one with a Birchwood sub-order carrying a dispatched and a weighed truck, one on Ashwood only),
+ * a draft each for Rahul, Pooja and Anil, and a second tenant with one record of every kind.
+ * With `history`, the canvas order also goes through an edit (a rate), a quantity move (Ashwood to
+ * Birchwood) and a short close of its Birchwood sub-order, so its activity holds each kind of entry.
  */
 export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): Promise<World> {
   await t.reset();
@@ -155,60 +155,60 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     return res.body as T;
   };
 
-  const canvasAtStart = await created<OrderView>(U.rajesh, '/v1/orders', CANVAS);
-  const krm = await created<OrderView>(U.rajesh, '/v1/orders', KRM_ONLY);
+  const canvasAtStart = await created<OrderView>(U.rahul, '/v1/orders', CANVAS);
+  const brm = await created<OrderView>(U.rahul, '/v1/orders', BRM_ONLY);
   const subOf = (o: OrderView, companyId: string) => {
     const sub = o.subOrders.find((x) => x.companyId === companyId);
     if (!sub) throw new Error(`world: order ${o.number} has no sub-order for ${companyId}`);
     return sub;
   };
-  const krmSub = subOf(krm, C.KRM);
-  const aipAtStart = subOf(canvasAtStart, C.AIP);
-  const [l0, l1] = aipAtStart.lines;
-  if (!l0 || !l1) throw new Error('world: the AIP sub-order lacks its lines');
+  const brmSub = subOf(brm, C.BRM);
+  const alpAtStart = subOf(canvasAtStart, C.ALP);
+  const [l0, l1] = alpAtStart.lines;
+  if (!l0 || !l1) throw new Error('world: the ALP sub-order lacks its lines');
   const write = async (method: HttpMethod, path: string, body: unknown) => {
-    const res = await send(U.rajesh, method, path, body);
+    const res = await send(U.rahul, method, path, body);
     if (res.status !== 200) throw new Error(`world: ${method} ${path} ${res.status} ${JSON.stringify(res.body)}`);
   };
-  const fetchCanvas = async () => (await send(U.rajesh, 'GET', `/v1/orders/${canvasAtStart.id}`)).body as OrderView;
+  const fetchCanvas = async () => (await send(U.rahul, 'GET', `/v1/orders/${canvasAtStart.id}`)).body as OrderView;
   if (opts.history === true) {
     const edited = editBody(canvasAtStart);
-    const rated = edited.subOrders.find((x) => x.companyId === C.AIP)?.lines[1];
-    if (!rated) throw new Error('world: no AIP line to re-rate');
+    const rated = edited.subOrders.find((x) => x.companyId === C.ALP)?.lines[1];
+    if (!rated) throw new Error('world: no ALP line to re-rate');
     rated.typedRate = 46_400;
     await write('PATCH', `/v1/orders/${canvasAtStart.id}`, edited);
     const afterEdit = await fetchCanvas();
-    const krmLine = subOf(afterEdit, C.KRM).lines[0];
-    if (!krmLine) throw new Error('world: the canvas KRM sub-order has no line');
+    const brmLine = subOf(afterEdit, C.BRM).lines[0];
+    if (!brmLine) throw new Error('world: the canvas BRM sub-order has no line');
     await write('POST', `/v1/orders/${canvasAtStart.id}/move-quantity`, {
-      fromLineId: krmLine.id,
-      toCompanyId: C.AIP,
+      fromLineId: brmLine.id,
+      toCompanyId: C.ALP,
       kg: 5_000,
       version: afterEdit.version,
     });
   }
-  const siltaraTruck = await ownerInsertTruck(
+  const birchwoodTruck = await ownerInsertTruck(
     t.ownerDb,
-    { subOrderId: aipAtStart.id, state: 'dispatched', vehicleNo: 'CG 04 MT 1001', tareKg: 9_000, plan: [{ orderLineId: l0.id, plannedKg: 12_000 }], allocations: [{ orderLineId: l0.id, netKg: 11_850 }] },
+    { subOrderId: alpAtStart.id, state: 'dispatched', vehicleNo: 'CG 04 MT 1001', tareKg: 9_000, plan: [{ orderLineId: l0.id, plannedKg: 12_000 }], allocations: [{ orderLineId: l0.id, netKg: 11_850 }] },
     t.clock.now(),
   );
   const weighedTruck = await ownerInsertTruck(
     t.ownerDb,
-    { subOrderId: aipAtStart.id, state: 'weighed', vehicleNo: 'CG 04 MT 1002', tareKg: 9_200, plan: [{ orderLineId: l1.id, plannedKg: 10_000 }], allocations: [{ orderLineId: l1.id, netKg: 10_040 }] },
+    { subOrderId: alpAtStart.id, state: 'weighed', vehicleNo: 'CG 04 MT 1002', tareKg: 9_200, plan: [{ orderLineId: l1.id, plannedKg: 10_000 }], allocations: [{ orderLineId: l1.id, netKg: 10_040 }] },
     t.clock.now(),
   );
-  // Borai: out of a Siltara plant role's scope.
-  const boraiTruck = await ownerInsertTruck(
+  // Ashwood: out of a Birchwood plant role's scope.
+  const ashwoodTruck = await ownerInsertTruck(
     t.ownerDb,
-    { subOrderId: krmSub.id, state: 'assigned', vehicleNo: 'CG 07 BR 2002', plan: [{ orderLineId: krmSub.lines[0]!.id, plannedKg: 5_000 }] },
+    { subOrderId: brmSub.id, state: 'assigned', vehicleNo: 'CG 07 BR 2002', plan: [{ orderLineId: brmSub.lines[0]!.id, plannedKg: 5_000 }] },
     t.clock.now(),
   );
   if (opts.history === true) {
     // B4: a dispatch approved and a broker payment through the routes, so plant roles have real rows
     // (truck.dispatched) in their notifications for the money-leak walk, and money roles a payment row.
-    const weighed = (await send(U.rajesh, 'GET', `/v1/trucks/${weighedTruck}`)).body as { version: number };
+    const weighed = (await send(U.rahul, 'GET', `/v1/trucks/${weighedTruck}`)).body as { version: number };
     await write('POST', `/v1/trucks/${weighedTruck}/approve`, { version: weighed.version });
-    const paid = await send(U.rajesh, 'POST', `/v1/brokers/${P.rkAgarwal}/payments`, {
+    const paid = await send(U.rahul, 'POST', `/v1/brokers/${P.rkMehra}/payments`, {
       paidRupees: 5_000,
       tdsRupees: 100,
       mode: 'neft',
@@ -216,21 +216,21 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       paidOn: istDateOf(t.clock.now()),
     });
     if (paid.status !== 201) throw new Error(`world: payment ${paid.status} ${JSON.stringify(paid.body)}`);
-    const aipNow = subOf(await fetchCanvas(), C.AIP);
-    await write('POST', `/v1/sub-orders/${aipNow.id}/short-close`, {
+    const alpNow = subOf(await fetchCanvas(), C.ALP);
+    await write('POST', `/v1/sub-orders/${alpNow.id}/short-close`, {
       reason: 'Customer stopped lifting',
       note: '',
       cancelOpenTrucks: true,
-      version: aipNow.version,
+      version: alpNow.version,
     });
   }
   const canvas = await fetchCanvas();
-  const aip = subOf(canvas, C.AIP);
+  const alp = subOf(canvas, C.ALP);
   const draftOf = new Map<string, string>();
-  for (const who of [U.rajesh, U.priya, U.amit]) {
+  for (const who of [U.rahul, U.pooja, U.anil]) {
     draftOf.set(who, (await created<{ id: string }>(who, '/v1/orders/drafts', { payload: { step: 1 } })).id);
   }
-  const draft = (who: string) => draftOf.get(who) ?? draftOf.get(U.rajesh) ?? '';
+  const draft = (who: string) => draftOf.get(who) ?? draftOf.get(U.rahul) ?? '';
 
   // The second tenant: its owner, company and plant, plus a party, a product, an order and a draft.
   const other = await apiFixtures(t.ownerDb, t.clock).createTenant('Elsewhere');
@@ -263,7 +263,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     );
     return id;
   };
-  const siltaraRejection = await rejection(SAMPLE_WORLD.tenant.id, siltaraTruck, U.ravi);
+  const birchwoodRejection = await rejection(SAMPLE_WORLD.tenant.id, birchwoodTruck, U.rohit);
   const otherRejection = await rejection(other.tenantId, otherTruck, otherOwnerId);
   // A cash payment to a broker of each tenant, for the reverse route.
   const payment = async (tenantId: string, brokerId: string, userId: string) => {
@@ -275,7 +275,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
     );
     return id;
   };
-  const ourPayment = await payment(SAMPLE_WORLD.tenant.id, P.rkAgarwal, U.rajesh);
+  const ourPayment = await payment(SAMPLE_WORLD.tenant.id, P.rkMehra, U.rahul);
   const otherPayment = await payment(other.tenantId, otherBroker.id, otherOwnerId);
   const otherDraft = uuidv7();
   const at = new Date(t.clock.now());
@@ -307,26 +307,26 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
 
   return {
     inScope: (role) => ({
-      companies: C.AIP,
-      plants: PL.siltara,
-      users: U.deepak,
-      parties: P.shubham,
+      companies: C.ALP,
+      plants: PL.birchwood,
+      users: U.dinesh,
+      parties: P.sunrise,
       products: PR.tmt12,
       orders: canvas.id,
       drafts: draft(PERSON_FOR[role]),
-      'sub-orders': aip.id,
-      trucks: siltaraTruck,
-      'weighment-rejections': siltaraRejection,
+      'sub-orders': alp.id,
+      trucks: birchwoodTruck,
+      'weighment-rejections': birchwoodRejection,
       notifications: noteFor(PERSON_FOR[role]),
-      brokers: P.rkAgarwal,
+      brokers: P.rkMehra,
       ledger: ourPayment,
     }),
     otherScope: (role) => {
       // Another person's notification is 404 for everyone.
       const theirs = { notifications: noteFor(role === 'owner' ? PERSON_FOR.city_staff : PERSON_FOR.owner) };
       if (role === 'owner') return theirs;
-      if (role === 'city_staff') return { ...theirs, drafts: draft(U.amit) };
-      return { ...theirs, companies: C.KRM, plants: PL.borai, orders: krm.id, 'sub-orders': krmSub.id, trucks: boraiTruck };
+      if (role === 'city_staff') return { ...theirs, drafts: draft(U.anil) };
+      return { ...theirs, companies: C.BRM, plants: PL.ashwood, orders: brm.id, 'sub-orders': brmSub.id, trucks: ashwoodTruck };
     },
     otherTenant: {
       companies: other.companyId,
@@ -347,13 +347,13 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'PATCH /v1/companies/:id': { version: 1 },
       'PATCH /v1/plants/:id': { version: 1 },
       'PATCH /v1/users/:id': { version: 1 },
-      'PATCH /v1/parties/:id': partyBody(P.shubham),
+      'PATCH /v1/parties/:id': partyBody(P.sunrise),
       'PATCH /v1/products/:id': productBody(PR.tmt12),
       'PUT /v1/orders/drafts/:id': { payload: { step: 2 }, version: 1 },
       'PATCH /v1/orders/:id': editBody(canvas),
-      'POST /v1/sub-orders/:id/short-close': { reason: 'Other', note: '', cancelOpenTrucks: false, version: aip.version },
-      'POST /v1/sub-orders/:id/reopen': { version: aip.version },
-      'POST /v1/orders/:id/move-quantity': { fromLineId: l0.id, toCompanyId: C.KRM, kg: 1_000, version: canvas.version },
+      'POST /v1/sub-orders/:id/short-close': { reason: 'Other', note: '', cancelOpenTrucks: false, version: alp.version },
+      'POST /v1/sub-orders/:id/reopen': { version: alp.version },
+      'POST /v1/orders/:id/move-quantity': { fromLineId: l0.id, toCompanyId: C.BRM, kg: 1_000, version: canvas.version },
       'DELETE /v1/orders/:id': { confirmNumber: canvas.number },
       'POST /v1/sub-orders/:id/trucks': {
         vehicleNo: 'CG 04 ZZ 9999',
@@ -361,18 +361,18 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
         driverName: 'Driver',
         driverPhone: '9425210877',
         lrNo: '',
-        plan: [{ orderLineId: aip.lines[0]!.id, plannedKg: 1_000 }],
+        plan: [{ orderLineId: alp.lines[0]!.id, plannedKg: 1_000 }],
       },
       'PATCH /v1/trucks/:id': { lrNo: 'LR-1', version: 1 },
       'POST /v1/trucks/:id/cancel': { reason: 'Other', note: '', version: 1 },
       'POST /v1/trucks/:id/approve': { version: 1 },
       'POST /v1/weighment-rejections/:id/dismiss': { reason: 'Duplicate truck' },
       'POST /v1/orders/:id/vehicle-requests': {
-        partyId: P.rkAgarwal,
-        contactName: 'R.K. Agarwal',
-        number: '+919826100099',
+        partyId: P.rkMehra,
+        contactName: 'R.K. Mehra',
+        number: '+919100000099',
         channel: 'whatsapp',
-        lines: [{ orderLineId: aip.lines[0]!.id, kg: 1_000 }],
+        lines: [{ orderLineId: alp.lines[0]!.id, kg: 1_000 }],
         totalKg: 1_000,
       },
       'POST /v1/brokers/:id/payments': { paidRupees: 1_000, tdsRupees: 0, mode: 'cash', utr: null, paidOn: istDateOf(t.clock.now()) },
@@ -380,7 +380,7 @@ export async function buildWorld(t: TestApp, opts: { history?: boolean } = {}): 
       'POST /v1/trucks/:id/correct-weight': {
         tareKg: 10_000,
         grossKg: 11_000,
-        allocations: [{ orderLineId: aip.lines[0]!.id, netKg: 1_000 }],
+        allocations: [{ orderLineId: alp.lines[0]!.id, netKg: 1_000 }],
         reason: 'Weighbridge recalibrated',
         version: 1,
       },

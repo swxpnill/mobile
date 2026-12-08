@@ -93,13 +93,13 @@ export async function buildParity(start = TEST_NOW): Promise<Parity> {
   const mock: Side = {
     name: 'mock',
     call: async (method, path, opts = {}) =>
-      send(mockApi.transport, method, path, await mockToken(opts.as ?? 'rajesh'), opts.body, keyFor(method, opts.key)),
+      send(mockApi.transport, method, path, await mockToken(opts.as ?? 'rahul'), opts.body, keyFor(method, opts.key)),
     addTruck: async (input) => (await mockApi.fixtures.addTruck(input)).truckId,
   };
   const api: Side = {
     name: 'api',
     call: async (method, path, opts = {}) =>
-      send(apiTransport, method, path, await apiToken(opts.as ?? 'rajesh'), opts.body, keyFor(method, opts.key)),
+      send(apiTransport, method, path, await apiToken(opts.as ?? 'rahul'), opts.body, keyFor(method, opts.key)),
     addTruck: (input) => ownerInsertTruck(t.ownerDb, input, clock.now()),
   };
   return {

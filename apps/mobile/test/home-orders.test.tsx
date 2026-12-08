@@ -44,7 +44,7 @@ async function setup(seedOrders = true) {
   mock = await createMockApi({ clock: createFakeClock(NOW), seedOrders });
   setTransport(null);
   setMockApi(mock);
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 }
 
 // Pin "now" for greetings, dates and ages without faking timers (search debounce needs real ones).
@@ -76,7 +76,7 @@ describe('HomeScreen', () => {
     const RN = jest.requireActual<typeof import('react-native')>('react-native');
     const dims = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 2 });
     await wrap(<HomeScreen />);
-    const item = await screen.findByLabelText(/^Kalinga · KRM, /);
+    const item = await screen.findByLabelText(/^Beta · BRM, /);
     expect(StyleSheet.flatten(item.props.style)).toMatchObject({ width: '100%' });
     dims.mockRestore();
   });
@@ -86,33 +86,33 @@ describe('HomeScreen', () => {
     const RN = jest.requireActual<typeof import('react-native')>('react-native');
     const dims = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
     await wrap(<HomeScreen />);
-    const item = await screen.findByLabelText(/^Kalinga · KRM, /);
+    const item = await screen.findByLabelText(/^Beta · BRM, /);
     expect(StyleSheet.flatten(item.props.style)).toMatchObject({ width: '45%' });
     dims.mockRestore();
   });
 
   it('owner: greeting and IST date, pending across units with the per-company split, today tiles', async () => {
     await wrap(<HomeScreen />);
-    expect(await screen.findByText('Good morning, Rajesh')).toBeOnTheScreen();
+    expect(await screen.findByText('Good morning, Rahul')).toBeOnTheScreen();
     expect(screen.getByText('Tuesday, 3 November')).toBeOnTheScreen();
     expect(await screen.findByText('191.600')).toBeOnTheScreen();
     expect(screen.getByText('3 open orders across 4 units')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Kalinga · KRM, 77.600 MT pending')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Beta · BRM, 77.600 MT pending')).toBeOnTheScreen();
     expect(screen.getByLabelText('Booked today, 84.000 MT, 1 order, ₹38.64 L')).toBeOnTheScreen();
     expect(screen.getByLabelText('Dispatched today, 42.280 MT, 2 trucks')).toBeOnTheScreen();
   });
 
-  it('the unit pill opens the switcher; Kalinga filters Home to KRM', async () => {
+  it('the unit pill opens the switcher; Beta filters Home to BRM', async () => {
     await wrap(<HomeScreen />);
     await screen.findByText('191.600');
     await fireEvent.press(screen.getByRole('button', { name: 'Switch unit — All units' }));
-    await fireEvent.press(await screen.findByRole('radio', { name: /^Kalinga Rolling Mills/ }));
-    expect(await screen.findByRole('button', { name: 'Switch unit — Kalinga Rolling Mills' })).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('radio', { name: /^Beta Rolling Mills/ }));
+    expect(await screen.findByRole('button', { name: 'Switch unit — Beta Rolling Mills' })).toBeOnTheScreen();
     await waitFor(() => expect(screen.getByLabelText('Pending dispatch, 77.600 MT')).toBeOnTheScreen());
   });
 
-  it('plant head (Kiran, AIP): AIP figures and not a single ₹', async () => {
-    await signIn(ids.users.kiran);
+  it('plant head (Kavya, ALP): ALP figures and not a single ₹', async () => {
+    await signIn(ids.users.kavya);
     client.clear();
     await wrap(<HomeScreen />);
     expect(await screen.findByText('84.000')).toBeOnTheScreen();
@@ -124,7 +124,7 @@ describe('HomeScreen', () => {
 describe('OrdersScreen', () => {
   it('cards for every order, newest first; status chips with counts', async () => {
     await wrap(<OrdersScreen />);
-    expect(await screen.findByRole('button', { name: /^SO-2611-0142, Open, Shubham Traders, Nagpur/ })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^SO-2611-0142, Open, Sunrise Traders, Nagpur/ })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'All, 5' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Open, 2' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Partial, 1' })).toBeOnTheScreen();
@@ -160,12 +160,12 @@ describe('OrdersScreen', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(expect.stringMatching(/^\/orders\/[0-9a-f-]{36}$/));
   });
 
-  it('plant head sees AIP orders only and no ₹', async () => {
-    await signIn(ids.users.kiran);
+  it('plant head sees ALP orders only and no ₹', async () => {
+    await signIn(ids.users.kavya);
     client.clear();
     await wrap(<OrdersScreen />);
     expect(await screen.findByText('SO-2611-0142')).toBeOnTheScreen();
-    expect(screen.queryByText('SO-2611-0141')).toBeNull(); // KRM only
+    expect(screen.queryByText('SO-2611-0141')).toBeNull(); // BRM only
     noRupees();
   });
 

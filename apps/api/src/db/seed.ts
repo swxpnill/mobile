@@ -101,7 +101,7 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
       ...stamps,
     })),
   );
-  // One person per joined number (TON-62); Deepak's invitation stays unlinked until he accepts.
+  // One person per joined number (TON-62); Dinesh's invitation stays unlinked until he accepts.
   const joined = w.users.filter((u) => u.status !== 'invited');
   await tx
     .insert(people)
@@ -138,7 +138,7 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
 /** `SAMPLE_MASTERS`, as the mock's `seedMasters`: created by the owner, children in fixture order. */
 async function seedMasters(tx: Tx, tenantId: string, now: Date): Promise<void> {
   const stamps = { createdAt: now, updatedAt: now };
-  const createdBy = SAMPLE_WORLD.ids.users.rajesh;
+  const createdBy = SAMPLE_WORLD.ids.users.rahul;
   const companyIdByCode = new Map(SAMPLE_WORLD.companies.map((c) => [c.code, c.id]));
 
   await tx.insert(parties).values(

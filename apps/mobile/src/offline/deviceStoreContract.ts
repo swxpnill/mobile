@@ -33,7 +33,7 @@ export function task(truckId: string, over: Partial<Task> = {}): Task {
     vehicleNo: `CG04 AB ${truckId.slice(-4)}`,
     transporterName: null,
     driverName: 'Driver',
-    driverPhone: '9826100099',
+    driverPhone: '9100000099',
     customerName: 'Customer',
     subOrderNumber: 'SO-1',
     companyCode: 'AG',

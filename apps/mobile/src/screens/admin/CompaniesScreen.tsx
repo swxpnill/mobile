@@ -11,7 +11,7 @@ import { Badge, Button, EmptyState, IconButton, Screen, Text, UnitTag } from '..
 import { messageFor } from '../messages';
 import { BackHeader } from './parts';
 
-/** "Siltara, Raipur · GSTIN 22AAJCA4410K1ZQ" — the card's second line. */
+/** "Birchwood, Raipur · GSTIN 22AAACA1001A1ZQ" — the card's second line. */
 export function companyLine(c: Company, plants: readonly Plant[]): string {
   const where = plants.map((p) => `${p.name}, ${p.location}`).join('; ') || 'No plants yet';
   return `${where} · ${c.gstin ? `GSTIN ${c.gstin}` : 'No GSTIN'}`;

@@ -269,7 +269,7 @@ Behaviour is defined by the reference mock and the contract suites. Where they d
   - `deliver` for a `truck.assigned` event writes one row each for the plant's supervisor (link `/tasks`, delivery `row-and-sync`: an alert row and a sync row) and its plant head (link `/trucks/{id}`). The actor gets nothing;
   - list: 31 rows paginate 30 + 1 newest first; a 31-day-old row is absent; a bad cursor is 422 `cursor`;
   - read: `POST /:id/read` sets `readAt` once, and the time does not move on a second call; another person's id is 404; `read-all` clears `unread-count`;
-  - Review Focus 5: register device A for Ravi, then the same device A for Rajesh → one row, owned by Rajesh. Sign-out of Rajesh's session removes it. Deactivating a user removes their devices.
+  - Review Focus 5: register device A for Rohit, then the same device A for Rahul → one row, owned by Rahul. Sign-out of Rahul's session removes it. Deactivating a user removes their devices.
 - [ ] **Step 2: Run them and confirm they fail.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run them and confirm they pass**, with the `notifications` contract describes "read one…", "pages of 30…" and "push tokens…" against the API.
@@ -291,7 +291,7 @@ Behaviour is defined by the reference mock and the contract suites. Where they d
 - Consumes: `deliver`, `queueSync` (Task 2).
 - Produces: `notify*(tx, c: NotifyCtx, …)`, with the mock's argument shapes minus `state`.
 
-- [ ] **Step 1: Write the failing tests.** Run one flow on the API and on `createMockApi()` with the same clock and steps: an order for KRM, assign, AT_GATE, TARE, GROSS, approve over tolerance, a short close, and a refused TARE. Compare per person the `{kind, data, deepLink}` of their rows, which must be equal on both.
+- [ ] **Step 1: Write the failing tests.** Run one flow on the API and on `createMockApi()` with the same clock and steps: an order for BRM, assign, AT_GATE, TARE, GROSS, approve over tolerance, a short close, and a refused TARE. Compare per person the `{kind, data, deepLink}` of their rows, which must be equal on both.
   - Review Focus 1: an approval that returns 409 `NOT_AWAITING_APPROVAL` (already approved) adds no row and no outbox row; a GROSS refused as `TRUCK_CANCELLED` adds exactly one `rejection.created` row for the owner.
   - Hard delete of an order with notifications and pending outbox rows → zero `notifications` and zero unsent `notification_outbox` rows with that `order_id`.
 - [ ] **Step 2: Run them and confirm they fail.**
@@ -314,7 +314,7 @@ Behaviour is defined by the reference mock and the contract suites. Where they d
   - `maybeRunDigest(db: Db, tenantId: string, now: number): Promise<void>`, the lazy wrapper the auth hook calls. Task 8's schedule reuses it per tenant.
 
 - [ ] **Step 1: Write the failing tests:**
-  - at 08:59 IST no digest; at 09:00 one, `{ count: 1, days: 10 }`, link `/orders?aged=1`, for Rajesh, Priya and Amit, not for Kiran; three hours later still one;
+  - at 08:59 IST no digest; at 09:00 one, `{ count: 1, days: 10 }`, link `/orders?aged=1`, for Rahul, Pooja and Anil, not for Kavya; three hours later still one;
   - no aged orders → the day is claimed and nothing is written;
   - Review Focus 4: `maybeRunDigest` from two connections at once at 09:05 (staged with `waitForLockWaiters` on the `digest_runs` claim) → one digest;
   - a digest failure does not fail the user's request: the hook logs it and goes on.
@@ -424,8 +424,8 @@ Behaviour is defined by the reference mock and the contract suites. Where they d
   - `drainOutbox(db: Db, now: number, s: { push: PushSender; notifier: Notifier }): Promise<{ sent: number; failed: number }>`.
 
 - [ ] **Step 1: Write the failing tests** (with `FakePushSender` and a recording `Notifier`):
-  - after an assign, `drainOutbox` sends Ravi's phone an alert whose title and body equal `renderNotification` in his unit basis, plus a data-only sync, and marks both rows `sent`;
-  - after a person switch on device A (owner → Ravi), only Ravi's token receives (Review Focus 5);
+  - after an assign, `drainOutbox` sends Rohit's phone an alert whose title and body equal `renderNotification` in his unit basis, plus a data-only sync, and marks both rows `sent`;
+  - after a person switch on device A (owner → Rohit), only Rohit's token receives (Review Focus 5);
   - Review Focus 3:
     - two `drainOutbox` calls at once send each row once (`skip locked`);
     - a sender that throws → the row stays `pending` with `attempts: 1` and `next_attempt_at` 60 s on; after 6 failures it is `failed` with `last_error`;
@@ -466,15 +466,15 @@ Behaviour is defined by the reference mock and the contract suites. Where they d
   - `packages/contract-tests/src/index.ts`: export `M4_SUITES` (Ruling 13);
   - `apps/api/test/contract.test.ts`: register M1 + M2 + M3 + M4;
   - `apps/api/test/route-parity.test.ts`: a `B4_ROUTES` list of 12, total 76, equal to the mock's whole route table;
-  - `apps/api/test/policy-matrix.test.ts` and `money-leak.test.ts`: real ids for a broker, a ledger entry, a notification and a device. The leak walk now covers `/v1/notifications` for Kiran and Ravi after a payment and a dispatch.
+  - `apps/api/test/policy-matrix.test.ts` and `money-leak.test.ts`: real ids for a broker, a ledger entry, a notification and a device. The leak walk now covers `/v1/notifications` for Kavya and Rohit after a payment and a dispatch.
 
 - [ ] **Step 1: Run every contract suite against the API (`registerAll`), plus route parity, the matrix and the leak test.** Every case must pass, with nothing skipped. A failure means fix the API; change a suite only if it contradicts the spec, then run the mock again.
 - [ ] **Step 2: Run everything.** `pnpm lint && pnpm typecheck && pnpm test`, then push and confirm CI is green.
 - [ ] **Step 3: App smoke test against the local API on the emulator.** Use `pnpm dev:db`, `db:migrate`, `db:seed`, `dev:api` (`WORKER=on`, `PUSH_PROVIDER=log`), then Metro with `EXPO_PUBLIC_API_MODE=http` and `adb reverse tcp:3000 tcp:3000`.
-  1. As Rajesh: book an order with a broker, assign a truck to Siltara.
-  2. As Ravi: Tasks shows it, and the bell has "Truck assigned". Mark it arrived, then weigh it.
-  3. As Rajesh: the bell has "Awaiting approval". Approve; the broker's ledger shows the earning. Record a NEFT payment; the dues move. Open each of the seven reports for this month.
-  4. As Kiran: notifications show with no ₹; Reports and Broker dues are absent.
+  1. As Rahul: book an order with a broker, assign a truck to Birchwood.
+  2. As Rohit: Tasks shows it, and the bell has "Truck assigned". Mark it arrived, then weigh it.
+  3. As Rahul: the bell has "Awaiting approval". Approve; the broker's ledger shows the earning. Record a NEFT payment; the dues move. Open each of the seven reports for this month.
+  4. As Kavya: notifications show with no ₹; Reports and Broker dues are absent.
   5. The API log shows the WhatsApp lines and the drain.
 
   Record the outcome in the PR.

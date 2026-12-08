@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTenant } from '../src/db/client.ts';
 import { loadOrderGraph } from '../src/services/orderGraph.ts';
 import { closeTestApps } from './helpers.ts';
-import { COMPANY, canvasOrder, createMasters, krmOrder, napBrokerOrder, type Masters } from './support/masters.ts';
+import { COMPANY, canvasOrder, createMasters, brmOrder, dapBrokerOrder, type Masters } from './support/masters.ts';
 import { normaliseIds } from './support/normalise.ts';
 import { buildParity, type Parity, type Res, type Side } from './support/parity.ts';
 
@@ -41,27 +41,27 @@ async function bookBoth(body: (m: Masters) => object): Promise<[Order, Order]> {
   return [mock.body as Order, api.body as Order];
 }
 
-/** A dispatched truck (with a transporter) on the KRM sub-order and an open one on the AIP 12 m line. */
+/** A dispatched truck (with a transporter) on the BRM sub-order and an open one on the ALP 12 m line. */
 async function truckBoth(orders: Map<Side, Order>): Promise<void> {
   for (const side of [p.mock, p.api]) {
     const o = orders.get(side);
-    const [aip, krm] = o?.subOrders ?? [];
-    if (!aip || !krm) throw new Error('canvas order without two sub-orders');
+    const [alp, brm] = o?.subOrders ?? [];
+    if (!alp || !brm) throw new Error('canvas order without two sub-orders');
     await side.addTruck({
-      subOrderId: krm.id,
+      subOrderId: brm.id,
       state: 'dispatched',
       vehicleNo: 'CG 07 BR 8810',
       transporterId: m(side).transporter.id,
       tareKg: 12_000,
-      plan: [{ orderLineId: krm.lines[0]!.id, plannedKg: 25_000 }],
-      allocations: [{ orderLineId: krm.lines[0]!.id, netKg: 24_800 }],
+      plan: [{ orderLineId: brm.lines[0]!.id, plannedKg: 25_000 }],
+      allocations: [{ orderLineId: brm.lines[0]!.id, netKg: 24_800 }],
     });
     await side.addTruck({
-      subOrderId: aip.id,
+      subOrderId: alp.id,
       state: 'assigned',
       vehicleNo: 'CG 04 LT 6619',
       transporterId: m(side).transporter.id,
-      plan: [{ orderLineId: aip.lines[0]!.id, plannedKg: 18_000 }],
+      plan: [{ orderLineId: alp.lines[0]!.id, plannedKg: 18_000 }],
     });
   }
 }
@@ -81,21 +81,21 @@ describe('orders: create equals the mock (R2)', () => {
 
     const detailPath = (s: Side) => `/v1/orders/${s === p.mock ? mock.id : api.id}`;
     expectSame(await p.both('GET', detailPath));
-    expectSame(await p.both('GET', detailPath, () => ({ as: 'kiran' })));
+    expectSame(await p.both('GET', detailPath, () => ({ as: 'kavya' })));
     // The broker-only order: no customer, no addresses, billets.
-    await bookBoth(napBrokerOrder);
+    await bookBoth(dapBrokerOrder);
   });
 
   it('refusals equal the mock (422 and 409 bodies) and use up no number', async () => {
     const bad: ((m: Masters) => object)[] = [
       // A broker as customer, an address of another party.
       (x) => ({ ...canvasOrder(x), customerId: x.broker.id }),
-      (x) => ({ ...canvasOrder(x), shipToId: krmOrder(x).shipToId }),
+      (x) => ({ ...canvasOrder(x), shipToId: brmOrder(x).shipToId }),
       // An unknown product (a company id), a product the company does not make.
-      (x) => ({ ...krmOrder(x), subOrders: [{ companyId: COMPANY.KRM, lines: [{ ...krmOrder(x).subOrders[0]!.lines[0]!, productId: COMPANY.AIP }] }] }),
-      (x) => ({ ...krmOrder(x), subOrders: [{ companyId: COMPANY.NAP, lines: krmOrder(x).subOrders[0]!.lines }] }),
+      (x) => ({ ...brmOrder(x), subOrders: [{ companyId: COMPANY.BRM, lines: [{ ...brmOrder(x).subOrders[0]!.lines[0]!, productId: COMPANY.ALP }] }] }),
+      (x) => ({ ...brmOrder(x), subOrders: [{ companyId: COMPANY.DAP, lines: brmOrder(x).subOrders[0]!.lines }] }),
       // Schema-level: a customer order with a broker.
-      (x) => ({ ...krmOrder(x), brokerId: x.broker.id }),
+      (x) => ({ ...brmOrder(x), brokerId: x.broker.id }),
     ];
     for (const body of bad) {
       const [mock, api] = await p.both('POST', () => '/v1/orders', (s) => ({ body: body(m(s)) }));
@@ -104,14 +104,14 @@ describe('orders: create equals the mock (R2)', () => {
     }
     // An inactive company.
     for (const side of [p.mock, p.api]) {
-      const vsl = await side.call('GET', `/v1/companies/${COMPANY.NAP}`);
-      const res = await side.call('PATCH', `/v1/companies/${COMPANY.NAP}`, {
-        body: { version: (vsl.body as { version: number }).version, active: false },
+      const gsl = await side.call('GET', `/v1/companies/${COMPANY.DAP}`);
+      const res = await side.call('PATCH', `/v1/companies/${COMPANY.DAP}`, {
+        body: { version: (gsl.body as { version: number }).version, active: false },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
-    expectSame(await p.both('POST', () => '/v1/orders', (s) => ({ body: napBrokerOrder(m(s)) })));
-    const [, created] = await bookBoth(krmOrder);
+    expectSame(await p.both('POST', () => '/v1/orders', (s) => ({ body: dapBrokerOrder(m(s)) })));
+    const [, created] = await bookBoth(brmOrder);
     expect(created.number).toBe('SO-2611-0001');
   });
 });
@@ -120,9 +120,9 @@ describe('orders: the list equals the mock (R2)', () => {
   it('three orders, a dispatched and an open truck: status, unit and search filters, sort, paging, plant head', async () => {
     const [canvasMock, canvasApi] = await bookBoth(canvasOrder);
     p.clock.advance(60_000);
-    await bookBoth(krmOrder);
+    await bookBoth(brmOrder);
     p.clock.advance(60_000);
-    await bookBoth(napBrokerOrder);
+    await bookBoth(dapBrokerOrder);
     await truckBoth(new Map([[p.mock, canvasMock], [p.api, canvasApi]]));
 
     const queries = [
@@ -130,13 +130,13 @@ describe('orders: the list equals the mock (R2)', () => {
       '?status=partly_dispatched',
       '?status=open',
       '?status=completed',
-      `?companyId=${COMPANY.KRM}`,
-      `?companyId=${COMPANY.KRM}&status=partly_dispatched`,
-      `?companyId=${COMPANY.VSL}`,
-      '?q=patel',
+      `?companyId=${COMPANY.BRM}`,
+      `?companyId=${COMPANY.BRM}&status=partly_dispatched`,
+      `?companyId=${COMPANY.GSL}`,
+      '?q=pandey',
       '?q=0002',
       '?q=2611-0003',
-      '?q=agarwal',
+      '?q=mehra',
       '?q=nothing',
       '?sort=oldest',
       '?aged=false',
@@ -155,8 +155,8 @@ describe('orders: the list equals the mock (R2)', () => {
     ]);
     expect(list.counts).toEqual({ all: 3, open: 2, partly_dispatched: 1, completed: 0, short_closed: 0, cancelled: 0 });
 
-    // Plant head (Kiran, Siltara = AIP): only the canvas order, only its AIP part, no money.
-    expectSame(await p.both('GET', () => '/v1/orders', () => ({ as: 'kiran' })));
+    // Plant head (Kavya, Birchwood = ALP): only the canvas order, only its ALP part, no money.
+    expectSame(await p.both('GET', () => '/v1/orders', () => ({ as: 'kavya' })));
 
     // Paging: follow each side's own cursor, one row at a time, both directions.
     for (const sort of ['newest', 'oldest']) {
@@ -178,7 +178,7 @@ describe('orders: the list equals the mock (R2)', () => {
   });
 
   it('aged orders: flagged and filtered the same way after 11 days', async () => {
-    await bookBoth(krmOrder);
+    await bookBoth(brmOrder);
     p.clock.advance(11 * 24 * 60 * 60_000);
     await bookBoth(canvasOrder);
     const aged = await p.both('GET', () => '/v1/orders?aged=true');
@@ -203,13 +203,13 @@ describe('orders: detail and duplicate', () => {
   });
 
   it('404 for a random, a malformed and another tenant’s id, and for a plant head outside it', async () => {
-    const [, api] = await bookBoth(krmOrder);
+    const [, api] = await bookBoth(brmOrder);
     for (const path of ['/v1/orders/019a4c00-0fff-7000-8000-000000000999', '/v1/orders/not-a-uuid']) {
       expect((await p.api.call('GET', path)).status).toBe(404);
     }
-    const kiran = await p.api.call('GET', `/v1/orders/${api.id}`, { as: 'kiran' });
-    expect(kiran).toEqual({ status: 404, body: { code: 'NOT_FOUND', message: expect.any(String) } });
-    const dup = await p.api.call('POST', `/v1/orders/${api.id}/duplicate`, { as: 'priya' });
+    const kavya = await p.api.call('GET', `/v1/orders/${api.id}`, { as: 'kavya' });
+    expect(kavya).toEqual({ status: 404, body: { code: 'NOT_FOUND', message: expect.any(String) } });
+    const dup = await p.api.call('POST', `/v1/orders/${api.id}/duplicate`, { as: 'pooja' });
     expect(dup.status).toBe(201);
   });
 
@@ -237,11 +237,11 @@ describe('orders: detail and duplicate', () => {
 describe('orders: party figures and guards equal the mock (Task 2 carry-overs)', () => {
   it('party stats (open, pending, FY dispatched) and transporter trips', async () => {
     const [mo, ao] = await bookBoth(canvasOrder);
-    await bookBoth(krmOrder);
+    await bookBoth(brmOrder);
     await truckBoth(new Map([[p.mock, mo], [p.api, ao]]));
     // The mock also holds its built-in SAMPLE_MASTERS: compare the parties these tests made.
     expectSame(await p.both('GET', () => '/v1/parties?q=test'));
-    for (const who of ['shubham', 'broker', 'transporter', 'patel'] as const) {
+    for (const who of ['sunrise', 'broker', 'transporter', 'pandey'] as const) {
       const pair = await p.both('GET', (s) => `/v1/parties/${m(s)[who].id}`);
       expectSame(pair);
     }
@@ -253,8 +253,8 @@ describe('orders: party figures and guards equal the mock (Task 2 carry-overs)',
 
   it('PATCH dropping an address an order ships to → 409 PARTY_IN_USE (the mock’s body), nothing changed', async () => {
     await bookBoth(canvasOrder);
-    const pair = await p.both('PATCH', (s) => `/v1/parties/${m(s).shubham.id}`, (s) => {
-      const x = m(s).shubham;
+    const pair = await p.both('PATCH', (s) => `/v1/parties/${m(s).sunrise.id}`, (s) => {
+      const x = m(s).sunrise;
       return {
         body: {
           type: x.type,
@@ -276,14 +276,14 @@ describe('orders: party figures and guards equal the mock (Task 2 carry-overs)',
     });
     expect(pair[1].status).toBe(409);
     expectSame(pair);
-    const after = (await p.api.call('GET', `/v1/parties/${m(p.api).shubham.id}`)).body as Party;
+    const after = (await p.api.call('GET', `/v1/parties/${m(p.api).sunrise.id}`)).body as Party;
     expect(after.version).toBe(1);
     expect(after.addresses.map((a) => a.label)).toEqual(['Bill to', 'Hingna MIDC site', 'Butibori yard']);
   });
 
   it('deactivating a company with an open sub-order → 409 COMPANY_HAS_OPEN_ORDERS, as the mock', async () => {
     await bookBoth(canvasOrder);
-    const pair = await p.both('PATCH', () => `/v1/companies/${COMPANY.KRM}`, () => ({ body: { version: 1, active: false } }));
+    const pair = await p.both('PATCH', () => `/v1/companies/${COMPANY.BRM}`, () => ({ body: { version: 1, active: false } }));
     expect(pair[1].status).toBe(409);
     expectSame(pair);
   });
@@ -292,8 +292,8 @@ describe('orders: party figures and guards equal the mock (Task 2 carry-overs)',
 describe('loadOrderGraph (Ruling 4)', () => {
   it('six queries for any number of orders, whatever their trucks (no N+1); unknown ids are absent', async () => {
     const [mo, ao] = await bookBoth(canvasOrder);
-    await bookBoth(krmOrder);
-    await bookBoth(napBrokerOrder);
+    await bookBoth(brmOrder);
+    await bookBoth(dapBrokerOrder);
     await truckBoth(new Map([[p.mock, mo], [p.api, ao]]));
     const ids = ((await p.api.call('GET', '/v1/orders')).body as OrderList).items.map((i) => i.id);
     const spy = vi.spyOn(pg.Client.prototype, 'query');

@@ -32,7 +32,7 @@ async function cancelledThenWeighed(): Promise<{ tare: string; gross: string }> 
 
 describe('needs attention equals the mock (B3 Task 8)', () => {
   it('lists refusals newest first with a count; restoring the tare reinstates the truck and its gross follows', async () => {
-    const first = await both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'ravi' }));
+    const first = await both('GET', () => '/v1/supervisor/tasks', () => ({ as: 'rohit' }));
     await cancelledThenWeighed();
     const open = await list();
     w.expectSame(open);
@@ -52,7 +52,7 @@ describe('needs attention equals the mock (B3 Task 8)', () => {
 
     // The sender's next pull settles both outbox rows.
     const cursor = (s: Side) => ((s === w.p.api ? first[1] : first[0]).body as TasksPage).cursor;
-    const next = await both('GET', (s) => `/v1/supervisor/tasks?cursor=${encodeURIComponent(cursor(s))}`, () => ({ as: 'ravi' }));
+    const next = await both('GET', (s) => `/v1/supervisor/tasks?cursor=${encodeURIComponent(cursor(s))}`, () => ({ as: 'rohit' }));
     w.expectSame(next);
     expect((next[1].body as TasksPage).resolved).toHaveLength(2);
   });
@@ -60,14 +60,14 @@ describe('needs attention equals the mock (B3 Task 8)', () => {
   it('restore warns VEHICLE_BUSY when the vehicle went out on a replacement truck', async () => {
     await cancelledThenWeighed();
     for (const side of [w.p.mock, w.p.api]) {
-      const res = await side.call('POST', `/v1/sub-orders/${w.aip(side).id}/trucks`, {
+      const res = await side.call('POST', `/v1/sub-orders/${w.alp(side).id}/trucks`, {
         body: {
           vehicleNo: 'CG04MK2291',
           transporterId: null,
           driverName: 'Mahesh',
           driverPhone: '9425210877',
           lrNo: '',
-          plan: [{ orderLineId: w.aip(side).lines[0]!.id, plannedKg: 1_000 }],
+          plan: [{ orderLineId: w.alp(side).lines[0]!.id, plannedKg: 1_000 }],
         },
       });
       expect(res.status).toBe(201);
@@ -82,8 +82,8 @@ describe('needs attention equals the mock (B3 Task 8)', () => {
     await cancelledThenWeighed();
     // Short closing the sub-order locks the order: the cancelled truck cannot come back.
     for (const side of [w.p.mock, w.p.api]) {
-      const res = await side.call('POST', `/v1/sub-orders/${w.aip(side).id}/short-close`, {
-        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: w.aip(side).version },
+      const res = await side.call('POST', `/v1/sub-orders/${w.alp(side).id}/short-close`, {
+        body: { reason: 'Customer stopped lifting', note: '', cancelOpenTrucks: true, version: w.alp(side).version },
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
@@ -100,7 +100,7 @@ describe('needs attention equals the mock (B3 Task 8)', () => {
     const open = await list();
     const id = (s: Side) => rows(open, s)[0]!.id;
     w.expectSame(await both('POST', (s) => `/v1/weighment-rejections/${id(s)}/dismiss`, () => ({ body: { reason: 'no' } })));
-    w.expectSame(await both('POST', (s) => `/v1/weighment-rejections/${id(s)}/dismiss`, () => ({ as: 'priya', body: { reason: 'Duplicate truck' } })));
+    w.expectSame(await both('POST', (s) => `/v1/weighment-rejections/${id(s)}/dismiss`, () => ({ as: 'pooja', body: { reason: 'Duplicate truck' } })));
     const ok = await both('POST', (s) => `/v1/weighment-rejections/${id(s)}/dismiss`, () => ({ body: { reason: 'Duplicate truck' } }));
     w.expectSame(ok);
     expect((ok[1].body as Rejection).status).toBe('dismissed');

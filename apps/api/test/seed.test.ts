@@ -35,7 +35,7 @@ describe('seed', () => {
 
     const tenantRows = await t.ownerDb.select().from(tenants);
     expect(tenantRows).toHaveLength(1);
-    expect(tenantRows[0]?.name).toBe('Agrawal Group');
+    expect(tenantRows[0]?.name).toBe('Acme Group');
     expect(await t.ownerDb.select().from(companies)).toHaveLength(SAMPLE_WORLD.companies.length);
     expect(await t.ownerDb.select().from(plants)).toHaveLength(SAMPLE_WORLD.plants.length);
     const userRows = await t.ownerDb.select().from(users);
@@ -48,13 +48,13 @@ describe('seed', () => {
     expect(await t.ownerDb.select().from(userPlants)).toHaveLength(expectedLinks);
   });
 
-  it('puts Ravi at Siltara, Deepak invited and everyone else active and seen now', async () => {
+  it('puts Rohit at Birchwood, Dinesh invited and everyone else active and seen now', async () => {
     await seed(t.ownerDb, t.clock);
-    const siltara = SAMPLE_WORLD.plants.find((p) => p.name === 'Siltara');
-    const ravi = SAMPLE_WORLD.users.find((u) => u.name === 'Ravi Verma');
-    expect(siltara && ravi).toBeTruthy();
-    const links = await t.ownerDb.select().from(userPlants).where(eq(userPlants.userId, ravi!.id));
-    expect(links.map((l) => l.plantId)).toEqual([siltara!.id]);
+    const birchwood = SAMPLE_WORLD.plants.find((p) => p.name === 'Birchwood');
+    const rohit = SAMPLE_WORLD.users.find((u) => u.name === 'Rohit Singh');
+    expect(birchwood && rohit).toBeTruthy();
+    const links = await t.ownerDb.select().from(userPlants).where(eq(userPlants.userId, rohit!.id));
+    expect(links.map((l) => l.plantId)).toEqual([birchwood!.id]);
 
     for (const row of await t.ownerDb.select().from(users)) {
       const sample = SAMPLE_WORLD.users.find((u) => u.id === row.id)!;
@@ -62,7 +62,7 @@ describe('seed', () => {
       expect(row.version).toBe(1);
       expect(row.preferences).toEqual({ unitBasis: 'mt' });
       expect(row.invitedAt.getTime()).toBe(TEST_NOW);
-      if (sample.name === 'Deepak Sahu') {
+      if (sample.name === 'Dinesh Nair') {
         expect(sample.status).toBe('invited');
         expect(row.lastSeenAt).toBeNull();
       } else {
@@ -72,7 +72,7 @@ describe('seed', () => {
     }
   });
 
-  it('creates one person per joined user, linked and joined now; Deepak stays an unlinked invitation; idempotent', async () => {
+  it('creates one person per joined user, linked and joined now; Dinesh stays an unlinked invitation; idempotent', async () => {
     await seed(t.ownerDb, t.clock);
     await seed(t.ownerDb, t.clock);
     const joined = SAMPLE_WORLD.users.filter((u) => u.status !== 'invited');
@@ -101,7 +101,7 @@ describe('seed', () => {
     const m = SAMPLE_MASTERS;
     const partyRows = await t.ownerDb.select().from(parties).orderBy(asc(parties.id));
     expect(partyRows.map((p) => p.id)).toEqual(m.parties.map((p) => p.id).sort());
-    expect(partyRows.every((p) => p.createdBy === SAMPLE_WORLD.ids.users.rajesh)).toBe(true);
+    expect(partyRows.every((p) => p.createdBy === SAMPLE_WORLD.ids.users.rahul)).toBe(true);
     const contactCount = m.parties.reduce((n, p) => n + p.contacts.length, 0);
     const numberCount = m.parties.reduce((n, p) => n + p.contacts.reduce((k, c) => k + c.numbers.length, 0), 0);
     const addressCount = m.parties.reduce((n, p) => n + p.addresses.length, 0);
@@ -134,11 +134,11 @@ describe('seed', () => {
     await seed(t.ownerDb, t.clock);
     await t.ownerDb.$client.query('truncate parties, products cascade');
     // A party the person added themselves, with a sample party's GSTIN.
-    const shubham = SAMPLE_MASTERS.parties.find((p) => p.gstin !== null)!;
-    await ownerInsertParty(t.ownerDb, SAMPLE_WORLD.tenant.id, SAMPLE_WORLD.ids.users.rajesh, {
+    const sunrise = SAMPLE_MASTERS.parties.find((p) => p.gstin !== null)!;
+    await ownerInsertParty(t.ownerDb, SAMPLE_WORLD.tenant.id, SAMPLE_WORLD.ids.users.rahul, {
       type: 'customer',
       name: 'Someone else',
-      gstin: shubham.gstin,
+      gstin: sunrise.gstin,
     });
     const err = await seed(t.ownerDb, t.clock).then(
       () => null,
@@ -147,7 +147,7 @@ describe('seed', () => {
     expect(err).toBeInstanceOf(Error);
     const message = (err as Error).message;
     expect(message).toContain('parties_tenant_gstin_key');
-    expect(message).toContain(shubham.gstin!);
+    expect(message).toContain(sunrise.gstin!);
     expect(message).toContain('apps/api/.pgdata');
     // All or nothing: no sample master was added.
     expect(await t.ownerDb.select().from(parties)).toHaveLength(1);

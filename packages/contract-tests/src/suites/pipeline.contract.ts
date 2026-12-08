@@ -13,7 +13,7 @@ import {
   useTarget,
 } from '../harness.ts';
 
-const plantBody = { companyId: COMPANY.VSL, name: 'Urla II', location: 'Raipur' };
+const plantBody = { companyId: COMPANY.GSL, name: 'Driftwood II', location: 'Raipur' };
 
 export function register(factory: TargetFactory): void {
   describe('contract: pipeline', () => {
@@ -28,32 +28,32 @@ export function register(factory: TargetFactory): void {
     it('a malformed or forged token → 401 UNAUTHENTICATED', async () => {
       const t = target();
       expectError(await call(t, 'GET', '/v1/me', { token: 'not-a-token' }), 401, 'UNAUTHENTICATED');
-      const real = await tokenFor(t, PEOPLE.rajesh);
+      const real = await tokenFor(t, PEOPLE.rahul);
       const forged = `${real.slice(0, -4)}${real.endsWith('AAAA') ? 'BBBB' : 'AAAA'}`;
       expectError(await call(t, 'GET', '/v1/me', { token: forged }), 401, 'UNAUTHENTICATED');
     });
 
-    it('Review Focus 4: deactivate Priya, her existing access token → 401 on next request', async () => {
+    it('Review Focus 4: deactivate Pooja, her existing access token → 401 on next request', async () => {
       const t = target();
-      const priya = await tokenFor(t, PEOPLE.priya);
-      expectOk(await call(t, 'GET', '/v1/me', { token: priya }), meSchema);
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const pooja = await tokenFor(t, PEOPLE.pooja);
+      expectOk(await call(t, 'GET', '/v1/me', { token: pooja }), meSchema);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       expectOk(
-        await call(t, 'POST', `/v1/users/${PEOPLE.priya.id}/deactivate`, { token: owner }),
+        await call(t, 'POST', `/v1/users/${PEOPLE.pooja.id}/deactivate`, { token: owner }),
         userSchema,
       );
-      expectError(await call(t, 'GET', '/v1/me', { token: priya }), 401, 'UNAUTHENTICATED');
+      expectError(await call(t, 'GET', '/v1/me', { token: pooja }), 401, 'UNAUTHENTICATED');
     });
 
     it('supervisor GET /v1/users → 403 FORBIDDEN', async () => {
       const t = target();
-      const ravi = await tokenFor(t, PEOPLE.ravi);
-      expectError(await call(t, 'GET', '/v1/users', { token: ravi }), 403, 'FORBIDDEN');
+      const rohit = await tokenFor(t, PEOPLE.rohit);
+      expectError(await call(t, 'GET', '/v1/users', { token: rohit }), 403, 'FORBIDDEN');
     });
 
     it('idempotent POST /v1/plants replayed with same key → same body, idempotent-replay: true, one plant created', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const key = newKey();
       const first = await call(t, 'POST', '/v1/plants', {
         token: owner,
@@ -70,31 +70,31 @@ export function register(factory: TargetFactory): void {
       expect(first.headers['idempotent-replay']).toBeUndefined();
       expect(replay.headers['idempotent-replay']).toBe('true');
       const list = expectOk(
-        await call(t, 'GET', `/v1/plants?companyId=${COMPANY.VSL}`, { token: owner }),
+        await call(t, 'GET', `/v1/plants?companyId=${COMPANY.GSL}`, { token: owner }),
         z.array(plantSchema),
       );
-      expect(list.filter((p) => p.name === 'Urla II')).toHaveLength(1);
+      expect(list.filter((p) => p.name === 'Driftwood II')).toHaveLength(1);
     });
 
     it('idempotency keys belong to the user: another user with the same key gets their own result', async () => {
       const t = target();
       const key = newKey();
-      const rajesh = await tokenFor(t, PEOPLE.rajesh);
+      const rahul = await tokenFor(t, PEOPLE.rahul);
       const a = expectOk(
         await call(t, 'POST', '/v1/plants', {
-          token: rajesh,
+          token: rahul,
           idempotencyKey: key,
           body: plantBody,
         }),
         plantSchema,
         201,
       );
-      // A second owner, invited and signed in, reusing the same key, must not see Rajesh's response.
+      // A second owner, invited and signed in, reusing the same key, must not see Rahul's response.
       const second = expectOk(
         await call(t, 'POST', '/v1/users', {
-          token: rajesh,
+          token: rahul,
           idempotencyKey: newKey(),
-          body: { name: 'Second Owner', mobile: '9826100060', role: 'owner', plantIds: [] },
+          body: { name: 'Second Owner', mobile: '9100000060', role: 'owner', plantIds: [] },
         }),
         userSchema,
         201,
@@ -103,7 +103,7 @@ export function register(factory: TargetFactory): void {
       const res = await call(t, 'POST', '/v1/plants', {
         token: other,
         idempotencyKey: key,
-        body: { ...plantBody, name: 'Urla III' },
+        body: { ...plantBody, name: 'Driftwood III' },
       });
       const b = expectOk(res, plantSchema, 201);
       expect(b.id).not.toBe(a.id);
@@ -112,7 +112,7 @@ export function register(factory: TargetFactory): void {
 
     it('idempotent POST without key → 400 IDEMPOTENCY_KEY_REQUIRED', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       expectError(
         await call(t, 'POST', '/v1/plants', { token: owner, body: plantBody }),
         400,
@@ -122,7 +122,7 @@ export function register(factory: TargetFactory): void {
 
     it('same key reused on a different route → 422 VALIDATION on idempotency-key', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const key = newKey();
       expectOk(
         await call(t, 'POST', '/v1/plants', { token: owner, idempotencyKey: key, body: plantBody }),
@@ -143,7 +143,7 @@ export function register(factory: TargetFactory): void {
 
     it('a malformed Idempotency-Key (200 characters, or with a space) → 422 VALIDATION at idempotency-key; nothing created', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       for (const key of ['k'.repeat(200), 'has a space']) {
         const err = expectError(
           await call(t, 'POST', '/v1/plants', { token: owner, idempotencyKey: key, body: plantBody }),
@@ -161,10 +161,10 @@ export function register(factory: TargetFactory): void {
         201,
       );
       const list = expectOk(
-        await call(t, 'GET', `/v1/plants?companyId=${COMPANY.VSL}`, { token: owner }),
+        await call(t, 'GET', `/v1/plants?companyId=${COMPANY.GSL}`, { token: owner }),
         z.array(plantSchema),
       );
-      expect(list.filter((p) => p.name === 'Urla II')).toHaveLength(1);
+      expect(list.filter((p) => p.name === 'Driftwood II')).toHaveLength(1);
     });
 
     it('two concurrent same-key POSTs → one plant; the other gets 409 IDEMPOTENCY_IN_PROGRESS or the replay', async () => {
@@ -172,7 +172,7 @@ export function register(factory: TargetFactory): void {
       // first still running (409) or already finished (replay). Both are correct; a second plant
       // never is. A serial target (the mock) always takes the replay path.
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const key = newKey();
       const send = () =>
         call(t, 'POST', '/v1/plants', { token: owner, idempotencyKey: key, body: plantBody });
@@ -188,16 +188,16 @@ export function register(factory: TargetFactory): void {
         expect(other.headers['idempotent-replay']).toBe('true');
       }
       const list = expectOk(
-        await call(t, 'GET', `/v1/plants?companyId=${COMPANY.VSL}`, { token: owner }),
+        await call(t, 'GET', `/v1/plants?companyId=${COMPANY.GSL}`, { token: owner }),
         z.array(plantSchema),
       );
-      expect(list.filter((p) => p.name === 'Urla II')).toHaveLength(1);
+      expect(list.filter((p) => p.name === 'Driftwood II')).toHaveLength(1);
     });
 
     it('unknown route → 404 NOT_FOUND, with or without a token', async () => {
       const t = target();
       expectError(await call(t, 'GET', '/v1/nope'), 404, 'NOT_FOUND');
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       expectError(await call(t, 'GET', '/v1/nope', { token: owner }), 404, 'NOT_FOUND');
       expectError(await call(t, 'DELETE', '/v1/companies', { token: owner }), 404, 'NOT_FOUND');
     });
@@ -213,9 +213,9 @@ export function register(factory: TargetFactory): void {
 
     it('422 VALIDATION details are a list of { path, message }', async () => {
       const t = target();
-      const ravi = await tokenFor(t, PEOPLE.ravi);
+      const rohit = await tokenFor(t, PEOPLE.rohit);
       const err = expectError(
-        await call(t, 'PATCH', '/v1/me/preferences', { token: ravi, body: { unitBasis: 'lb' } }),
+        await call(t, 'PATCH', '/v1/me/preferences', { token: rohit, body: { unitBasis: 'lb' } }),
         422,
         'VALIDATION',
       );

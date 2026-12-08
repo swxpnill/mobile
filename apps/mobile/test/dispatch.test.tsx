@@ -107,7 +107,7 @@ beforeEach(async () => {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe('Assign vehicle (canvas 07)', () => {
-  it('Rajesh assigns CG 04 MK 2291 from 0142-A: detail says Assigned, the order says 1 assigned', async () => {
+  it('Rahul assigns CG 04 MK 2291 from 0142-A: detail says Assigned, the order says 1 assigned', async () => {
     const o = await orderEnding('0142');
     const subA = o.subOrders.find((s) => s.suffix === 'A')!;
     // The seed's waiting truck on 0142-A did not come: cancelled first, so the new one is the only one assigned.
@@ -128,8 +128,8 @@ describe('Assign vehicle (canvas 07)', () => {
     });
 
     let view = await wrap(<AssignVehicleScreen orderId={o.id} subOrderId={subA.id} />);
-    expect(await screen.findByText('Loads at Aarav · Siltara.')).toBeOnTheScreen();
-    expect(screen.getByText(`${subA.number} · Shubham Traders`)).toBeOnTheScreen();
+    expect(await screen.findByText('Loads at Alpha · Birchwood.')).toBeOnTheScreen();
+    expect(screen.getByText(`${subA.number} · Sunrise Traders`)).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('Vehicle number'), 'cg 04 mk 2291');
     expect(screen.getByLabelText('Vehicle number').props.value).toBe('CG 04 MK 2291');
     await fireEvent.changeText(screen.getByLabelText('Driver name'), 'Ramesh Yadav');
@@ -163,7 +163,7 @@ describe('Assign vehicle (canvas 07)', () => {
     const o = await orderEnding('0142');
     const subB = o.subOrders.find((s) => s.suffix === 'B')!;
     await wrap(<AssignVehicleScreen orderId={o.id} subOrderId={subB.id} />);
-    expect(await screen.findByText('Loads at Kalinga · Borai.')).toBeOnTheScreen();
+    expect(await screen.findByText('Loads at Beta · Ashwood.')).toBeOnTheScreen();
     await press('Recent vehicle CG 04 MK 2291');
     expect(screen.getByLabelText('Vehicle number').props.value).toBe('CG 04 MK 2291');
     expect(screen.getByLabelText('Driver name').props.value).toBe('Ramesh Yadav');
@@ -224,8 +224,8 @@ describe('Dispatch board (canvas 08)', () => {
     expect(screen.getByLabelText(/^CG 07 KL 3304/)).toBeOnTheScreen();
   });
 
-  it('Kiran (plant head): Siltara only, read-only, no money', async () => {
-    await signIn(ids.users.kiran);
+  it('Kavya (plant head): Birchwood only, read-only, no money', async () => {
+    await signIn(ids.users.kavya);
     let view = await wrap(<DispatchScreen />);
     await screen.findByLabelText(/^CG 04 MK 2291/);
     expect(screen.queryByLabelText(/^CG 07 BR 8810/)).toBeNull();
@@ -241,23 +241,22 @@ describe('Dispatch board (canvas 08)', () => {
     await view.unmount();
   });
 
-  it('owner: Request vehicle and Assign vehicle buttons open the picker', async () => {
+  it('owner: Assign vehicle opens the picker; there is no Request vehicle on the board', async () => {
     await wrap(<DispatchScreen />);
     await screen.findByLabelText(/^CG 04 MK 2291/);
-    await fireEvent.press(screen.getByRole('button', { name: 'Request vehicle' }));
-    expect(mockRouter.push).toHaveBeenCalledWith('/pick-loading?mode=request');
+    expect(screen.queryByRole('button', { name: 'Request vehicle' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Assign vehicle' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/pick-loading');
   });
 
   it('plant head and supervisor see neither button', async () => {
-    await signIn(ids.users.kiran);
+    await signIn(ids.users.kavya);
     let view = await wrap(<DispatchScreen />);
     await screen.findByLabelText(/^CG 04 MK 2291/);
     expect(screen.queryByRole('button', { name: 'Request vehicle' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Assign vehicle' })).toBeNull();
     await view.unmount();
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     view = await wrap(<DispatchScreen />);
     await screen.findByText('Dispatch');
     expect(screen.queryByRole('button', { name: 'Request vehicle' })).toBeNull();
@@ -265,11 +264,11 @@ describe('Dispatch board (canvas 08)', () => {
     await view.unmount();
   });
 
-  it('the KRM unit filter shows only KRM trucks', async () => {
-    unitFilterStore.getState().set(ids.users.rajesh, ids.companies.KRM);
+  it('the BRM unit filter shows only BRM trucks', async () => {
+    unitFilterStore.getState().set(ids.users.rahul, ids.companies.BRM);
     await wrap(<DispatchScreen />);
     expect(await screen.findByLabelText(/^CG 07 BR 8810/)).toBeOnTheScreen();
-    // The KRM truck is also in the unfiltered list, so wait for the filtered page to replace it.
+    // The BRM truck is also in the unfiltered list, so wait for the filtered page to replace it.
     await waitFor(() => expect(screen.queryByLabelText(/^CG 04 MK 2291/)).toBeNull());
   });
 });
@@ -294,7 +293,7 @@ describe('Owner weighs from the truck detail (Ruling 4)', () => {
         vehicleNo: 'CG 04 ZZ 9001',
         transporterId: null,
         driverName: 'Test Driver',
-        driverPhone: '9826100099',
+        driverPhone: '9100000099',
         lrNo: null,
         plan: [{ orderLineId: subB.lines[0]!.id, plannedKg: 10_000 }],
       },
@@ -319,7 +318,7 @@ describe('Owner weighs from the truck detail (Ruling 4)', () => {
       for (const k of [['truck'], ['order', fresh.orderId], ['parties'], ['dispatch']])
         expect(keys).toContain(JSON.stringify(k));
     });
-    const store = await openDeviceStore(ids.users.rajesh);
+    const store = await openDeviceStore(ids.users.rahul);
     expect((await store.outbox()).map((r) => [r.truckId, r.type])).toEqual([
       [fresh.id, 'AT_GATE'], // TON-57: the arrival goes first, then the tare
       [fresh.id, 'TARE'],
@@ -342,10 +341,10 @@ describe('Plant head redaction and scope (Review Focus 4)', () => {
     expect(JSON.stringify(await api('/v1/dispatch'))).toMatch(/"earningRupees"/);
   });
 
-  it('Kiran: no earningRupees or breakdown in the truck or the board; a Borai truck is 404', async () => {
+  it('Kavya: no earningRupees or breakdown in the truck or the board; a Ashwood truck is 404', async () => {
     const mk = await boardTruck('CG 04 MK 2291');
-    const br = await boardTruck('CG 07 BR 8810'); // Borai, as the owner sees it
-    await signIn(ids.users.kiran);
+    const br = await boardTruck('CG 07 BR 8810'); // Ashwood, as the owner sees it
+    await signIn(ids.users.kavya);
     expect(JSON.stringify(await api(`/v1/trucks/${mk.id}`))).not.toMatch(MONEY);
     expect(JSON.stringify(await api('/v1/dispatch'))).not.toMatch(MONEY);
     await expect(api(`/v1/trucks/${br.id}`)).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
@@ -360,7 +359,7 @@ describe('Owner weighs the step the server is at', () => {
   it('a stale assigned copy on the phone (v1) loses to the server loading truck (v2): gross opens', async () => {
     const mk = await boardTruck('CG 04 MK 2291');
     const server = await api(`/v1/trucks/${mk.id}`, { schema: truckSchema });
-    const store = await openDeviceStore(ids.users.rajesh);
+    const store = await openDeviceStore(ids.users.rahul);
     const stale = { ...truckToTask(server), state: 'assigned' as const, tareKg: null, tareAt: null, version: server.version - 1 };
     const at = new Date(NOW).toISOString();
     await store.replaceTasks({ items: [stale], removed: [], resolved: [], deleted: [], cursor: at, serverTime: at });
@@ -374,7 +373,7 @@ describe('Owner weighs the step the server is at', () => {
 
   it('TON-57: the owner gets Add product from the order (the truck has no sub-order lines)', async () => {
     const mk = await boardTruck('CG 04 MK 2291');
-    useDeviceStore.setState({ store: await openDeviceStore(ids.users.rajesh) });
+    useDeviceStore.setState({ store: await openDeviceStore(ids.users.rahul) });
     await wrap(<OwnerWeighScreen truckId={mk.id} />, { sync: false });
     await screen.findByRole('header', { name: 'Weigh products' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Add product' }));
@@ -385,7 +384,7 @@ describe('Owner weighs the step the server is at', () => {
 
   it('a truck awaiting approval has nothing to weigh', async () => {
     const lt = await boardTruck('CG 04 LT 6619');
-    useDeviceStore.setState({ store: await openDeviceStore(ids.users.rajesh) });
+    useDeviceStore.setState({ store: await openDeviceStore(ids.users.rahul) });
     await wrap(<OwnerWeighScreen truckId={lt.id} />, { sync: false });
     expect(await screen.findByText('Nothing to weigh')).toBeOnTheScreen();
     expect(screen.getByText('Its weights are saved and waiting for approval.')).toBeOnTheScreen();
@@ -534,10 +533,10 @@ describe('Truck writes carry an Idempotency-Key, reused on retry', () => {
 });
 
 describe('Approve dispatch (TON-57)', () => {
-  /** A Siltara truck on 0142-A whose weights are saved: 24.180 MT net, awaiting approval. */
-  async function weighedAtSiltara(): Promise<string> {
+  /** A Birchwood truck on 0142-A whose weights are saved: 24.180 MT net, awaiting approval. */
+  async function weighedAtBirchwood(): Promise<string> {
     const o = await orderEnding('0142');
-    const sub = o.subOrders.find((x) => x.companyCode === 'AIP')!;
+    const sub = o.subOrders.find((x) => x.companyCode === 'ALP')!;
     const line = sub.lines[0]!;
     const { truckId } = await mock.controls.addTruck({
       subOrderId: sub.id,
@@ -564,16 +563,16 @@ describe('Approve dispatch (TON-57)', () => {
     expect(screen.getByLabelText('Net 11.040 MT')).toBeOnTheScreen();
     expect(screen.getByLabelText('Tare 11.780 MT, gross 22.820 MT')).toBeOnTheScreen();
     await press('Approve dispatch of CG 04 LT 6619');
-    expect(await screen.findByText(/^CG 04 LT 6619 dispatched · LS-KRM-/)).toBeOnTheScreen();
+    expect(await screen.findByText(/^CG 04 LT 6619 dispatched · LS-BRM-/)).toBeOnTheScreen();
 
     const after = await api(`/v1/trucks/${id}`, { schema: truckSchema });
     expect(after.state).toBe('dispatched');
-    expect(after.loadingSlipNo).toMatch(/^LS-KRM-/);
+    expect(after.loadingSlipNo).toMatch(/^LS-BRM-/);
     await waitFor(() => expect(screen.getByRole('button', { name: 'To approve, 0' })).toBeOnTheScreen());
   });
 
   it('city staff on the detail: a note, Change weights before approving, then Approve', async () => {
-    await signIn(ids.users.priya);
+    await signIn(ids.users.pooja);
     const lt = await boardTruck('CG 04 LT 6619');
     await wrap(<TruckDetailScreen id={lt.id} />);
     await screen.findByRole('header', { name: 'CG 04 LT 6619' });
@@ -589,13 +588,13 @@ describe('Approve dispatch (TON-57)', () => {
     await press('Approve dispatch');
     expect(await screen.findByText('Approve CG 04 LT 6619?')).toBeOnTheScreen();
     await press('Approve dispatch of CG 04 LT 6619');
-    expect(await screen.findByText(/^CG 04 LT 6619 dispatched · LS-KRM-/)).toBeOnTheScreen();
+    expect(await screen.findByText(/^CG 04 LT 6619 dispatched · LS-BRM-/)).toBeOnTheScreen();
     expect(await screen.findByText('Approved · dispatched')).toBeOnTheScreen();
   });
 
-  it('Kiran (plant head) sees a Siltara truck awaiting approval, without any action', async () => {
-    const id = await weighedAtSiltara();
-    await signIn(ids.users.kiran);
+  it('Kavya (plant head) sees a Birchwood truck awaiting approval, without any action', async () => {
+    const id = await weighedAtBirchwood();
+    await signIn(ids.users.kavya);
     await wrap(<TruckDetailScreen id={id} />);
     await screen.findByRole('header', { name: 'CG 04 ZZ 0420' });
     expect(screen.getAllByText('Awaiting approval').length).toBeGreaterThan(0);
@@ -636,45 +635,45 @@ describe('Approve dispatch (TON-57)', () => {
 describe('Plant supervisors on the truck (TON-57 Ruling 11)', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('owner: Ravi at Siltara with Call and WhatsApp; the message names the truck and its stage', async () => {
+  it('owner: Rohit at Birchwood with Call and WhatsApp; the message names the truck and its stage', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const mk = await boardTruck('CG 04 MK 2291');
     await wrap(<TruckDetailScreen id={mk.id} />);
     await screen.findByRole('header', { name: 'CG 04 MK 2291' });
-    expect(screen.getByText('Supervisor at Siltara')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Ravi Verma, supervisor, +91 98261 00014')).toBeOnTheScreen();
+    expect(screen.getByText('Supervisor at Birchwood')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Rohit Singh, supervisor, +91 91000 00014')).toBeOnTheScreen();
 
-    await press('WhatsApp Ravi Verma');
+    await press('WhatsApp Rohit Singh');
     expect(open).toHaveBeenLastCalledWith(
-      'https://wa.me/919826100014?text=CG%2004%20MK%202291%20%C2%B7%20SO-2611-0142-A%20%C2%B7%20Loading',
+      'https://wa.me/919100000014?text=CG%2004%20MK%202291%20%C2%B7%20SO-2611-0142-A%20%C2%B7%20Loading',
     );
-    await press('Call Ravi Verma');
-    expect(open).toHaveBeenLastCalledWith('tel:+919826100014');
+    await press('Call Rohit Singh');
+    expect(open).toHaveBeenLastCalledWith('tel:+919100000014');
     expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);
   });
 
   it('a plant with no active supervisor says so, with no buttons', async () => {
-    await api(`/v1/users/${ids.users.ravi}/deactivate`, { method: 'POST' });
+    await api(`/v1/users/${ids.users.rohit}/deactivate`, { method: 'POST' });
     const mk = await boardTruck('CG 04 MK 2291');
     await wrap(<TruckDetailScreen id={mk.id} />);
     await screen.findByRole('header', { name: 'CG 04 MK 2291' });
-    expect(screen.getByText('No supervisor at Siltara yet')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /^(Call|WhatsApp) Ravi/ })).toBeNull();
+    expect(screen.getByText('No supervisor at Birchwood yet')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^(Call|WhatsApp) Rohit/ })).toBeNull();
   });
 
   it('one who never signed in is marked; when WhatsApp cannot open, the phone says so', async () => {
     await api('/v1/users', {
       method: 'POST',
       idempotent: true,
-      body: { name: 'Naveen Sahu', mobile: '9826100050', role: 'supervisor', plantIds: [ids.plants.siltara] },
+      body: { name: 'Naveen Nair', mobile: '9100000050', role: 'supervisor', plantIds: [ids.plants.birchwood] },
     });
     jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no app'));
     const mk = await boardTruck('CG 04 MK 2291');
     await wrap(<TruckDetailScreen id={mk.id} />);
     await screen.findByRole('header', { name: 'CG 04 MK 2291' });
-    expect(screen.getByText('Supervisors at Siltara')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Naveen Sahu, supervisor, +91 98261 00050, not signed in yet')).toBeOnTheScreen();
-    await press('WhatsApp Naveen Sahu');
+    expect(screen.getByText('Supervisors at Birchwood')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Naveen Nair, supervisor, +91 91000 00050, not signed in yet')).toBeOnTheScreen();
+    await press('WhatsApp Naveen Nair');
     expect(await screen.findByText("Couldn't open WhatsApp")).toBeOnTheScreen();
   });
 });

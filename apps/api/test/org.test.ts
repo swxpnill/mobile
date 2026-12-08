@@ -48,13 +48,13 @@ async function addUser(t: TestApp, tenantId: string, mobile: string, role: Role,
 
 async function seed(t: TestApp): Promise<World> {
   await t.reset();
-  const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  const companyA = await ownerInsertCompany(t.ownerDb, tenantId, 'AIP');
-  const companyB = await ownerInsertCompany(t.ownerDb, tenantId, 'VSL');
-  const plantA = await insertPlant(t, tenantId, companyA, 'Siltara');
-  const plantB = await insertPlant(t, tenantId, companyB, 'Borai');
-  const owner = await addUser(t, tenantId, '9826100012', 'owner');
-  const supervisor = await addUser(t, tenantId, '9826100014', 'supervisor', [plantA]);
+  const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  const companyA = await ownerInsertCompany(t.ownerDb, tenantId, 'ALP');
+  const companyB = await ownerInsertCompany(t.ownerDb, tenantId, 'GSL');
+  const plantA = await insertPlant(t, tenantId, companyA, 'Birchwood');
+  const plantB = await insertPlant(t, tenantId, companyB, 'Ashwood');
+  const owner = await addUser(t, tenantId, '9100000012', 'owner');
+  const supervisor = await addUser(t, tenantId, '9100000014', 'supervisor', [plantA]);
   const other = await ownerInsertTenant(t.ownerDb, 'Other Group');
   const otherTenantCompany = await ownerInsertCompany(t.ownerDb, other, 'TNT');
   const otherTenantPlant = await insertPlant(t, other, otherTenantCompany, 'Elsewhere');
@@ -81,9 +81,9 @@ describe('companies', () => {
   it('owner lists the tenant companies only; a supervisor sees the company of their plant', async () => {
     const all = await get('/v1/companies', w.owner);
     expect(all.statusCode).toBe(200);
-    expect(all.json().map((c: { code: string }) => c.code).sort()).toEqual(['AIP', 'VSL']);
+    expect(all.json().map((c: { code: string }) => c.code).sort()).toEqual(['ALP', 'GSL']);
     const mine = await get('/v1/companies', w.supervisor);
-    expect(mine.json().map((c: { code: string }) => c.code)).toEqual(['AIP']);
+    expect(mine.json().map((c: { code: string }) => c.code)).toEqual(['ALP']);
   });
 
   it('GET by id: own company 200, other tenant / out of scope / random / malformed id → identical 404', async () => {
@@ -122,7 +122,7 @@ describe('companies', () => {
   });
 
   it('duplicate code → 422 VALIDATION at ["code"], nothing written', async () => {
-    const res = await post('/v1/companies', w.owner, newCompany('AIP'));
+    const res = await post('/v1/companies', w.owner, newCompany('ALP'));
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ code: 'VALIDATION', details: [{ path: ['code'] }] });
     expect(await activity('company.created')).toHaveLength(0);
@@ -131,16 +131,16 @@ describe('companies', () => {
   it('PATCH: stale version → 409 STALE; success bumps the version, stamps updatedAt from the clock, logs', async () => {
     const url = `/v1/companies/${w.companyA}`;
     expect((await patch(url, w.owner, { name: 'X', version: 9 })).json().code).toBe('STALE');
-    const ok = await patch(url, w.owner, { name: 'Aarav Ispat Ltd', version: 1 });
+    const ok = await patch(url, w.owner, { name: 'Alpha Ispat Ltd', version: 1 });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json()).toMatchObject({ name: 'Aarav Ispat Ltd', version: 2 });
+    expect(ok.json()).toMatchObject({ name: 'Alpha Ispat Ltd', version: 2 });
     expect((await patch(url, w.owner, { name: 'Again', version: 1 })).statusCode).toBe(409);
     expect(await activity('company.updated')).toHaveLength(1);
     expect((await patch(`/v1/companies/${w.otherTenantCompany}`, w.owner, { name: 'X', version: 1 })).statusCode).toBe(404);
   });
 
   it('PATCH to another company code → 422 VALIDATION at ["code"]', async () => {
-    const res = await patch(`/v1/companies/${w.companyB}`, w.owner, { code: 'AIP', version: 1 });
+    const res = await patch(`/v1/companies/${w.companyB}`, w.owner, { code: 'ALP', version: 1 });
     expect(res.statusCode).toBe(422);
     expect(res.json().details[0].path).toEqual(['code']);
   });
@@ -177,7 +177,7 @@ describe('companies', () => {
 describe('plants', () => {
   it('lists by scope and filters by companyId; a foreign company yields []; a bad uuid → 422', async () => {
     const all = await get('/v1/plants', w.owner);
-    expect(all.json().map((p: { name: string }) => p.name).sort()).toEqual(['Borai', 'Siltara']);
+    expect(all.json().map((p: { name: string }) => p.name).sort()).toEqual(['Ashwood', 'Birchwood']);
     expect((await get('/v1/plants', w.supervisor)).json().map((p: { id: string }) => p.id)).toEqual([w.plantA]);
     expect((await get(`/v1/plants?companyId=${w.companyB}`, w.owner)).json()).toHaveLength(1);
     expect((await get(`/v1/plants?companyId=${w.otherTenantCompany}`, w.owner)).json()).toEqual([]);
@@ -192,16 +192,16 @@ describe('plants', () => {
   });
 
   it('POST creates (201) under an own company, 404 under another tenant company; PATCH versions', async () => {
-    const res = await post('/v1/plants', w.owner, { companyId: w.companyA, name: 'Urla', location: 'Raipur' });
+    const res = await post('/v1/plants', w.owner, { companyId: w.companyA, name: 'Driftwood', location: 'Raipur' });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ companyId: w.companyA, name: 'Urla', active: true, version: 1 });
+    expect(res.json()).toMatchObject({ companyId: w.companyA, name: 'Driftwood', active: true, version: 1 });
     expect(
       (await post('/v1/plants', w.owner, { companyId: w.otherTenantCompany, name: 'X', location: 'Y' })).statusCode,
     ).toBe(404);
     const url = `/v1/plants/${res.json().id}`;
     expect((await patch(url, w.owner, { name: 'Z', version: 4 })).json().code).toBe('STALE');
-    const ok = await patch(url, w.owner, { name: 'Urla II', companyId: w.companyB, version: 1 });
-    expect(ok.json()).toMatchObject({ name: 'Urla II', companyId: w.companyB, version: 2 });
+    const ok = await patch(url, w.owner, { name: 'Driftwood II', companyId: w.companyB, version: 1 });
+    expect(ok.json()).toMatchObject({ name: 'Driftwood II', companyId: w.companyB, version: 2 });
     expect((await patch(url, w.owner, { companyId: w.otherTenantCompany, version: 2 })).statusCode).toBe(404);
     expect(await activity('plant.created')).toHaveLength(1);
     expect(await activity('plant.updated')).toHaveLength(1);

@@ -21,27 +21,27 @@ export function register(factory: TargetFactory): void {
     it('GET /v1/me shape matches meSchema; default unitBasis "mt"; tenant and plants included', async () => {
       const t = target();
       const owner = expectOk(
-        await call(t, 'GET', '/v1/me', { token: await tokenFor(t, PEOPLE.rajesh) }),
+        await call(t, 'GET', '/v1/me', { token: await tokenFor(t, PEOPLE.rahul) }),
         meSchema,
       );
       expect(owner).toMatchObject({
-        id: PEOPLE.rajesh.id,
-        mobile: '+919826100012',
+        id: PEOPLE.rahul.id,
+        mobile: '+919100000012',
         role: 'owner',
         plantIds: [],
         preferences: { unitBasis: 'mt' },
-        tenant: { name: 'Agrawal Group' },
+        tenant: { name: 'Acme Group' },
       });
-      const ravi = expectOk(
-        await call(t, 'GET', '/v1/me', { token: await tokenFor(t, PEOPLE.ravi) }),
+      const rohit = expectOk(
+        await call(t, 'GET', '/v1/me', { token: await tokenFor(t, PEOPLE.rohit) }),
         meSchema,
       );
-      expect(ravi).toMatchObject({ role: 'supervisor', plantIds: [PLANT.siltara] });
+      expect(rohit).toMatchObject({ role: 'supervisor', plantIds: [PLANT.birchwood] });
     });
 
     it('PATCH /v1/me/preferences { unitBasis: "kg" } persists across sign-in; "lb" → 422', async () => {
       const t = target();
-      const first = await tokenFor(t, PEOPLE.ravi);
+      const first = await tokenFor(t, PEOPLE.rohit);
       const patched = expectOk(
         await call(t, 'PATCH', '/v1/me/preferences', { token: first, body: { unitBasis: 'kg' } }),
         meSchema,
@@ -49,7 +49,7 @@ export function register(factory: TargetFactory): void {
       expect(patched.preferences).toEqual({ unitBasis: 'kg' });
 
       t.clock.advance(30 * SECOND);
-      const again = await signIn(t, PEOPLE.ravi.mobile, DEVICE_B); // a different phone
+      const again = await signIn(t, PEOPLE.rohit.mobile, DEVICE_B); // a different phone
       const me = expectOk(await call(t, 'GET', '/v1/me', { token: again.accessToken }), meSchema);
       expect(me.preferences).toEqual({ unitBasis: 'kg' });
 
@@ -61,14 +61,14 @@ export function register(factory: TargetFactory): void {
       expect(validationDetailsSchema.parse(err.details)[0]?.path).toEqual(['unitBasis']);
     });
 
-    it('unit basis is per user: Ravi switching to kg leaves Rajesh on mt', async () => {
+    it('unit basis is per user: Rohit switching to kg leaves Rahul on mt', async () => {
       const t = target();
       await call(t, 'PATCH', '/v1/me/preferences', {
-        token: await tokenFor(t, PEOPLE.ravi),
+        token: await tokenFor(t, PEOPLE.rohit),
         body: { unitBasis: 'kg' },
       });
       const owner = expectOk(
-        await call(t, 'GET', '/v1/me', { token: await tokenFor(t, PEOPLE.rajesh) }),
+        await call(t, 'GET', '/v1/me', { token: await tokenFor(t, PEOPLE.rahul) }),
         meSchema,
       );
       expect(owner.preferences.unitBasis).toBe('mt');
@@ -76,7 +76,7 @@ export function register(factory: TargetFactory): void {
 
     it('every role may read and set its own preferences', async () => {
       const t = target();
-      for (const who of [PEOPLE.rajesh, PEOPLE.priya, PEOPLE.kiran, PEOPLE.ravi]) {
+      for (const who of [PEOPLE.rahul, PEOPLE.pooja, PEOPLE.kavya, PEOPLE.rohit]) {
         expectOk(
           await call(t, 'PATCH', '/v1/me/preferences', {
             token: await tokenFor(t, who),

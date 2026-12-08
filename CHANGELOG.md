@@ -11,6 +11,8 @@ All notable changes to Tonnage are listed here, newest first. The format follows
 
 ### Changed
 
+- Sample data (DATA-1 / TON-64): code, tests, docs, the contract suite and the API seed use a neutral sample business (Acme Group). The app can show local dev data instead: `apps/mobile/dev-world.local.json` (gitignored) renames sample values via `renameSampleWorld` (same ids) and Metro loads it through the `tonnage-dev-world` alias; without it the app shows the sample world. The mock takes `createMockApi({ fixtures })`; the app's storage key is new and older saved worlds are deleted on start. Demo tools read names from the running mock.
+- Dispatch board: the Request vehicle button is gone; only Assign vehicle stays (Request vehicle remains on order detail).
 - Users list: invitations show Declined and Expired (an expired or declined invitation can be sent again).
 - The old "Which company group?" picker after the code is gone (Choose business replaces it).
 

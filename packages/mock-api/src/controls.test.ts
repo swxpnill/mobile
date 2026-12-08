@@ -68,7 +68,7 @@ describe('controls', () => {
 
   it('signInAs returns a token pair usable on GET /v1/me', async () => {
     const api = await createMockApi({ clock: createFakeClock(START) });
-    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.kiran, device);
+    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.kavya, device);
     expect(tokenPairSchema.safeParse(pair).success).toBe(true);
     const res = await api.transport.request({
       method: 'GET',
@@ -78,9 +78,9 @@ describe('controls', () => {
     expect(res.status).toBe(200);
     const me = meSchema.parse(res.body);
     expect(me).toMatchObject({
-      name: 'Kiran Rao',
+      name: 'Kavya Menon',
       role: 'plant_head',
-      plantIds: [SAMPLE_WORLD.ids.plants.siltara],
+      plantIds: [SAMPLE_WORLD.ids.plants.birchwood],
     });
     await expect(
       api.controls.signInAs('019a4c00-0003-7000-8000-0000000000ff', device),
@@ -140,7 +140,7 @@ describe('controls', () => {
 
   it('writesOnly failures skip reads and auth calls, and hit the next save', async () => {
     const api = await createMockApi({ clock: createFakeClock(START) });
-    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rajesh, device);
+    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rahul, device);
     api.controls.failNext(409, 'STALE', { writesOnly: true });
     expect((await api.transport.request(meta)).status).toBe(200);
     // A token refresh or sign-in is not a save: it must not use up the armed conflict.
@@ -164,7 +164,7 @@ describe('controls', () => {
 
   it('revokeRefreshToken revokes inside the mock: no request, armed failures untouched', async () => {
     const api = await createMockApi({ clock: createFakeClock(START) });
-    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rajesh, device);
+    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rahul, device);
     api.controls.setOffline(true);
     api.controls.dropNext();
     await api.controls.revokeRefreshToken(pair.refreshToken);
@@ -201,27 +201,27 @@ describe('controls', () => {
 
   it('listUsers lists everyone with tenant, role, plants and active flag; inactive last', async () => {
     const api = await createMockApi({ clock: createFakeClock(START) });
-    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rajesh, device);
+    const pair = await api.controls.signInAs(SAMPLE_WORLD.ids.users.rahul, device);
     await api.transport.request({
       method: 'POST',
-      path: `/v1/users/${SAMPLE_WORLD.ids.users.mohan}/deactivate`,
+      path: `/v1/users/${SAMPLE_WORLD.ids.users.manav}/deactivate`,
       headers: { authorization: `Bearer ${pair.accessToken}` },
     });
     const users = await api.controls.listUsers();
     expect(users).toHaveLength(8);
     expect(users[0]).toEqual({
-      id: SAMPLE_WORLD.ids.users.rajesh,
+      id: SAMPLE_WORLD.ids.users.rahul,
       tenantId: SAMPLE_WORLD.ids.tenant,
-      tenantName: 'Agrawal Group',
-      name: 'Rajesh Agrawal',
-      mobile: '+919826100012',
+      tenantName: 'Acme Group',
+      name: 'Rahul Mehta',
+      mobile: '+919100000012',
       role: 'owner',
       plants: [],
       active: true,
     });
-    expect(users.find((u) => u.name === 'Ravi Verma')?.plants).toEqual([
-      'Aarav Ispat Pvt Ltd · Siltara',
+    expect(users.find((u) => u.name === 'Rohit Singh')?.plants).toEqual([
+      'Alpha Ispat Pvt Ltd · Birchwood',
     ]);
-    expect(users.at(-1)).toMatchObject({ name: 'Mohan Kurre', active: false });
+    expect(users.at(-1)).toMatchObject({ name: 'Manav Iyer', active: false });
   });
 });

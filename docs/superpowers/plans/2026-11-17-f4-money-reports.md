@@ -189,7 +189,7 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
   - `BrokerLedgerRec` becomes `{ …F3 fields, kind: 'earning'|'payment'|'reversal', truckId: string|null, breakdown: EarningLine[], mode: PaymentMode|null, utr: string|null, tdsRupees: number|null, paidRupees: number|null, paidOn: string|null, note: string|null }`.
   - `writeEarning` and `rewriteEarning` produce the split breakdown (`rewriteEarning` uses `earningFromRates` with the reversed row's commission/overprice per line).
   - `ledger-views.ts`: `ledgerRows(state, brokerId): LedgerRow[]`; `toLedgerEntry(state, rec): LedgerEntry`; `brokerSummary(state, brokerId, today): BrokerLedger['summary']`.
-- Seed (`seedOrders: true`): R.K. Agarwal gets one NEFT payment, "UTR 223614", recorded by Rajesh yesterday, of half his seeded earnings rounded down to ₹1,000. Mittal Brokers gets none.
+- Seed (`seedOrders: true`): R.K. Mehra gets one NEFT payment, "UTR 223614", recorded by Rahul yesterday, of half his seeded earnings rounded down to ₹1,000. Mittal Brokers gets none.
 
 - [ ] **Step 1: Failing tests:**
   - `recordPaymentBodySchema` refuses NEFT with `utr: null` (path `utr`), refuses `tdsRupees: 501` with `paidRupees: 500`, and accepts cash with `utr: null`.
@@ -218,7 +218,7 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
   - `POST /v1/brokers/:id/payments` (`broker.pay`, `idempotent: true`, `transactional: true`) → 201 `PaymentResult`. It appends a `payment` row with `amountRupees = paymentAmount(paid, tds)` and writes activity `broker.payment_recorded`.
   - `POST /v1/ledger/:id/reverse` (`broker.pay`, idempotent, transactional) `{ reason }` → 201 `PaymentResult` (the reversal entry and the new due). Only a live payment row can be reversed: an earning or reversal row → `NOT_REVERSIBLE`; an already-reversed payment → `ALREADY_REVERSED`. The reason is stored as the reversal's `note`. Activity `broker.payment_reversed`.
 
-- [ ] **Step 1: Failing contract tests** (`ledger.contract.ts`). Setup: Rajesh books order 1 (R.K. Agarwal, commission 150, one line with overprice 300) and order 2 (same broker, no overprice). `fixtures.addTruck` dispatches 24,180 kg and 30,120 kg.
+- [ ] **Step 1: Failing contract tests** (`ledger.contract.ts`). Setup: Rahul books order 1 (R.K. Mehra, commission 150, one line with overprice 300) and order 2 (same broker, no overprice). `fixtures.addTruck` dispatches 24,180 kg and 30,120 kg.
   - Ledger: due 15,399, unpaid 54,300 kg, two earning items, and the first item's `earningLines` = `[{ netKg: 24_180, commissionPerMt: 150, overpricePerMt: 300, … }]`.
   - Payment NEFT ₹10,000 + TDS ₹500, UTR 223614, today → 201, entry `amountRupees` −10,500, `dueRupees` 4,899. The ledger summary shows `unpaidKg` 30,967 and `paidThisMonthRupees` 10,500.
   - **Review Focus 1:** the same body and key again gives an identical response with `idempotent-replay: true`, and the ledger still has one payment.
@@ -228,7 +228,7 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
   - **Review Focus 3:** with a ₹10,000 NEFT payment recorded, owner corrects truck 1 to net 22,000 → due falls by exactly 981. Hard-deleting order 1 → its earnings are gone, the payment stays, and the due is 4,518 − 10,000 = −5,482.
   - `GET /v1/brokers/dues` sums only positive dues.
   - Statement for 1st of the month → today: opening 0, closing = due, items ascending.
-  - **Review Focus 2:** Kiran (plant head) and Ravi (supervisor) get 403 on all five routes. Priya (city staff) can record and reverse. A customer's id → 404. Another tenant's broker (`fixtures.createTenant`) → 404.
+  - **Review Focus 2:** Kavya (plant head) and Rohit (supervisor) get 403 on all five routes. Pooja (city staff) can record and reverse. A customer's id → 404. Another tenant's broker (`fixtures.createTenant`) → 404.
   - Activity entries `broker.payment_recorded` and `broker.payment_reversed` exist with `entityType: 'broker'`.
 - [ ] **Step 2: Run, expect FAIL.** `pnpm --filter @tonnage/contract-tests exec vitest run -t "ledger"`
 - [ ] **Step 3: Implement** `handlers/brokers.ts`.
@@ -250,13 +250,13 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
   - `GET /v1/reports/:kind` (`reports.view`) → `Report`. An unknown kind is 404. `today` comes from the mock clock (IST) and `agedOrderDays` from tenant settings. `checkRange` failures are 422 `VALIDATION`, with `details` path `to` for ORDER / FUTURE and `from` for TOO_LONG.
   - The supervisor's Done today stays `GET /v1/supervisor/done-today` (F3); supervisors get 403 here.
 
-- [ ] **Step 1: Failing contract tests** (`reports.contract.ts`, using the Task 4 world plus a KRM order):
-  - Dispatch register for this month: one row per truck line, with `valueRupees` = `roundHalfUp(netKg × (rate + overprice), 1000)` and the right `loadingSlipNo`. `companyId` = KRM gives only KRM rows.
+- [ ] **Step 1: Failing contract tests** (`reports.contract.ts`, using the Task 4 world plus a BRM order):
+  - Dispatch register for this month: one row per truck line, with `valueRupees` = `roundHalfUp(netKg × (rate + overprice), 1000)` and the right `loadingSlipNo`. `companyId` = BRM gives only BRM rows.
   - **Review Focus 5:** with the clock at `2026-10-31T18:20:00Z`, dispatch a truck, then move the clock to November. The October range includes it and the November range does not. `to < from` → 422; 367 days → 422; `to` tomorrow → 422.
   - Pending orders: an order created 14 days ago is in bucket `11–20`, and `bucket=0–5` excludes it.
   - Broker-wise: commission 8,145, overprice 7,254, earned 15,399, paid 10,500, due 4,899 (a ₹10,000 + ₹500 TDS payment).
   - Customer-wise: booked vs lifted kg and ₹. Product-wise: one row per product × length. Loading variance: plan 24,000, net 24,180 → `diffKg` 180.
-  - **Review Focus 2:** Kiran and Ravi get 403 for every kind; `GET /v1/reports/unknown` → 404.
+  - **Review Focus 2:** Kavya and Rohit get 403 for every kind; `GET /v1/reports/unknown` → 404.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run all contract and mock tests, expect PASS.**
@@ -283,7 +283,7 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
     - no overprice: "30.120 MT × ₹150 commission";
     - kg basis: "24,180 kg × (₹0.150 + ₹0.300 overprice)";
     - several distinct rates: "54.300 MT · 2 rates";
-    - payment: "UTR 223614 · recorded by Rajesh", with "· TDS ₹500" inserted after the UTR when TDS > 0;
+    - payment: "UTR 223614 · recorded by Rahul", with "· TDS ₹500" inserted after the UTR when TDS > 0;
     - reversal of an earning: "Weight corrected";
     - reversal of a payment: the reason.
   - `ledgerTitle(e)`: earning "SO-2611-0142 · CG 04 MK 2291"; payment "Payment · NEFT"; reversal "Payment reversed · NEFT" / "Weight corrected · SO-… · CG …".
@@ -296,7 +296,7 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
     - Footer: "Record payment" (only with `broker.pay`).
     - Tapping a payment row opens `LedgerEntrySheet` with the details and a danger "Reverse payment" action (reason ≥ 3 characters, button "Reverse ₹40,000").
   - `RecordPaymentSheet({ broker, dueRupees })` (board 33):
-    - Title "Pay R.K. Agarwal", "Due now ₹86,400".
+    - Title "Pay R.K. Mehra", "Due now ₹86,400".
     - "Amount paid" with a big ₹ input in red. Chips "Full ₹86,400" and "Half", shown only while due > 0.
     - "Paid by" chips NEFT / UPI / Cash / Cheque.
     - "UTR / reference" (hint "Cheque no." for cheque) and "Date", which defaults to today and opens `CalendarSheet` with max = today.
@@ -308,13 +308,13 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
   - `BrokerDuesScreen` (Ruling 8): title "Broker ledger", rows from `useBrokerDues`, and an empty state "No brokers yet". Route `/brokers` is wrapped in `RequireAction action="money.view"`.
 
 - [ ] **Step 1: Failing tests** (`money.test.tsx`, mock API; the world is built with `mock.fixtures` as in Task 4; time pinned with `jest.spyOn(Date, 'now')`):
-  - Rajesh: More shows "Broker ledger" with "₹15,399 due" (short format below a lakh shows the full amount). Tapping it lists R.K. Agarwal, which opens his profile with "Due to broker", "₹15,399", "On 54.300 MT dispatched and not yet paid", and rows "+₹10,881" / "24.180 MT × (₹150 + ₹300 overprice)" and "30.120 MT × ₹150 commission".
+  - Rahul: More shows "Broker ledger" with "₹15,399 due" (short format below a lakh shows the full amount). Tapping it lists R.K. Mehra, which opens his profile with "Due to broker", "₹15,399", "On 54.300 MT dispatched and not yet paid", and rows "+₹10,881" / "24.180 MT × (₹150 + ₹300 overprice)" and "30.120 MT × ₹150 commission".
   - Record payment: "Full ₹15,399" fills the amount. NEFT with an empty UTR disables the button and shows "UTR is needed for NEFT and UPI". Entering 10,000 + TDS 500 + UTR 223614 shows "Due after this payment ₹4,899" and "Record ₹10,000 payment". Saving gives "Payment recorded", and the due card shows ₹4,899.
   - **Review Focus 1:** arm a network failure for the next request (Demo controls) and press Record. The error shows; press Record again → one payment in the ledger.
   - Overpay ₹20,000 → the due card shows "Advance" and "₹4,601".
   - Reverse a payment with the reason "Wrong UTR" → the due is back and the row has "Reversed".
   - The kg basis caption reads "24,180 kg × (₹0.150 + ₹0.300 overprice)".
-  - **Review Focus 2:** Kiran has no "Money & reports" group, and navigating to `/brokers` redirects. Priya can record a payment.
+  - **Review Focus 2:** Kavya has no "Money & reports" group, and navigating to `/brokers` redirects. Pooja can record a payment.
 - [ ] **Step 2: Run, expect FAIL.** `pnpm --filter mobile exec jest test/money.test.tsx`
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**; `pnpm --filter mobile lint && pnpm --filter mobile typecheck`.
@@ -333,8 +333,8 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
 - Produces:
   - `ExportColumn = { label: string; align: 'left' | 'right'; format: 'text' | 'date' | 'qty' | 'rate' | 'rupees' | 'int' | 'percentTenths' }`.
   - `ExportTable = { title: string; subtitle: string; fileStem: string; columns: ExportColumn[]; rows: (string | number | null)[][]; totals: (string | number | null)[] | null; footer: string }`. Quantities stay integer kg and rates stay ₹/MT inside the model; formatting happens per output.
-  - `reportTable(r: Report, basis: UnitBasis, ctx: { generatedAt: number; by: string }): ExportTable`, with column labels per kind. For example, the dispatch register is `Date · Unit · Order · Customer · Vehicle · Product · Length · Net (MT) · Rate (₹/MT) · Amount (₹) · Slip`, and in kg basis "Net (kg)" / "Rate (₹/kg)". `fileStem` looks like `dispatch-register_2026-11-01_2026-11-17`. The footer reads "Generated 17 Nov 2026, 14:05 IST by Rajesh Agrawal".
-  - `statementTable(s: BrokerStatement, basis: UnitBasis, ctx): ExportTable`: title "Statement · R.K. Agarwal", subtitle "1 – 30 Nov 2026". It starts with an "Opening due" row and ends with the "Closing due" totals.
+  - `reportTable(r: Report, basis: UnitBasis, ctx: { generatedAt: number; by: string }): ExportTable`, with column labels per kind. For example, the dispatch register is `Date · Unit · Order · Customer · Vehicle · Product · Length · Net (MT) · Rate (₹/MT) · Amount (₹) · Slip`, and in kg basis "Net (kg)" / "Rate (₹/kg)". `fileStem` looks like `dispatch-register_2026-11-01_2026-11-17`. The footer reads "Generated 17 Nov 2026, 14:05 IST by Rahul Mehta".
+  - `statementTable(s: BrokerStatement, basis: UnitBasis, ctx): ExportTable`: title "Statement · R.K. Mehra", subtitle "1 – 30 Nov 2026". It starts with an "Opening due" row and ends with the "Closing due" totals.
   - `toXlsxBytes(t: ExportTable, basis: UnitBasis): Uint8Array` (SheetJS). Quantity cells hold `kg / 1000` with number format `0.000` in MT, or integer kg with `#,##0`. Rate cells hold ₹/MT as integers, or `/1000` with `0.000` in kg. Rupee cells are integers with `#,##0`. The header row is bold and the column widths are set.
   - `toHtml(t: ExportTable, basis: UnitBasis): string`: an A4 table, every text HTML-escaped, tabular numerals, the totals row in bold, and the footer.
   - `shareExport(t: ExportTable, kind: 'xlsx' | 'pdf', basis: UnitBasis): Promise<'shared' | 'unavailable'>`.
@@ -383,13 +383,13 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
     - Pending orders hides the range chip and shows "As of now".
 
 - [ ] **Step 1: Failing tests** (`reports.test.tsx`, mock API, `Date.now` pinned to 17 Nov 2026 IST):
-  - Rajesh: More → Reports. The chip reads "1 – 17 Nov 2026" and Dispatch register is selected with "Dispatched", "Trucks" and "Over / under". The KRM unit filter leaves only the "Kalinga · KRM" row.
+  - Rahul: More → Reports. The chip reads "1 – 17 Nov 2026" and Dispatch register is selected with "Dispatched", "Trucks" and "Over / under". The BRM unit filter leaves only the "Beta · BRM" row.
   - Broker-wise shows earned, paid and due per broker.
   - Excel calls `shareExport` with `'xlsx'` and a table titled "Dispatch register".
   - The Custom range with end < start shows "Pick an end date on or after the start".
   - **Review Focus 5:** a range with no trucks shows "No trucks dispatched in this period", with Excel/PDF disabled.
   - The kg basis header reads "Net kg".
-  - **Review Focus 2:** Priya sees Reports. Kiran has no Reports row, and `/reports` redirects. Ravi's tabs are unchanged.
+  - **Review Focus 2:** Pooja sees Reports. Kavya has no Reports row, and `/reports` redirects. Rohit's tabs are unchanged.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**; lint and typecheck.
@@ -419,7 +419,7 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
   - `RestoreRejectionResult.warnings?: ('VEHICLE_BUSY' | 'OVER_ASSIGNABLE')[]`. The restore toast reads "Restored · CG 04 MK 2291 is also on another open truck" for VEHICLE_BUSY and "Restored · the plan is over what's left to assign" for OVER_ASSIGNABLE.
 
 - [ ] **Step 1: Failing tests:**
-  - (a) Contract: Ravi's TARE is rejected `TRUCK_CANCELLED` and the owner hard-deletes the order. Ravi's next pull (with cursor) lists the truck in `deleted` and not in `removed` only. Device store: a `rejected` and a `blocked` row of that truck become `resolved`, the `pending` count drops to 0, and a `sending` row is left alone.
+  - (a) Contract: Rohit's TARE is rejected `TRUCK_CANCELLED` and the owner hard-deletes the order. Rohit's next pull (with cursor) lists the truck in `deleted` and not in `removed` only. Device store: a `rejected` and a `blocked` row of that truck become `resolved`, the `pending` count drops to 0, and a `sending` row is left alone.
   - (e) Contract: a rejection resolved 31 days ago is absent from a cursorless pull's `resolved`, and one resolved 29 days ago is present.
   - (b) Contract: the truck is cancelled, a replacement truck with the same vehicle is assigned, and the owner restores the rejection → `warnings: ['VEHICLE_BUSY']`. Attention test: the toast shows the copy above.
   - (c) `router.test.tsx`: switching person supervisor → owner through Demo tools with `console.error` / `console.warn` spied → no call mentioning `ROUTE_NAMES_CHANGED`, and the owner lands on Home.
@@ -438,11 +438,11 @@ it('weight correction in Nov of an Oct truck lowers Nov earned (reversal counts 
 
 - [ ] **Step 1:** `pnpm lint && pnpm typecheck && pnpm test`: all green.
 - [ ] **Step 2: Emulator walkthrough** (`npx expo start --localhost`, `adb reverse tcp:8081 tcp:8081`):
-  - Rajesh: More → Broker ledger → R.K. Agarwal. Record a NEFT payment with TDS and check the due card and ledger. Reverse it.
+  - Rahul: More → Broker ledger → R.K. Mehra. Record a NEFT payment with TDS and check the due card and ledger. Reverse it.
   - Share a statement PDF and open it in the share target.
-  - Reports: dispatch register month to date → Excel and PDF both open in a viewer with correct units. Switch the unit to KRM. Switch the basis to kg and export again.
-  - As Ravi, weigh a truck offline and sync, then check that the broker's ledger shows the new earning.
-  - As Kiran, check that no ₹ appears anywhere and that `/reports` and `/brokers` redirect.
+  - Reports: dispatch register month to date → Excel and PDF both open in a viewer with correct units. Switch the unit to BRM. Switch the basis to kg and export again.
+  - As Rohit, weigh a truck offline and sync, then check that the broker's ledger shows the new earning.
+  - As Kavya, check that no ₹ appears anywhere and that `/reports` and `/brokers` redirect.
   - Switch person supervisor → owner and check that no LogBox appears.
   - Repeat the ledger in dark theme.
 - [ ] **Step 3: Commit** `docs: CLAUDE.md for F4`

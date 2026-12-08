@@ -14,8 +14,8 @@ let api: Side;
 let masters: Masters;
 let order: Order;
 let truck: Truck;
-const DEVICE = 'device-ravi-0001';
-const aip = () => order.subOrders[0]!;
+const DEVICE = 'device-rohit-0001';
+const alp = () => order.subOrders[0]!;
 
 const events = (e: { atGate: string; tare: string; gross: string }) => {
   const at = new Date(p.clock.now()).toISOString();
@@ -29,7 +29,7 @@ const events = (e: { atGate: string; tare: string; gross: string }) => {
       capturedAtDevice: at,
       type: 'GROSS',
       grossKg: 17_000,
-      allocations: [{ orderLineId: aip().lines[0]!.id, netKg: 5_000 }],
+      allocations: [{ orderLineId: alp().lines[0]!.id, netKg: 5_000 }],
     },
   ];
 };
@@ -45,14 +45,14 @@ beforeEach(async () => {
   const res = await api.call('POST', '/v1/orders', { body: canvasOrder(masters) });
   expect(res.status).toBe(201);
   order = res.body as Order;
-  const t = await api.call('POST', `/v1/sub-orders/${aip().id}/trucks`, {
+  const t = await api.call('POST', `/v1/sub-orders/${alp().id}/trucks`, {
     body: {
       vehicleNo: 'CG 04 MK 2291',
       transporterId: masters.transporter.id,
       driverName: 'Mahesh',
       driverPhone: '9425210877',
       lrNo: '',
-      plan: [{ orderLineId: aip().lines[0]!.id, plannedKg: 5_000 }],
+      plan: [{ orderLineId: alp().lines[0]!.id, plannedKg: 5_000 }],
     },
   });
   expect(t.status).toBe(201);
@@ -62,9 +62,9 @@ beforeEach(async () => {
 
 describe('the pull fence (B3 Review Focus 2)', () => {
   it('a pull during a slow approval waits for it; its cursor never skips the approval', async () => {
-    const sync = await api.call('POST', '/v1/weighments/sync', { as: 'ravi', body: { deviceId: DEVICE, events: events(ids()) } });
+    const sync = await api.call('POST', '/v1/weighments/sync', { as: 'rohit', body: { deviceId: DEVICE, events: events(ids()) } });
     expect(sync.status).toBe(200);
-    const before = (await api.call('GET', '/v1/supervisor/tasks', { as: 'ravi' })).body as TasksPage;
+    const before = (await api.call('GET', '/v1/supervisor/tasks', { as: 'rohit' })).body as TasksPage;
     p.clock.advance(60_000);
 
     const [approved, pulled] = await withLockHolder(p.t.ownerDb, async (holder, track) => {
@@ -73,7 +73,7 @@ describe('the pull fence (B3 Review Focus 2)', () => {
       const approval = track(api.call('POST', `/v1/trucks/${truck.id}/approve`, { body: { version: 4 } }));
       await waitForLockWaiters(p.t.ownerDb, 1);
       // The pull reads the change clock for share: it waits for the approval to commit.
-      const pull = track(api.call('GET', `/v1/supervisor/tasks?cursor=${encodeURIComponent(before.cursor)}`, { as: 'ravi' }));
+      const pull = track(api.call('GET', `/v1/supervisor/tasks?cursor=${encodeURIComponent(before.cursor)}`, { as: 'rohit' }));
       await waitForLockWaiters(p.t.ownerDb, 2);
       await holder.query('commit');
       return Promise.all([approval, pull]);
@@ -86,7 +86,7 @@ describe('the pull fence (B3 Review Focus 2)', () => {
     const written = await p.t.ownerDb.$client.query<{ at: Date }>('select updated_at as at from trucks where id = $1', [truck.id]);
     expect(Date.parse(page.cursor)).toBeGreaterThanOrEqual(written.rows[0]!.at.getTime());
     // And again with the returned cursor: at least once, never skipped.
-    const next = (await api.call('GET', `/v1/supervisor/tasks?cursor=${encodeURIComponent(page.cursor)}`, { as: 'ravi' })).body as TasksPage;
+    const next = (await api.call('GET', `/v1/supervisor/tasks?cursor=${encodeURIComponent(page.cursor)}`, { as: 'rohit' })).body as TasksPage;
     expect(next.removed).toContain(truck.id);
   });
 });
@@ -94,7 +94,7 @@ describe('the pull fence (B3 Review Focus 2)', () => {
 describe('the same sync twice at once (B3 Review Focus 3)', () => {
   const race = async (keys: [string, string]) => {
     const e = ids();
-    const auth = await bearerFor(p.t, SAMPLE_WORLD.tenant.id, SAMPLE_WORLD.ids.users.ravi);
+    const auth = await bearerFor(p.t, SAMPLE_WORLD.tenant.id, SAMPLE_WORLD.ids.users.rohit);
     return withLockHolder(p.t.ownerDb, async (holder, track) => {
       // Every event locks the order tree first: both requests queue behind the holder.
       await holder.query('select id from orders where id = $1 for update', [order.id]);

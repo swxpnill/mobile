@@ -21,8 +21,8 @@ beforeEach(async () => {
   await t.reset();
   tenantA = await ownerInsertTenant(t.ownerDb, 'Tenant A');
   tenantB = await ownerInsertTenant(t.ownerDb, 'Tenant B');
-  userA = await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9826100001', name: 'A' });
-  userB = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9826100002', name: 'B' });
+  userA = await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9100000001', name: 'A' });
+  userB = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9100000002', name: 'B' });
 });
 
 const q = (text: string, values: unknown[] = []) => t.ownerDb.$client.query(text, values);

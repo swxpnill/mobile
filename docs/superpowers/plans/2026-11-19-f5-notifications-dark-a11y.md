@@ -76,7 +76,7 @@
 2. **Person switch on one phone** (owner → supervisor in Demo tools) → the old person's pushes stop and the new person's arrive; no notification of one shows for the other. Test in Task 6.
 3. **Background task fires while the foreground loop is mid-sync** → one run at a time, each outbox row sent once. Test in Task 7.
 4. **Unit basis switched to kg with the list open** → every row re-renders in kg, with no refetch. Test in Task 5.
-5. **Plant head of Siltara and an order with only Borai sub-orders** → no notification at all; a payment notification never reaches a plant role; a supervisor's `data` carries no ₹ field. Test in Task 3.
+5. **Plant head of Birchwood and an order with only Ashwood sub-orders** → no notification at all; a payment notification never reaches a plant role; a supervisor's `data` carries no ₹ field. Test in Task 3.
 
 ## File Structure
 
@@ -134,8 +134,8 @@ apps/mobile/test/a11y/audit.ts (helper), test/a11y.test.tsx, test/dark-theme.tes
   - `deepLinkFor(kind, data, role): string`; `isAllowedDeepLink(path: string): boolean` (exact patterns: `/orders/<uuid>`, `/trucks/<uuid>`, `/parties/<uuid>`, `/orders?aged=1`, `/tasks`, `/attention`, `/notifications`).
 
 - [ ] **Step 1: Failing tests** (`vitest`):
-  - `recipients`: actor excluded (owner creates an order → owner not listed); a plant head of Siltara gets `order.created` only when a sub-order's company owns Siltara; `broker.payment_recorded` never lists `plant_head`/`supervisor`; inactive users excluded; `truck.assigned` gives supervisors `delivery: 'row-and-sync'`; city staff creator gets dispatched for their own order (another person dispatched it).
-  - `render`: `truck.dispatched` with `netKg: 24180`, MT → title `CG 04 MK 2291 dispatched`, body `24.180 MT to Shubham Traders · Aarav · 10:48` (createdAt `2026-11-19T05:18:00Z`); same in kg → `24,180 kg to …`; aged `count: 1` → `1 order older than 10 days`, `count: 6` → `6 orders older than 10 days`; payment with `dueRupees: -5000` → body ends `Advance ₹5,000`; created → `Priya · Shubham Traders · 84.000 MT · AIP + KRM`.
+  - `recipients`: actor excluded (owner creates an order → owner not listed); a plant head of Birchwood gets `order.created` only when a sub-order's company owns Birchwood; `broker.payment_recorded` never lists `plant_head`/`supervisor`; inactive users excluded; `truck.assigned` gives supervisors `delivery: 'row-and-sync'`; city staff creator gets dispatched for their own order (another person dispatched it).
+  - `render`: `truck.dispatched` with `netKg: 24180`, MT → title `CG 04 MK 2291 dispatched`, body `24.180 MT to Sunrise Traders · Alpha · 10:48` (createdAt `2026-11-19T05:18:00Z`); same in kg → `24,180 kg to …`; aged `count: 1` → `1 order older than 10 days`, `count: 6` → `6 orders older than 10 days`; payment with `dueRupees: -5000` → body ends `Advance ₹5,000`; created → `Pooja · Sunrise Traders · 84.000 MT · ALP + BRM`.
   - `links`: `deepLinkFor('truck.assigned', d, 'supervisor') === '/tasks'`, `(…, 'plant_head') === '/trucks/<id>'`; `isAllowedDeepLink('/orders/019a…')` true; `'https://evil'`, `'/orders/../users'`, `'/users'`, `'//x'` false.
 - [ ] **Step 2:** Run `pnpm --filter @tonnage/shared exec vitest run src/notifications`. Expected: FAIL (modules missing).
 - [ ] **Step 3:** Implement the four files to the Interfaces above.
@@ -160,18 +160,18 @@ apps/mobile/test/a11y/audit.ts (helper), test/a11y.test.tsx, test/dark-theme.tes
   - Routes (Ruling 5, 7): `GET /v1/notifications`, `GET /v1/notifications/unread-count`, `POST /v1/notifications/:id/read`, `POST /v1/notifications/read-all`, `POST /v1/notifications/push-token`, `DELETE /v1/notifications/push-token/:deviceId`; all `action: 'self.view'`.
 
 - [ ] **Step 1: Failing contract tests** in `notifications.contract.ts`:
-  - Priya creates an order with AIP + KRM sub-orders → Rajesh's list has one `order.created` (data `orderedKg` = total, `companyCodes: ['AIP','KRM']`, `deepLink: '/orders/<id>'`); Priya's list has none; Kiran (plant head, Siltara → AIP) has one whose `orderedKg` is the AIP part only.
-  - An order with only Borai (KRM) sub-orders → Kiran gets nothing (**Review Focus 5**).
-  - Record payment as Priya → Rajesh gets `broker.payment_recorded` with `paidRupees`; Kiran and Ravi get nothing (**Review Focus 5**).
-  - Assign a truck at Siltara → Ravi's list has `truck.assigned` with `deepLink: '/tasks'` and no `*Rupees` key anywhere in `data`.
+  - Pooja creates an order with ALP + BRM sub-orders → Rahul's list has one `order.created` (data `orderedKg` = total, `companyCodes: ['ALP','BRM']`, `deepLink: '/orders/<id>'`); Pooja's list has none; Kavya (plant head, Birchwood → ALP) has one whose `orderedKg` is the ALP part only.
+  - An order with only Ashwood (BRM) sub-orders → Kavya gets nothing (**Review Focus 5**).
+  - Record payment as Pooja → Rahul gets `broker.payment_recorded` with `paidRupees`; Kavya and Rohit get nothing (**Review Focus 5**).
+  - Assign a truck at Birchwood → Rohit's list has `truck.assigned` with `deepLink: '/tasks'` and no `*Rupees` key anywhere in `data`.
   - GROSS accepted → owner gets `truck.dispatched` with `netKg`; GROSS over tolerance → also `order.over_tolerance`.
   - A sync event refused (`TRUCK_CANCELLED`) → owner gets `rejection.created` → `deepLink: '/attention'`.
   - `unread-count` counts; `read` one → count −1; `read` again → 200, count unchanged; `read-all` → 0; another user's id → 404.
   - Pagination: 35 rows → first page 30 + `nextCursor`, second page 5; rows older than 30 days absent.
   - Hard delete of an order → its notifications gone from every list.
-  - Rollback (**Review Focus 1**) lives in `packages/mock-api/src/notifications.test.ts`, following `pipeline.test.ts`: register a test route `{ transactional: true, action: 'order.create' }` whose handler calls `notify(...)` for Rajesh and then throws `new ApiError(409, 'STALE')` → the response is 409, Rajesh's `unread-count` is unchanged, and an `onPush` listener was called 0 times. A twin route that does not throw → one row and one push, delivered only after the response.
-  - Daily digest: fake clock 08:59 IST, one aged order → no `orders.aged`; 09:00 → one for owner and each city staff, none for Kiran; a second request the same day → still one.
-  - Push tokens: register `mock:dev-1` for Ravi; assign at Siltara → `onPush` receives `{ token: 'mock:dev-1', message: { type: 'sync' } }` and an `alert`; after `DELETE …/push-token/dev-1` → nothing for Ravi.
+  - Rollback (**Review Focus 1**) lives in `packages/mock-api/src/notifications.test.ts`, following `pipeline.test.ts`: register a test route `{ transactional: true, action: 'order.create' }` whose handler calls `notify(...)` for Rahul and then throws `new ApiError(409, 'STALE')` → the response is 409, Rahul's `unread-count` is unchanged, and an `onPush` listener was called 0 times. A twin route that does not throw → one row and one push, delivered only after the response.
+  - Daily digest: fake clock 08:59 IST, one aged order → no `orders.aged`; 09:00 → one for owner and each city staff, none for Kavya; a second request the same day → still one.
+  - Push tokens: register `mock:dev-1` for Rohit; assign at Birchwood → `onPush` receives `{ token: 'mock:dev-1', message: { type: 'sync' } }` and an `alert`; after `DELETE …/push-token/dev-1` → nothing for Rohit.
 - [ ] **Step 2:** Run `pnpm --filter @tonnage/contract-tests exec vitest run -t "notifications"`. Expected: FAIL (404 routes).
 - [ ] **Step 3:** Implement store fields, `notify`/`queueSync`/`drainOutbox`/digest in `notifications.ts`, the routes, the hook calls, the pipeline drain after commit, `onPush`, hard delete purge, seed rows. `data` per recipient is built from the recipient's scope (reuse `visibleSubOrders` with that recipient's `Authed`).
 - [ ] **Step 4:** Run `pnpm --filter @tonnage/contract-tests test` and `pnpm --filter @tonnage/mock-api test`. Expected: PASS, including every earlier suite.
@@ -210,7 +210,7 @@ apps/mobile/test/a11y/audit.ts (helper), test/a11y.test.tsx, test/dark-theme.tes
 - [ ] **Step 1: Failing tests:**
   - Screen shows `Today` / `Yesterday` / earlier date headers by IST date; rows show the Ruling 3 copy; unread rows have the dot and `accessibilityLabel` ending `, unread`.
   - Tap a row → `markRead` called and router pushed the deep link; tap "Mark all read" → no unread rows, the button is hidden.
-  - Switching the unit basis to kg with the screen open → `24,180 kg to Shubham Traders …` with no new request to `/v1/notifications` (spy on the transport) (**Review Focus 4**).
+  - Switching the unit basis to kg with the screen open → `24,180 kg to Sunrise Traders …` with no new request to `/v1/notifications` (spy on the transport) (**Review Focus 4**).
   - Empty state: `No notifications yet` / `Orders, trucks and payments that need you show here.`
   - Home bell: label `Notifications, 3 new` on the seed; 12 unread → visible `9+`.
   - Supervisor Profile has a `Notifications` row that opens `/notifications`.
@@ -235,16 +235,16 @@ apps/mobile/test/a11y/audit.ts (helper), test/a11y.test.tsx, test/dark-theme.tes
   - `ensurePermission(): Promise<'granted'|'denied'>` — asks at most once per phone (flag in device prefs).
 
 - [ ] **Step 1: Failing tests** (mock expo-notifications from Task 1):
-  - Owner signed in; Priya's order created through the mock → `scheduleNotificationAsync` called once with title `New order SO-…`.
-  - Supervisor Ravi signed in; owner assigns at Siltara via the mock transport → `requestSync` spy called, and no local notification for the `sync` message.
-  - **Person switch:** Rajesh signed in, then `signInAsDemo(ravi)` → an order created by Priya produces no local notification (Rajesh's token was removed); an assignment at Siltara reaches Ravi (**Review Focus 2**).
+  - Owner signed in; Pooja's order created through the mock → `scheduleNotificationAsync` called once with title `New order SO-…`.
+  - Supervisor Rohit signed in; owner assigns at Birchwood via the mock transport → `requestSync` spy called, and no local notification for the `sync` message.
+  - **Person switch:** Rahul signed in, then `signInAsDemo(rohit)` → an order created by Pooja produces no local notification (Rahul's token was removed); an assignment at Birchwood reaches Rohit (**Review Focus 2**).
   - Notification response with `data.deepLink: '/orders/<id>'` → router push + `POST …/read`; with `'https://x'` → `/notifications`.
   - Permission: `getPermissionsAsync` → undetermined → `requestPermissionsAsync` called once across two sign-ins; denied → Settings row reads `Off — open phone settings`, pressing calls `Linking.openSettings`.
   - Sign-out sends `DELETE /v1/notifications/push-token/<deviceId>`; with simulated Offline the sign-out still completes.
 - [ ] **Step 2:** Run `pnpm --filter mobile exec jest test/push.test.tsx`. Expected: FAIL.
 - [ ] **Step 3:** Implement. `setNotificationHandler` once at module load of `localNotify.ts` (Ruling 9).
 - [ ] **Step 4:** Run again, then `pnpm --filter mobile test`. Expected: PASS.
-- [ ] **Step 5:** On the emulator: owner creates an order, switch to Kiran (plant head) → a banner shows; tap it → order detail. Screenshot for the PR.
+- [ ] **Step 5:** On the emulator: owner creates an order, switch to Kavya (plant head) → a banner shows; tap it → order detail. Screenshot for the PR.
   Built: `session.ts` gained `onSignOut(listener)`; the push goodbye (DELETE push-token) runs from it in the background with the old access token, so sign-out is never delayed. The mock also drops a phone's device row when its refresh session is signed out or revoked (`dropDevice`), so an offline sign-out still stops pushes. Supervisors receive both the `truck.assigned` alert and the silent `sync`.
   Emulator note: on one demo phone a banner only appears when *someone else* acts while you are signed in (the actor is never told), so Step 5's banner needs a second actor; jest covers the flow end to end.
 - [ ] **Step 6:** Commit `feat(mobile): simulated push with local notifications and silent sync`.
@@ -272,7 +272,7 @@ apps/mobile/test/a11y/audit.ts (helper), test/a11y.test.tsx, test/dark-theme.tes
 - [ ] **Step 2:** Run `pnpm --filter mobile exec jest test/background-sync.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run again, then `pnpm --filter mobile exec jest test/sync-engine.test.ts test/supervisor.test.tsx`. Expected: PASS.
-- [ ] **Step 5:** On the emulator as Ravi with simulated Offline, capture a tare, turn Offline off, press Home (app in background), force the job (Task 1 command) → Dispatch board as owner shows the tare. If Task 1 found tasks unavailable in Expo Go, use the Demo tools button instead and note it in the PR.
+- [ ] **Step 5:** On the emulator as Rohit with simulated Offline, capture a tare, turn Offline off, press Home (app in background), force the job (Task 1 command) → Dispatch board as owner shows the tare. If Task 1 found tasks unavailable in Expo Go, use the Demo tools button instead and note it in the PR.
   Built: registration lives in `useBackgroundSync()` (mounted beside `useSync()`; no import cycle). `withSyncLock` waits at most `SYNC_LOCK_MAX_WAIT_MS` (2 min) for the run before it, so a hung run never stops the phone syncing; jest resets it per test (`test/setup-after-env.ts`). Verified the overlap test fails without the lock (the event is pushed twice).
 - [ ] **Step 6:** Commit `feat(mobile): background sync for supervisors with a shared sync lock`.
 
@@ -341,7 +341,7 @@ apps/mobile/test/a11y/audit.ts (helper), test/a11y.test.tsx, test/dark-theme.tes
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run again. Expected: PASS.
 - [ ] **Step 5: Manual large-text sweep** on the emulator: `adb shell settings put system font_scale 1.3`, then `2.0`, plus app Text size Large, over the Task 8 screen list; fix clipping (allow wrap, keep numbers on one line with `numberOfLines` only where the canvas does). Reset with `font_scale 1.0`.
-- [ ] **Step 6: Manual TalkBack pass** (if the emulator image has Android Accessibility Suite): sign in, create an order, assign, capture tare and gross as Ravi, open a notification. Every control is reachable by swipe, named, and in visual order. Note findings in the PR; fix blockers.
+- [ ] **Step 6: Manual TalkBack pass** (if the emulator image has Android Accessibility Suite): sign in, create an order, assign, capture tare and gross as Rohit, open a notification. Every control is reachable by swipe, named, and in visual order. Note findings in the PR; fix blockers.
   Built: the readout ("36.64 tonnes"), sync banner and toast announcements already existed from F3/F4 and are now pinned by tests; new `useReduceMotion()` makes `Sheet` (so Calendar and Confirm sheets too) and the report rows sheet fade instead of slide. Steps 5–6 (font scale 1.3 / 2.0 sweep, TalkBack pass) are manual on the emulator and wait for Metro (stopped for low memory).
   Emulator results (2026-11-19): dark theme on Home, Create new and Notifications matches boards 15, 37, 39. At font scale 2.0 numbers stay whole and text wraps; the only break was Home's unit legend (names cut to "Aa..") — it now goes to one column when phone font size × the app's Large ≥ 1.3. TalkBack is installed on the emulator but adb swipes are not TalkBack gestures, so the walk-through needs a person on a phone; the jest audit covers names, roles, targets and headers.
 - [ ] **Step 7:** Commit `feat(mobile): live regions, reduced motion and large text fixes`.

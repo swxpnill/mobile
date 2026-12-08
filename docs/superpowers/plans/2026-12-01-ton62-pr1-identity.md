@@ -55,11 +55,11 @@ The doc sketched a separate `invitations` table. This plan keeps **a pending inv
 - `USER_STATUSES = ['active', 'invited', 'declined', 'expired', 'inactive']`
 - `INVITATION_TTL_MS = 7 * DAY`, `MAX_OWNED_TENANTS = 5`, `OTP_SEND_LIMITS = { perNumberHour: 5, perNumberDay: 10, perDeviceDay: 10 }`
 - `membershipStatus(m: { active: boolean; joinedAt: string | null; declinedAt: string | null; invitedAt: string }, now: number): UserStatus` — inactive if `!active`; active if `joinedAt`; declined if `declinedAt`; expired if `now - invitedAt >= INVITATION_TTL_MS`; else invited.
-- `initialsOf(name: string): string` — up to two letters, first of the first two words, upper case ("Agrawal Group" → "AG", "Tonnage" → "TO").
+- `initialsOf(name: string): string` — up to two letters, first of the first two words, upper case ("Acme Group" → "AG", "Tonnage" → "TO").
 - Error codes added: `TENANT_LIMIT` (422), `INVITATION_EXPIRED` (422). `TENANT_CHOICE_REQUIRED` removed.
 - Policy action `me.leave`, allowed for all four roles (`packages/shared/src/policy.ts`; add it to `policy.test.ts`).
 
-- [ ] **Step 1: Write failing tests** in `membership.test.ts`: `membershipStatus` returns each of the five statuses (expired exactly at `invitedAt + 7 d`, invited 1 ms before); `initialsOf('Agrawal Group') === 'AG'`, `initialsOf('  tonnage ') === 'TO'`, `initialsOf('R.K. Agarwal') === 'RA'`. In `schemas.test.ts`: `verifyCodeBodySchema` strips/refuses `tenantId`; `createTenantBodySchema` refuses a 1-character and a 61-character name and trims spaces; `tokenPairSchema` requires `tenantId` (null allowed).
+- [ ] **Step 1: Write failing tests** in `membership.test.ts`: `membershipStatus` returns each of the five statuses (expired exactly at `invitedAt + 7 d`, invited 1 ms before); `initialsOf('Acme Group') === 'AG'`, `initialsOf('  tonnage ') === 'TO'`, `initialsOf('R.K. Mehra') === 'RA'`. In `schemas.test.ts`: `verifyCodeBodySchema` strips/refuses `tenantId`; `createTenantBodySchema` refuses a 1-character and a 61-character name and trims spaces; `tokenPairSchema` requires `tenantId` (null allowed).
 - [ ] **Step 2:** `pnpm --filter @tonnage/shared exec vitest run src/rules/membership.test.ts src/schemas/schemas.test.ts` → FAIL (not defined).
 - [ ] **Step 3:** Implement the schemas and functions above; export from `index.ts`.
 - [ ] **Step 4:** Same command → PASS; `pnpm --filter @tonnage/shared typecheck` passes (callers in other packages break until Tasks 3–8; that is expected on this branch).
@@ -81,10 +81,10 @@ The doc sketched a separate `invitations` table. This plan keeps **a pending inv
 Cases in `identity.contract.ts` (exact names):
 - [ ] **Step 1: Write the cases**
   - `new number signs in with no businesses`: unknown mobile `+919900000001` → verify 200, `session.tenants = []`, `invitations = []`, `tenantId: null`; that person token on `GET /v1/home` → 401.
-  - `create business makes the owner`: `POST /v1/tenants { personName: 'Meera Jain', tenantName: 'Jain Steels' }` → 201, `tenant.name = 'Jain Steels'`; the returned tenant token on `GET /v1/me` → role `owner`, name `Meera Jain`; `GET /v1/companies` → `[]`; `GET /v1/session` lists it with `role: 'owner'`.
+  - `create business makes the owner`: `POST /v1/tenants { personName: 'Meera Kumar', tenantName: 'Kumar Steels' }` → 201, `tenant.name = 'Kumar Steels'`; the returned tenant token on `GET /v1/me` → role `owner`, name `Meera Kumar`; `GET /v1/companies` → `[]`; `GET /v1/session` lists it with `role: 'owner'`.
   - `same person, same name within 10 min returns the same tenant`: second identical POST → 200, same `tenant.id`; after `clock.advance(10 * MINUTE)` → 201, new id.
   - `sixth business is TENANT_LIMIT`: five creates (different names) then the sixth → 422 `TENANT_LIMIT`.
-  - `invitation shows, accept joins`: owner of the fixture tenant `POST /v1/users { name: 'Asha Kumar', mobile: '9900000002', role: 'supervisor', plantIds: [PLANT.siltara] }`; Asha `personSignIn` → `invitations[0]` has `tenantName`, `role: 'supervisor'`, `plantNames: ['Siltara']`, `invitedByName: 'Rajesh Agrawal'`, `expiresAt = invitedAt + 7 d`; `POST /v1/invitations/:id/accept` → 200 tenant access; `GET /v1/me` role supervisor; owner's `GET /v1/users` shows her `status: 'active'`.
+  - `invitation shows, accept joins`: owner of the fixture tenant `POST /v1/users { name: 'Asha Kumar', mobile: '9900000002', role: 'supervisor', plantIds: [PLANT.birchwood] }`; Asha `personSignIn` → `invitations[0]` has `tenantName`, `role: 'supervisor'`, `plantNames: ['Birchwood']`, `invitedByName: 'Rahul Mehta'`, `expiresAt = invitedAt + 7 d`; `POST /v1/invitations/:id/accept` → 200 tenant access; `GET /v1/me` role supervisor; owner's `GET /v1/users` shows her `status: 'active'`.
   - `decline drops the invitation and can be re-invited`: decline → 204; session has no invitations; users list `status: 'declined'`; owner repeats `POST /v1/users` with the same mobile → 200 and status `invited` again.
   - `invitation expires after 7 days`: advance `7 * DAY` → session lists none; accept → 422 `INVITATION_EXPIRED`; users list `status: 'expired'`.
   - `tenant token of A never reads B`: a person who owns A (created) and is supervisor in B (invited, accepted); B is the fixture tenant from `ContractFixtures` (it has a company and plant); with A's token `GET /v1/companies/<B company id>` and `GET /v1/plants/<B plant id>` → 404, `GET /v1/companies` → `[]`; `GET /v1/me` → tenant A.
@@ -144,7 +144,7 @@ A new tenant gets the default settings and nothing else (no companies, plants, p
 - Migration data: one `people` row per distinct `users.mobile`; `users.person_id` set for rows with `last_seen_at is not null`, `joined_at = coalesce(last_seen_at, invited_at)`; old `devices` rows copied into `person_devices` (latest `last_seen_at` per id + person); **all existing refresh tokens deleted** (everyone signs in again once; pre-launch).
 - `trial_ends_at = created_at + 60 days`.
 
-- [ ] **Step 1: Failing tests:** `migrate.test.ts` — after migrating a database holding the B4 seed, every joined user has a `person_id`, Deepak (invited) has none, `people` count = distinct mobiles; `rls.test.ts` — `tonnage_app` cannot `select` from `people` or `person_devices`; `seed.test.ts` — seed is idempotent and creates people.
+- [ ] **Step 1: Failing tests:** `migrate.test.ts` — after migrating a database holding the B4 seed, every joined user has a `person_id`, Dinesh (invited) has none, `people` count = distinct mobiles; `rls.test.ts` — `tonnage_app` cannot `select` from `people` or `person_devices`; `seed.test.ts` — seed is idempotent and creates people.
 - [ ] **Step 2:** `pnpm --filter @tonnage/api exec vitest run test/migrate.test.ts test/rls.test.ts test/seed.test.ts` → FAIL.
 - [ ] **Step 3:** Schema, `pnpm --filter @tonnage/api run db:generate`, hand-check the SQL (data steps appended), functions in `rls.sql`, seed.
 - [ ] **Step 4:** Same command → PASS.
@@ -228,11 +228,11 @@ Copy (exact, in `src/copy/account.ts`):
 - 50: "Invited by {name} · {timeAgo}" or "Expires in {n} days" when ≤ 2 days left; buttons "Decline" / "Join"; link "or Create your own business"; role lines: owner "Everything, including money and settings", city_staff "Orders, dispatch, brokers and reports", plant_head "Trucks and weights at {plants}, no prices", supervisor "Weighs trucks at {plant}, no prices".
 - 51: "Signed in as +91 {phone}"; tag "Last used"; "Create a new business"; "Sign out".
 
-- [ ] **Step 1: Failing tests** in `account-screens.test.tsx` (mock target): a new number lands on New here; "I run a steel business" → Create business; creating "Jain Steels" lands on Home with the name shown; a person with two businesses lands on Choose business with "Last used" on the most recent; Join on an invitation lands on that role's home; Decline removes the card; "Check again" refetches `['session']`; Switch business from Profile changes `GET /v1/me` tenant and empties the old tenant's cached orders; a11y audit passes on all four screens.
+- [ ] **Step 1: Failing tests** in `account-screens.test.tsx` (mock target): a new number lands on New here; "I run a steel business" → Create business; creating "Kumar Steels" lands on Home with the name shown; a person with two businesses lands on Choose business with "Last used" on the most recent; Join on an invitation lands on that role's home; Decline removes the card; "Check again" refetches `['session']`; Switch business from Profile changes `GET /v1/me` tenant and empties the old tenant's cached orders; a11y audit passes on all four screens.
 - [ ] **Step 2:** `pnpm --filter mobile exec jest test/account-screens.test.tsx` → FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Same → PASS; `pnpm --filter mobile exec jest` and `pnpm lint` → PASS.
-- [ ] **Step 5:** Emulator check (mock mode, then http mode against `dev:api`): new number `98999 00001` → New here → create "Jain Steels" → empty Home; Rajesh's number → Home directly (one business); invite `98999 00002` from Users, sign in with it → invitation → Join → supervisor Tasks. Screenshot each.
+- [ ] **Step 5:** Emulator check (mock mode, then http mode against `dev:api`): new number `98999 00001` → New here → create "Kumar Steels" → empty Home; Rahul's number → Home directly (one business); invite `98999 00002` from Users, sign in with it → invitation → Join → supervisor Tasks. Screenshot each.
 - [ ] **Step 6:** Commit `feat(mobile): sign-up, new here, create business, invitations and choose business (47–51)`.
 
 ---

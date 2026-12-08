@@ -30,8 +30,8 @@ async function personOf(tenant: string, mobile: string, role: Role): Promise<Rec
 beforeEach(async () => {
   t = await buildTestApp();
   await t.reset();
-  tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-  owner = await personOf(tenantId, '9826100012', 'owner');
+  tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+  owner = await personOf(tenantId, '9100000012', 'owner');
   const other = await ownerInsertTenant(t.ownerDb, 'Other Group');
   otherOwner = await personOf(other, '9000000001', 'owner');
 });
@@ -43,24 +43,24 @@ const patch = (id: string, headers: Record<string, string>, payload: object) =>
 const get = (url: string, headers: Record<string, string>) => t.app.inject({ method: 'GET', url, headers });
 
 /** Two contacts with three numbers between them, one bill-to and two ship-to sites. */
-const shubham = {
+const sunrise = {
   type: 'customer',
-  name: 'Shubham Traders',
-  gstin: '27aakfs1234l1z5',
+  name: 'Sunrise Traders',
+  gstin: '27aaafs1005s1z5',
   city: 'Nagpur',
   defaultCommissionPerMt: null,
   paymentTermsText: '30 days',
   isSelfTransporter: false,
   contacts: [
     {
-      name: 'Suresh Jain',
+      name: 'Suresh Kumar',
       roleLabel: 'Owner',
       numbers: [
         { number: '98260 12345', label: 'Mobile', whatsapp: true },
         { number: '0712 255 1234', label: 'Office', whatsapp: false },
       ],
     },
-    { name: 'Manoj Jain', roleLabel: 'Accounts', numbers: [{ number: '98260 54321', label: '', whatsapp: true }] },
+    { name: 'Manoj Kumar', roleLabel: 'Accounts', numbers: [{ number: '98260 54321', label: '', whatsapp: true }] },
   ],
   addresses: [
     { kind: 'bill_to', label: 'Bill to', address: 'Plot 14, Wardhaman Nagar, Nagpur 440008', isDefault: true },
@@ -71,13 +71,13 @@ const shubham = {
 
 const broker = {
   type: 'broker',
-  name: 'Sharma Steel Brokers',
+  name: 'Saxena Steel Brokers',
   gstin: '22AABCS1429B1ZB',
   city: 'Raipur',
   defaultCommissionPerMt: 150,
   paymentTermsText: '',
   isSelfTransporter: false,
-  contacts: [{ name: 'Vinod Sharma', roleLabel: 'Owner', numbers: [{ number: '98271 55012', label: 'Mobile', whatsapp: true }] }],
+  contacts: [{ name: 'Vinod Kapoor', roleLabel: 'Owner', numbers: [{ number: '98271 55012', label: 'Mobile', whatsapp: true }] }],
   addresses: [],
 };
 
@@ -111,12 +111,12 @@ function editBody(p: Party) {
 
 describe('parties', () => {
   it('create with two contacts, three numbers, bill-to and ship-to → GET returns the same graph', async () => {
-    const created = await create(shubham);
+    const created = await create(sunrise);
     expect(created).toEqual({
       id: expect.any(String),
       type: 'customer',
-      name: 'Shubham Traders',
-      gstin: '27AAKFS1234L1Z5',
+      name: 'Sunrise Traders',
+      gstin: '27AAAFS1005S1Z5',
       city: 'Nagpur',
       defaultCommissionPerMt: null,
       paymentTermsText: '30 days',
@@ -124,7 +124,7 @@ describe('parties', () => {
       contacts: [
         {
           id: expect.any(String),
-          name: 'Suresh Jain',
+          name: 'Suresh Kumar',
           roleLabel: 'Owner',
           numbers: [
             { id: expect.any(String), number: '+919826012345', label: 'Mobile', whatsapp: true },
@@ -133,12 +133,12 @@ describe('parties', () => {
         },
         {
           id: expect.any(String),
-          name: 'Manoj Jain',
+          name: 'Manoj Kumar',
           roleLabel: 'Accounts',
           numbers: [{ id: expect.any(String), number: '+919826054321', label: '', whatsapp: true }],
         },
       ],
-      addresses: shubham.addresses.map((a) => ({ ...a, id: expect.any(String) })),
+      addresses: sunrise.addresses.map((a) => ({ ...a, id: expect.any(String) })),
       active: true,
       version: 1,
       stats: { openOrders: 0, pendingKg: 0, fyDispatchedKg: 0 },
@@ -172,7 +172,7 @@ describe('parties', () => {
   });
 
   it('PATCH replacing contacts keeps the ids it was sent and drops the others', async () => {
-    const created = await create(shubham);
+    const created = await create(sunrise);
     const [suresh, manoj] = created.contacts;
     if (!suresh || !manoj) throw new Error('two contacts expected');
     const [mobile] = suresh.numbers;
@@ -183,9 +183,9 @@ describe('parties', () => {
       ...editBody(created),
       contacts: [
         // Suresh keeps his id and his mobile; his office number is dropped and a new one added.
-        { ...suresh, name: 'Suresh K. Jain', numbers: [mobile, { number: '98260 99999', label: 'Home', whatsapp: false }] },
+        { ...suresh, name: 'Suresh K. Kumar', numbers: [mobile, { number: '98260 99999', label: 'Home', whatsapp: false }] },
         // Manoj is dropped; a new contact comes in without an id.
-        { name: 'Ramesh Jain', roleLabel: 'Site', numbers: [{ number: '98260 11111', label: '', whatsapp: true }] },
+        { name: 'Ramesh Kumar', roleLabel: 'Site', numbers: [{ number: '98260 11111', label: '', whatsapp: true }] },
       ],
       addresses: [bill, { ...ship1, isDefault: true }],
     };
@@ -193,7 +193,7 @@ describe('parties', () => {
     expect(res.statusCode, res.body).toBe(200);
     const updated = res.json<Party>();
     expect(updated.version).toBe(2);
-    expect(updated.contacts.map((c) => c.name)).toEqual(['Suresh K. Jain', 'Ramesh Jain']);
+    expect(updated.contacts.map((c) => c.name)).toEqual(['Suresh K. Kumar', 'Ramesh Kumar']);
     expect(updated.contacts[0]?.id).toBe(suresh.id);
     expect(updated.contacts[1]?.id).not.toBe(manoj.id);
     expect(updated.contacts[0]?.numbers.map((n) => n.number)).toEqual(['+919826012345', '+919826099999']);
@@ -211,7 +211,7 @@ describe('parties', () => {
   });
 
   it('PATCH: an id that is not one of this party\'s children gets a new id', async () => {
-    const a = await create(shubham);
+    const a = await create(sunrise);
     const b = await create({ ...broker, gstin: null });
     const foreign = a.contacts[0];
     if (!foreign) throw new Error('contact expected');
@@ -222,7 +222,7 @@ describe('parties', () => {
   });
 
   it('PATCH: a repeated contact, number or address id → 422 at the repeat, nothing written (never a 500)', async () => {
-    const created = await create(shubham);
+    const created = await create(sunrise);
     const [suresh, manoj] = created.contacts;
     const mobile = suresh?.numbers[0];
     const yard = created.addresses[2];
@@ -262,22 +262,22 @@ describe('parties', () => {
   });
 
   it('a duplicate GSTIN in the tenant → 409 GSTIN_EXISTS naming the other party; another tenant may reuse it', async () => {
-    const first = await create(shubham);
-    const dup = await post(owner, { ...broker, name: 'Copy', gstin: '27AAKFS1234L1Z5' });
+    const first = await create(sunrise);
+    const dup = await post(owner, { ...broker, name: 'Copy', gstin: '27AAAFS1005S1Z5' });
     expect(dup.statusCode).toBe(409);
     expect(dup.json()).toEqual({
       code: 'GSTIN_EXISTS',
       message: expect.any(String),
-      details: { partyId: first.id, name: 'Shubham Traders' },
+      details: { partyId: first.id, name: 'Sunrise Traders' },
     });
     const other = await create(broker);
-    const viaPatch = await patch(other.id, owner, { ...editBody(other), gstin: '27AAKFS1234L1Z5' });
+    const viaPatch = await patch(other.id, owner, { ...editBody(other), gstin: '27AAAFS1005S1Z5' });
     expect(viaPatch.statusCode).toBe(409);
-    expect(viaPatch.json().details).toEqual({ partyId: first.id, name: 'Shubham Traders' });
+    expect(viaPatch.json().details).toEqual({ partyId: first.id, name: 'Sunrise Traders' });
     // Keeping its own GSTIN is not a clash.
     expect((await patch(first.id, owner, editBody(first))).statusCode).toBe(200);
-    expect((await post(otherOwner, shubham)).statusCode).toBe(201);
-    expect(await countRows(`select count(*)::int as n from parties where gstin = '27AAKFS1234L1Z5'`)).toBe(2);
+    expect((await post(otherOwner, sunrise)).statusCode).toBe(201);
+    expect(await countRows(`select count(*)::int as n from parties where gstin = '27AAAFS1005S1Z5'`)).toBe(2);
   });
 
   it('a second default bill-to → 422 at addresses.i.isDefault; the database refuses it too', async () => {
@@ -316,7 +316,7 @@ describe('parties', () => {
   it('plant head and supervisor → 403 on every parties route', async () => {
     const p = await create(broker);
     for (const role of ['plant_head', 'supervisor'] as const) {
-      const h = await personOf(tenantId, role === 'plant_head' ? '9826100018' : '9826100014', role);
+      const h = await personOf(tenantId, role === 'plant_head' ? '9100000018' : '9100000014', role);
       expect((await get('/v1/parties', h)).statusCode).toBe(403);
       expect((await get(`/v1/parties/${p.id}`, h)).statusCode).toBe(403);
       expect((await post(h, broker)).statusCode).toBe(403);
@@ -325,18 +325,18 @@ describe('parties', () => {
   });
 
   it('list: sorted by name, filtered by type and active; search by name, GSTIN, contact name or 3+ phone digits', async () => {
-    const s = await create(shubham);
+    const s = await create(sunrise);
     const b = await create(broker);
     await create(transporter);
-    await create({ ...broker, name: 'agarwal brokers', gstin: null, contacts: [] });
+    await create({ ...broker, name: 'mehra brokers', gstin: null, contacts: [] });
     const all = (await get('/v1/parties', owner)).json<PartySummary[]>();
-    expect(all.map((p) => p.name)).toEqual(['agarwal brokers', 'Own fleet', 'Sharma Steel Brokers', 'Shubham Traders']);
+    expect(all.map((p) => p.name)).toEqual(['mehra brokers', 'Own fleet', 'Saxena Steel Brokers', 'Sunrise Traders']);
     expect(all.find((p) => p.id === s.id)).toEqual({
       id: s.id,
       type: 'customer',
-      name: 'Shubham Traders',
+      name: 'Sunrise Traders',
       city: 'Nagpur',
-      gstin: '27AAKFS1234L1Z5',
+      gstin: '27AAAFS1005S1Z5',
       active: true,
       people: 2,
       numbers: 3,
@@ -345,15 +345,15 @@ describe('parties', () => {
     });
     const names = async (qs: string) =>
       (await get(`/v1/parties?${qs}`, owner)).json<PartySummary[]>().map((p) => p.name);
-    expect(await names('type=broker')).toEqual(['agarwal brokers', 'Sharma Steel Brokers']);
-    for (const q of ['98260 12345', '27aakfs', 'suresh', 'SHUBHAM', 'nagpur', '054']) {
-      expect(await names(`q=${encodeURIComponent(q)}`), q).toEqual(['Shubham Traders']);
+    expect(await names('type=broker')).toEqual(['mehra brokers', 'Saxena Steel Brokers']);
+    for (const q of ['98260 12345', '27aaafs', 'suresh', 'SUNRISE', 'nagpur', '054']) {
+      expect(await names(`q=${encodeURIComponent(q)}`), q).toEqual(['Sunrise Traders']);
     }
     expect(await names('q=60')).toEqual([]); // two digits never match numbers
     expect(await names(`q=${encodeURIComponent('%')}`)).toEqual([]);
     await patch(b.id, owner, { ...editBody(b), active: false });
-    expect(await names('type=broker&active=true')).toEqual(['agarwal brokers']);
-    expect(await names('active=false')).toEqual(['Sharma Steel Brokers']);
+    expect(await names('type=broker&active=true')).toEqual(['mehra brokers']);
+    expect(await names('active=false')).toEqual(['Saxena Steel Brokers']);
     expect((await get('/v1/parties?type=nobody', owner)).statusCode).toBe(422);
   });
 
@@ -381,7 +381,7 @@ describe('parties', () => {
         [uuidv7(), tenantId, ownerId, at],
       );
       const a = track(post(owner, broker));
-      const b = track(post(owner, { ...broker, name: 'Sharma Steel Brokers (2)' }));
+      const b = track(post(owner, { ...broker, name: 'Saxena Steel Brokers (2)' }));
       await waitForLockWaiters(t.ownerDb, 2);
       await holder.query('rollback');
       const results = await Promise.all([a, b]);
@@ -403,7 +403,7 @@ describe('parties', () => {
       .rows[0]?.id;
     if (!ownerId) throw new Error('owner expected');
     const c = await ownerInsertParty(t.ownerDb, tenantId, ownerId, { type: 'customer', name: 'Gupta Hardware' });
-    const b = await ownerInsertParty(t.ownerDb, tenantId, ownerId, { type: 'broker', name: 'R.K. Agarwal' });
+    const b = await ownerInsertParty(t.ownerDb, tenantId, ownerId, { type: 'broker', name: 'R.K. Mehra' });
     const idle = await ownerInsertParty(t.ownerDb, tenantId, ownerId, { type: 'broker', name: 'Idle', active: false });
     const issues = (refs: Parameters<typeof partyRefIssues>[1]) =>
       withTenant(t.db, tenantId, (tx) => partyRefIssues(tx, refs));

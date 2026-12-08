@@ -11,11 +11,11 @@ const sid = (group: number, n: number) =>
 
 const ids = {
   parties: {
-    shubham: sid(4, 1),
-    patel: sid(4, 2),
+    sunrise: sid(4, 1),
+    pandey: sid(4, 2),
     krishna: sid(4, 3),
     gupta: sid(4, 4),
-    rkAgarwal: sid(4, 5),
+    rkMehra: sid(4, 5),
     mittal: sid(4, 6),
     shreeGanesh: sid(4, 7),
     golden: sid(4, 8),
@@ -33,12 +33,12 @@ const ids = {
     channel: sid(5, 10),
   },
   addresses: {
-    shubhamBill: sid(7, 1),
-    shubhamHingna: sid(7, 2),
-    shubhamButibori: sid(7, 3),
-    shubhamKamptee: sid(7, 4),
-    patelBill: sid(7, 5),
-    patelSite2: sid(7, 6),
+    sunriseBill: sid(7, 1),
+    sunriseHingna: sid(7, 2),
+    sunriseButibori: sid(7, 3),
+    sunriseKamptee: sid(7, 4),
+    pandeyBill: sid(7, 5),
+    pandeySite2: sid(7, 6),
     krishnaBill: sid(7, 7),
     krishnaSite: sid(7, 8),
     guptaBill: sid(7, 9),
@@ -78,7 +78,7 @@ export interface SampleProduct {
   sizeLabel: string;
   conversionPerMt: number;
   standardLengths: Length[];
-  /** Company codes (AIP, VSL, KRM, NAP) that make it. */
+  /** Company codes (ALP, GSL, BRM, DAP) that make it. */
   companyCodes: string[];
 }
 
@@ -105,36 +105,36 @@ const base = { paymentTermsText: '', isSelfTransporter: false, defaultCommission
 const parties: SampleParty[] = [
   {
     ...base,
-    id: p.shubham,
+    id: p.sunrise,
     type: 'customer',
-    name: 'Shubham Traders',
-    gstin: '27AAKFS1234L1Z5',
+    name: 'Sunrise Traders',
+    gstin: '27AAAFS1005S1Z5',
     city: 'Nagpur',
     contacts: [
-      contact('Suresh Jain', 'Owner', [
+      contact('Suresh Kumar', 'Owner', [
         ['+919826012345', 'Mobile', true],
         ['+917122551234', 'Office', false],
       ]),
-      contact('Amit Verma', 'Accounts', [['+919425067890', 'Mobile', true]]),
+      contact('Anil Singh', 'Accounts', [['+919100067890', 'Mobile', true]]),
     ],
     addresses: [
-      addr(a.shubhamBill, 'bill_to', 'Bill to', 'Plot 14, Wardhaman Nagar, Nagpur 440008', true),
-      addr(a.shubhamHingna, 'ship_to', 'Hingna MIDC site', 'Gate 3, Hingna Road, Nagpur 440016', true),
-      addr(a.shubhamButibori, 'ship_to', 'Butibori yard', 'Plot B-22, Butibori, Nagpur 441122', false),
-      addr(a.shubhamKamptee, 'ship_to', 'Kamptee Road godown', 'Near Indora Chowk, Nagpur 440017', false),
+      addr(a.sunriseBill, 'bill_to', 'Bill to', 'Plot 14, Wardhaman Nagar, Nagpur 440008', true),
+      addr(a.sunriseHingna, 'ship_to', 'Hingna MIDC site', 'Gate 3, Hingna Road, Nagpur 440016', true),
+      addr(a.sunriseButibori, 'ship_to', 'Butibori yard', 'Plot B-22, Butibori, Nagpur 441122', false),
+      addr(a.sunriseKamptee, 'ship_to', 'Kamptee Road godown', 'Near Indora Chowk, Nagpur 440017', false),
     ],
   },
   {
     ...base,
-    id: p.patel,
+    id: p.pandey,
     type: 'customer',
-    name: 'Patel Infra Projects',
+    name: 'Pandey Infra Projects',
     gstin: null,
     city: 'Indore',
-    contacts: [contact('Hitesh Patel', 'Purchase', [['+919893012211', 'Mobile', true]])],
+    contacts: [contact('Hitesh Pandey', 'Purchase', [['+919893012211', 'Mobile', true]])],
     addresses: [
-      addr(a.patelBill, 'bill_to', 'Bill to', '201, Shalimar Corporate, AB Road, Indore 452010', true),
-      addr(a.patelSite2, 'ship_to', 'Site 2', 'Dewas Naka, Indore 452010', true),
+      addr(a.pandeyBill, 'bill_to', 'Bill to', '201, Shalimar Corporate, AB Road, Indore 452010', true),
+      addr(a.pandeySite2, 'ship_to', 'Site 2', 'Dewas Naka, Indore 452010', true),
     ],
   },
   {
@@ -144,7 +144,7 @@ const parties: SampleParty[] = [
     name: 'Krishna Construction',
     gstin: null,
     city: 'Bhilai',
-    contacts: [contact('Ramesh Sahu', 'Owner', [['+919827055410', 'Mobile', true]])],
+    contacts: [contact('Ramesh Nair', 'Owner', [['+919827055410', 'Mobile', true]])],
     addresses: [
       addr(a.krishnaBill, 'bill_to', 'Bill to', 'Sector 6, Bhilai 490006', true),
       addr(a.krishnaSite, 'ship_to', 'Supela site', 'Supela Chowk, Bhilai 490023', true),
@@ -165,13 +165,13 @@ const parties: SampleParty[] = [
   },
   {
     ...base,
-    id: p.rkAgarwal,
+    id: p.rkMehra,
     type: 'broker',
-    name: 'R.K. Agarwal',
+    name: 'R.K. Mehra',
     gstin: null,
     city: 'Raipur',
     defaultCommissionPerMt: 150,
-    contacts: [contact('R.K. Agarwal', 'Owner', [['+919826100501', 'Mobile', true]])],
+    contacts: [contact('R.K. Mehra', 'Owner', [['+919100000501', 'Mobile', true]])],
     addresses: [],
   },
   {
@@ -182,7 +182,7 @@ const parties: SampleParty[] = [
     gstin: null,
     city: 'Raipur',
     defaultCommissionPerMt: 120,
-    contacts: [contact('Sunil Mittal', 'Owner', [['+919826100502', 'Mobile', true]])],
+    contacts: [contact('Sunil Mittal', 'Owner', [['+919100000502', 'Mobile', true]])],
     addresses: [],
   },
   {
@@ -193,7 +193,7 @@ const parties: SampleParty[] = [
     gstin: '22AEXPG5521K1Z9',
     city: 'Raipur',
     contacts: [
-      contact('Manoj Sahu', 'Owner', [['+919893044120', 'Mobile', true]]),
+      contact('Manoj Nair', 'Owner', [['+919893044120', 'Mobile', true]]),
       contact('Booking desk', 'Office', [['+917714008812', 'Office', false]]),
     ],
     addresses: [],
@@ -217,7 +217,7 @@ const tmt = (id: string, mm: number, conversionPerMt: number, lengths: number[])
   sizeLabel: `${mm} mm`,
   conversionPerMt,
   standardLengths: lengths.map((value) => ({ value, unit: 'm' })),
-  companyCodes: ['AIP', 'KRM'],
+  companyCodes: ['ALP', 'BRM'],
 });
 const pr = ids.products;
 
@@ -235,7 +235,7 @@ const products: SampleProduct[] = [
     sizeLabel: '100 × 100',
     conversionPerMt: 0,
     standardLengths: [{ value: 6, unit: 'm' }],
-    companyCodes: ['AIP', 'NAP', 'VSL'],
+    companyCodes: ['ALP', 'DAP', 'GSL'],
   },
   {
     id: pr.ingot,
@@ -244,7 +244,7 @@ const products: SampleProduct[] = [
     sizeLabel: '4 inch',
     conversionPerMt: 0,
     standardLengths: [],
-    companyCodes: ['NAP'],
+    companyCodes: ['DAP'],
   },
   {
     id: pr.angle,
@@ -253,7 +253,7 @@ const products: SampleProduct[] = [
     sizeLabel: '50 × 50 × 5',
     conversionPerMt: 2_800,
     standardLengths: [{ value: 6, unit: 'm' }],
-    companyCodes: ['VSL'],
+    companyCodes: ['GSL'],
   },
   {
     id: pr.channel,
@@ -265,7 +265,7 @@ const products: SampleProduct[] = [
       { value: 6, unit: 'm' },
       { value: 12, unit: 'm' },
     ],
-    companyCodes: ['VSL'],
+    companyCodes: ['GSL'],
   },
 ];
 

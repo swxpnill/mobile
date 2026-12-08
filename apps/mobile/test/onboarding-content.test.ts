@@ -43,9 +43,9 @@ describe('tour content', () => {
   });
 
   it('replaces {name} with the first name', () => {
-    expect(stepsFor('owner', 'Rajesh').at(-1)?.title).toBe('You’re all set, Rajesh');
-    expect(stepsFor('supervisor', 'Ravi').at(-1)?.title).toBe('You’re all set, Ravi');
-    expect(JSON.stringify(stepsFor('owner', 'Rajesh'))).not.toContain('{name}');
+    expect(stepsFor('owner', 'Rahul').at(-1)?.title).toBe('You’re all set, Rahul');
+    expect(stepsFor('supervisor', 'Rohit').at(-1)?.title).toBe('You’re all set, Rohit');
+    expect(JSON.stringify(stepsFor('owner', 'Rahul'))).not.toContain('{name}');
   });
 
   it('names every role', () => {

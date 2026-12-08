@@ -47,12 +47,12 @@ interface DemoTruck {
   lrNo?: string;
 }
 
-/** Who weighs at each plant in the demo (Tilda's supervisor has not signed in yet: the owner did). */
-const WEIGHER: Record<'AIP' | 'VSL' | 'KRM' | 'NAP', { userId: string; deviceId: string }> = {
-  AIP: { userId: U.ravi, deviceId: 'demo-phone-siltara' },
-  VSL: { userId: U.mohan, deviceId: 'demo-phone-urla' },
-  KRM: { userId: U.sanjay, deviceId: 'demo-phone-borai' },
-  NAP: { userId: U.rajesh, deviceId: 'demo-phone-rajesh' },
+/** Who weighs at each plant in the demo (Cedarwood's supervisor has not signed in yet: the owner did). */
+const WEIGHER: Record<'ALP' | 'GSL' | 'BRM' | 'DAP', { userId: string; deviceId: string }> = {
+  ALP: { userId: U.rohit, deviceId: 'demo-phone-birchwood' },
+  GSL: { userId: U.manav, deviceId: 'demo-phone-driftwood' },
+  BRM: { userId: U.sameer, deviceId: 'demo-phone-ashwood' },
+  DAP: { userId: U.rahul, deviceId: 'demo-phone-rahul' },
 };
 interface DemoOrder {
   seq: number;
@@ -65,7 +65,7 @@ interface DemoOrder {
   shipTo: string | null;
   pricing: PricingMethod;
   basicRate: number | null;
-  subs: { company: 'AIP' | 'VSL' | 'KRM' | 'NAP'; lines: DemoLine[]; trucks?: DemoTruck[] }[];
+  subs: { company: 'ALP' | 'GSL' | 'BRM' | 'DAP'; lines: DemoLine[]; trucks?: DemoTruck[] }[];
   shortClose?: { reason: ShortCloseReason; agoMs: number };
   /** An open Request vehicle sent to the broker's first WhatsApp number, for one line. */
   vehicleRequest?: { sub: number; line: number; kg: number; agoMs: number };
@@ -78,7 +78,7 @@ const DEMO: DemoOrder[] = [
   {
     seq: 131,
     agoMs: 7 * DAY,
-    createdBy: U.priya,
+    createdBy: U.pooja,
     type: 'customer',
     customer: P.krishna,
     broker: null,
@@ -88,14 +88,14 @@ const DEMO: DemoOrder[] = [
     basicRate: null,
     subs: [
       {
-        company: 'KRM',
+        company: 'BRM',
         lines: [
           { product: PR.tmt8, length: m(12), kg: 24_000, typedRate: 46_000 },
           { product: PR.tmt10, length: m(12), kg: 24_000, typedRate: 46_000 },
         ],
         trucks: [
           { vehicleNo: 'CG 07 AK 3321', state: 'dispatched', agoMs: 6 * DAY, tareKg: 11_900, kg: { 0: 24_100 }, planKg: { 0: 24_000 }, transporter: P.golden, driver: ['Imtiyaz Ali', '+919826433107'], lrNo: 'GT/1027/0311' },
-          { vehicleNo: 'CG 07 BT 0912', state: 'dispatched', agoMs: 5 * DAY, tareKg: 12_240, kg: { 1: 24_000 }, planKg: { 1: 24_000 }, transporter: P.golden, driver: ['Harish Sahu', '+919752218840'], lrNo: 'GT/1028/0324' },
+          { vehicleNo: 'CG 07 BT 0912', state: 'dispatched', agoMs: 5 * DAY, tareKg: 12_240, kg: { 1: 24_000 }, planKg: { 1: 24_000 }, transporter: P.golden, driver: ['Harish Nair', '+919752218840'], lrNo: 'GT/1028/0324' },
         ],
       },
     ],
@@ -103,21 +103,21 @@ const DEMO: DemoOrder[] = [
   {
     seq: 136,
     agoMs: 6 * DAY,
-    createdBy: U.rajesh,
+    createdBy: U.rahul,
     type: 'customer_broker',
     customer: P.gupta,
-    broker: P.rkAgarwal,
+    broker: P.rkMehra,
     billTo: A.guptaBill,
     shipTo: A.guptaShop,
     pricing: 'direct',
     basicRate: null,
     subs: [
       {
-        company: 'NAP',
+        company: 'DAP',
         lines: [{ product: PR.ingot, length: m(1), kg: 42_000, typedRate: 42_000 }],
         trucks: [
           { vehicleNo: 'CG 04 NB 5510', state: 'dispatched', agoMs: 5 * DAY, tareKg: 11_400, kg: { 0: 15_100 }, planKg: { 0: 15_000 }, transporter: P.shreeGanesh, driver: ['Ramesh Yadav', '+919827144012'], lrNo: 'SGR/2610/0388' },
-          { vehicleNo: 'CG 04 NB 7702', state: 'dispatched', agoMs: 3 * DAY, tareKg: 11_620, kg: { 0: 14_820 }, planKg: { 0: 15_000 }, transporter: P.shreeGanesh, driver: ['Dinesh Patel', '+919893320415'], lrNo: 'SGR/2610/0402' },
+          { vehicleNo: 'CG 04 NB 7702', state: 'dispatched', agoMs: 3 * DAY, tareKg: 11_620, kg: { 0: 14_820 }, planKg: { 0: 15_000 }, transporter: P.shreeGanesh, driver: ['Dinesh Pandey', '+919893320415'], lrNo: 'SGR/2610/0402' },
         ],
       },
     ],
@@ -126,7 +126,7 @@ const DEMO: DemoOrder[] = [
   {
     seq: 139,
     agoMs: 3 * DAY,
-    createdBy: U.priya,
+    createdBy: U.pooja,
     type: 'broker_only',
     customer: null,
     broker: P.mittal,
@@ -135,24 +135,24 @@ const DEMO: DemoOrder[] = [
     pricing: 'direct',
     basicRate: null,
     subs: [
-      { company: 'AIP', lines: [{ product: PR.billet, length: m(6), kg: 30_000, typedRate: 42_000 }] },
-      { company: 'NAP', lines: [{ product: PR.billet, length: m(6), kg: 30_000, typedRate: 42_000 }] },
+      { company: 'ALP', lines: [{ product: PR.billet, length: m(6), kg: 30_000, typedRate: 42_000 }] },
+      { company: 'DAP', lines: [{ product: PR.billet, length: m(6), kg: 30_000, typedRate: 42_000 }] },
     ],
   },
   {
     seq: 141,
     agoMs: 1 * DAY,
-    createdBy: U.rajesh,
+    createdBy: U.rahul,
     type: 'customer',
-    customer: P.patel,
+    customer: P.pandey,
     broker: null,
-    billTo: A.patelBill,
-    shipTo: A.patelSite2,
+    billTo: A.pandeyBill,
+    shipTo: A.pandeySite2,
     pricing: 'direct',
     basicRate: null,
     subs: [
       {
-        company: 'KRM',
+        company: 'BRM',
         lines: [
           { product: PR.tmt16, length: m(12), kg: 40_000, typedRate: 46_500 },
           { product: PR.tmt20, length: m(12), kg: 50_000, typedRate: 46_000 },
@@ -161,9 +161,9 @@ const DEMO: DemoOrder[] = [
         trucks: [
           { vehicleNo: 'CG 04 AB 1123', state: 'dispatched', agoMs: 20 * HOUR, tareKg: 12_100, kg: { 1: 30_120 }, planKg: { 1: 31_000 }, transporter: P.golden, driver: ['Mahesh Dhruw', '+919425210877'], lrNo: 'GT/1102/0417' },
           { vehicleNo: 'CG 07 KL 4410', state: 'dispatched', agoMs: 6 * HOUR, tareKg: 11_860, kg: { 1: 13_880 }, planKg: { 1: 14_000 }, transporter: null, driver: ['Sunil Netam', '+919907123345'] },
-          { vehicleNo: 'CG 04 PQ 7781', state: 'dispatched', agoMs: 1 * HOUR, tareKg: 12_020, kg: { 0: 28_400 }, planKg: { 0: 28_000 }, transporter: P.shreeGanesh, driver: ['Gopal Verma', '+919826655231'], lrNo: 'SGR/2611/0415' },
+          { vehicleNo: 'CG 04 PQ 7781', state: 'dispatched', agoMs: 1 * HOUR, tareKg: 12_020, kg: { 0: 28_400 }, planKg: { 0: 28_000 }, transporter: P.shreeGanesh, driver: ['Gopal Singh', '+919826655231'], lrNo: 'SGR/2611/0415' },
           { vehicleNo: 'CG 07 BR 8810', state: 'loading', agoMs: 42 * MINUTE, tareKg: 12_460, kg: { 2: 30_000 }, transporter: P.golden, driver: ['Rakesh Kumar', '+919617702268'] },
-          // TON-57: weighed at Borai, waiting for the office to approve the dispatch (To approve).
+          // TON-57: weighed at Ashwood, waiting for the office to approve the dispatch (To approve).
           { vehicleNo: 'CG 04 LT 6619', state: 'weighed', agoMs: 15 * MINUTE, tareKg: 11_780, kg: { 0: 11_040 }, planKg: { 0: 11_000 }, transporter: P.shreeGanesh, driver: ['Kamal Sinha', '+919826712254'] },
         ],
       },
@@ -172,23 +172,23 @@ const DEMO: DemoOrder[] = [
   {
     seq: 142,
     agoMs: 2 * HOUR,
-    createdBy: U.rajesh,
+    createdBy: U.rahul,
     type: 'customer_broker',
-    customer: P.shubham,
-    broker: P.rkAgarwal,
-    billTo: A.shubhamBill,
-    shipTo: A.shubhamHingna,
+    customer: P.sunrise,
+    broker: P.rkMehra,
+    billTo: A.sunriseBill,
+    shipTo: A.sunriseHingna,
     pricing: 'basic_conversion',
     basicRate: 44_500,
     subs: [
       {
-        company: 'AIP',
+        company: 'ALP',
         lines: [
           { product: PR.tmt12, length: m(12), kg: 24_000, overprice: 300 },
           { product: PR.tmt12, length: m(6), kg: 10_000 },
           { product: PR.tmt16, length: m(12), kg: 20_000, overprice: 300 },
         ],
-        // Siltara right now (canvas 11): one loading, one at the gate, one on its way.
+        // Birchwood right now (canvas 11): one loading, one at the gate, one on its way.
         // 10 MT of the 16 mm line stays unplanned, free to move to another company.
         trucks: [
           { vehicleNo: 'CG 04 MK 2291', state: 'loading', agoMs: 25 * MINUTE, tareKg: 12_460, kg: { 0: 24_000 }, transporter: P.shreeGanesh, driver: ['Ramesh Yadav', '+919827144012'], lrNo: 'SGR/2611/0418' },
@@ -197,11 +197,11 @@ const DEMO: DemoOrder[] = [
         ],
       },
       {
-        company: 'KRM',
+        company: 'BRM',
         lines: [{ product: PR.tmt16, length: { value: 40, unit: 'ft' }, kg: 30_000, typedRate: 45_600, overprice: 300 }],
       },
     ],
-    // KRM has no truck yet: R.K. Agarwal was asked on WhatsApp for one (the amber note on canvas 04).
+    // BRM has no truck yet: R.K. Mehra was asked on WhatsApp for one (the amber note on canvas 04).
     vehicleRequest: { sub: 1, line: 0, kg: 30_000, agoMs: 20 * MINUTE },
   },
 ];
@@ -239,7 +239,8 @@ export function seedDemoOrders(state: MockState, clock: Clock): void {
   const now = clock.now();
   const tenant = state.tenants.find((t) => t.id === SAMPLE_WORLD.ids.tenant);
   if (!tenant) throw new Error('seedDemoOrders: sample tenant missing');
-  const companyIdByCode = new Map(state.companies.map((c) => [c.code, c.id]));
+  // By the fixed ids, not the code: the app may show the companies under other codes (local dev data).
+  const companyIdByCode = new Map<string, string>(Object.entries(SAMPLE_WORLD.ids.companies));
   const lastSeqByFy = new Map<string, number>();
 
   for (const d of DEMO) {
@@ -359,7 +360,7 @@ export function seedDemoOrders(state: MockState, clock: Clock): void {
         sub.closeKind = 'short_close';
         sub.closeReason = d.shortClose.reason;
         sub.closedAt = closedAt;
-        sub.closedBy = U.rajesh;
+        sub.closedBy = U.rahul;
       }
     }
 
@@ -369,23 +370,23 @@ export function seedDemoOrders(state: MockState, clock: Clock): void {
     lastSeqByFy.set(fy, Math.max(lastSeqByFy.get(fy) ?? 0, d.seq));
   }
 
-  // R.K. Agarwal has been paid part of what he earned: half, rounded down to Rs 1,000 (canvas 06).
+  // R.K. Mehra has been paid part of what he earned: half, rounded down to Rs 1,000 (canvas 06).
   const earned = state.brokerLedger
-    .filter((r) => r.brokerId === P.rkAgarwal && r.kind === 'earning')
+    .filter((r) => r.brokerId === P.rkMehra && r.kind === 'earning')
     .reduce((sum, r) => sum + r.amountRupees, 0);
   const paidRupees = Math.floor(earned / 2 / 1_000) * 1_000;
   if (paidRupees > 0) {
     state.brokerLedger.push({
       id: newId(),
       tenantId: tenant.id,
-      brokerId: P.rkAgarwal,
+      brokerId: P.rkMehra,
       kind: 'payment',
       truckId: null,
       amountRupees: -paidRupees,
       breakdown: [],
       reversesId: null,
       createdAt: toIso(now - DAY),
-      createdBy: U.rajesh,
+      createdBy: U.rahul,
       mode: 'neft',
       utr: '223614',
       tdsRupees: 0,

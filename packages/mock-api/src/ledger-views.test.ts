@@ -36,8 +36,8 @@ const mk = (s: MockState) => s.trucks.find((t) => t.vehicleNo === 'CG 04 MK 2291
 const brokerOf = (s: MockState) => s.orders.find((o) => o.id === mk(s).orderId)!.brokerId!;
 
 /**
- * Dispatches the canvas loading truck (TON-57): Ravi's weights reach the server at `weighedMs`
- * (default 10 minutes before), and Priya approves at `approvedMs`, which is the dispatch.
+ * Dispatches the canvas loading truck (TON-57): Rohit's weights reach the server at `weighedMs`
+ * (default 10 minutes before), and Pooja approves at `approvedMs`, which is the dispatch.
  */
 function dispatchMk(s: MockState, approvedMs: number, weighedMs = approvedMs - 10 * 60_000, netKg = 24_180) {
   const truck = mk(s);
@@ -50,9 +50,9 @@ function dispatchMk(s: MockState, approvedMs: number, weighedMs = approvedMs - 1
     grossKg: truck.tareKg! + netKg,
     allocations: [{ orderLineId: truck.plan[0]!.orderLineId, netKg }],
   };
-  const r = applyEvent(s, { user: authedAs(s, U.ravi), deviceId: truck.tareDeviceId!, now: weighedMs, offsetMs: 0 }, event);
+  const r = applyEvent(s, { user: authedAs(s, U.rohit), deviceId: truck.tareDeviceId!, now: weighedMs, offsetMs: 0 }, event);
   expect(r.status).toBe('accepted');
-  approveDispatch(s, authedAs(s, U.priya), approvedMs, truck);
+  approveDispatch(s, authedAs(s, U.pooja), approvedMs, truck);
   return truck;
 }
 
@@ -67,7 +67,7 @@ const payment = (s: MockState, brokerId: string, paidRupees: number, tdsRupees =
     breakdown: [],
     reversesId: null,
     createdAt: toIso(NOW),
-    createdBy: U.rajesh,
+    createdBy: U.rahul,
     mode: 'neft',
     utr: 'UTR100200',
     tdsRupees,
@@ -95,7 +95,7 @@ describe('entry date', () => {
     const s = world();
     const truck = dispatchMk(s, Date.parse('2026-10-31T18:20:00.000Z'));
     truck.allocations = [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 24_000 }];
-    rewriteEarning(s, truck, toIso(NOW), U.rajesh);
+    rewriteEarning(s, truck, toIso(NOW), U.rahul);
     const rows = s.brokerLedger.filter((r) => r.truckId === truck.id);
     const byId = new Map(ledgerRows(s, brokerOf(s)).map((r) => [r.id, r]));
     expect(rows.map((r) => [r.kind, byId.get(r.id)!.entryDate])).toEqual([
@@ -127,7 +127,7 @@ describe('FIFO oldest is the truck dispatch date', () => {
     const truck = dispatchMk(s, Date.parse('2026-09-30T18:20:00.000Z'));
     const brokerId = brokerOf(s);
     truck.allocations = [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 24_000 }];
-    rewriteEarning(s, truck, toIso(NOW), U.rajesh);
+    rewriteEarning(s, truck, toIso(NOW), U.rahul);
     const replacement = s.brokerLedger.filter((r) => r.truckId === truck.id && r.kind === 'earning')[1]!;
     expect(replacement.amountRupees).toBe(10_800);
     payment(s, brokerId, 10_800);
@@ -147,7 +147,7 @@ describe('views', () => {
     const s = world();
     const truck = dispatchMk(s, NOW);
     truck.allocations = [{ orderLineId: truck.plan[0]!.orderLineId, netKg: 24_000 }];
-    rewriteEarning(s, truck, toIso(NOW), U.rajesh);
+    rewriteEarning(s, truck, toIso(NOW), U.rahul);
     const p = payment(s, brokerOf(s), 5_000, 100);
     const [earning, reversal] = s.brokerLedger.filter((r) => r.truckId === truck.id);
     const e = ledgerEntrySchema.parse(toLedgerEntry(s, earning!));
@@ -157,7 +157,7 @@ describe('views', () => {
       payment: null,
       reversedById: reversal!.id,
       // TON-57: the approval writes the earning.
-      createdBy: { id: U.priya },
+      createdBy: { id: U.pooja },
       truck: { truckId: truck.id, vehicleNo: 'CG 04 MK 2291', netKg: 24_180 },
     });
     expect(e.earningLines).toEqual([expect.objectContaining({ netKg: 24_180, commissionPerMt: 150, overpricePerMt: 300 })]);
@@ -203,14 +203,14 @@ describe('views', () => {
 });
 
 describe('seed', () => {
-  it('R.K. Agarwal has one NEFT payment of half his earnings (down to 1,000) from yesterday; Mittal has none', () => {
+  it('R.K. Mehra has one NEFT payment of half his earnings (down to 1,000) from yesterday; Mittal has none', () => {
     const s = world();
     const earned = s.brokerLedger
-      .filter((r) => r.brokerId === P.rkAgarwal && r.kind === 'earning')
+      .filter((r) => r.brokerId === P.rkMehra && r.kind === 'earning')
       .reduce((n, r) => n + r.amountRupees, 0);
     expect(earned).toBeGreaterThan(0);
     const paid = Math.floor(earned / 2 / 1_000) * 1_000;
-    const pays = s.brokerLedger.filter((r) => r.brokerId === P.rkAgarwal && r.kind === 'payment');
+    const pays = s.brokerLedger.filter((r) => r.brokerId === P.rkMehra && r.kind === 'payment');
     expect(pays).toHaveLength(1);
     expect(pays[0]).toMatchObject({
       mode: 'neft',
@@ -218,7 +218,7 @@ describe('seed', () => {
       tdsRupees: 0,
       paidRupees: paid,
       amountRupees: -paid,
-      createdBy: U.rajesh,
+      createdBy: U.rahul,
       createdAt: toIso(NOW - DAY),
       paidOn: istDateOf(NOW - DAY),
     });

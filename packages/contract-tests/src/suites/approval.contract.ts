@@ -29,14 +29,14 @@ import { approve, approveCall, arrive, assign, canvasWithTruck, getOrder, getTru
  * the owner or city staff approve it, and that approval is the dispatch.
  */
 
-/** Ravi marks the truck arrived, weighs tare 12,460 and gross 36,640 (24,180 kg on `lineId`). */
+/** Rohit marks the truck arrived, weighs tare 12,460 and gross 36,640 (24,180 kg on `lineId`). */
 export async function weighOnPhone(t: ContractTarget, truckId: string, lineId: string, netKg = 24_180) {
-  const ravi = await tokenFor(t, PEOPLE.ravi);
+  const rohit = await tokenFor(t, PEOPLE.rohit);
   const p = phone(truckId, () => t.clock.now());
   await arrive(t, truckId);
-  const results = await synced(sync(t, ravi, [p.tare(12_460), p.gross(12_460 + netKg, [{ orderLineId: lineId, netKg }])]));
+  const results = await synced(sync(t, rohit, [p.tare(12_460), p.gross(12_460 + netKg, [{ orderLineId: lineId, netKg }])]));
   expect(results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
-  return { ravi, p, results };
+  return { rohit, p, results };
 }
 
 const correct = (t: ContractTarget, token: string, truck: Truck, lineId: string, grossKg: number, tareKg = 12_460) =>
@@ -64,7 +64,7 @@ export function register(factory: TargetFactory): void {
     it('saving the weights sends the truck for approval: no slip, no earning, nothing dispatched, off the task list', async () => {
       const t = target();
       const { owner, order, aLine, truck } = await canvasWithTruck(t);
-      const { ravi, results } = await weighOnPhone(t, truck.id, aLine.id);
+      const { rohit, results } = await weighOnPhone(t, truck.id, aLine.id);
 
       const gross = results[1]!;
       expect(gross).toEqual({ status: 'accepted', eventId: expect.any(String), task: null });
@@ -78,7 +78,7 @@ export function register(factory: TargetFactory): void {
       const line = lineIn(await getOrder(t, owner, order.id), aLine.id);
       expect(line.dispatchedKg).toBe(0);
 
-      const tasks = expectOk(await call(t, 'GET', '/v1/supervisor/tasks', { token: ravi }), tasksPageSchema);
+      const tasks = expectOk(await call(t, 'GET', '/v1/supervisor/tasks', { token: rohit }), tasksPageSchema);
       expect(tasks.items.map((x) => x.truckId)).not.toContain(truck.id);
     });
 
@@ -88,22 +88,22 @@ export function register(factory: TargetFactory): void {
       await weighOnPhone(t, truck.id, aLine.id);
       t.clock.advance(20 * MINUTE);
       // Signed in after the clock moved: access tokens expire.
-      const owner = await tokenFor(t, PEOPLE.rajesh);
-      const priya = await tokenFor(t, PEOPLE.priya);
+      const owner = await tokenFor(t, PEOPLE.rahul);
+      const pooja = await tokenFor(t, PEOPLE.pooja);
       const weighed = await getTruck(t, owner, truck.id);
 
       const key = newKey();
-      const first = await approveCall(t, priya, weighed, key);
+      const first = await approveCall(t, pooja, weighed, key);
       const approved = expectOk(first, truckSchema);
       expect(approved).toMatchObject({ state: 'dispatched', netKg: 24_180, dispatchedAt: new Date(t.clock.now()).toISOString() });
-      expect(approved.loadingSlipNo).toMatch(/^LS-AIP-\d{4}-\d{4}$/);
+      expect(approved.loadingSlipNo).toMatch(/^LS-ALP-\d{4}-\d{4}$/);
       expect(approved.version).toBeGreaterThan(weighed.version);
       expect((await getTruck(t, owner, truck.id)).earningRupees).toBe(10_881);
       expect(lineIn(await getOrder(t, owner, order.id), aLine.id).dispatchedKg).toBe(24_180);
 
-      const replay = await approveCall(t, priya, weighed, key);
+      const replay = await approveCall(t, pooja, weighed, key);
       expect(replay.body).toEqual(first.body);
-      expectError(await approveCall(t, priya, approved), 409, 'NOT_AWAITING_APPROVAL');
+      expectError(await approveCall(t, pooja, approved), 409, 'NOT_AWAITING_APPROVAL');
       expect((await getTruck(t, owner, truck.id)).loadingSlipNo).toBe(approved.loadingSlipNo);
     });
 
@@ -116,8 +116,8 @@ export function register(factory: TargetFactory): void {
 
       expectError(await approveCall(t, owner, { id: truck.id, version: weighed.version - 1 }), 409, 'STALE');
       expectError(await approveCall(t, owner, weighed, null), 400, 'IDEMPOTENCY_KEY_REQUIRED');
-      expectError(await approveCall(t, await tokenFor(t, PEOPLE.kiran), weighed), 403, 'FORBIDDEN');
-      expectError(await approveCall(t, await tokenFor(t, PEOPLE.ravi), weighed), 403, 'FORBIDDEN');
+      expectError(await approveCall(t, await tokenFor(t, PEOPLE.kavya), weighed), 403, 'FORBIDDEN');
+      expectError(await approveCall(t, await tokenFor(t, PEOPLE.rohit), weighed), 403, 'FORBIDDEN');
       expectError(await approveCall(t, owner, loading), 409, 'NOT_AWAITING_APPROVAL');
       expectError(await approveCall(t, owner, { id: RANDOM_ID, version: 1 }), 404, 'NOT_FOUND');
       expect((await getTruck(t, owner, truck.id)).state).toBe('weighed');
@@ -126,16 +126,16 @@ export function register(factory: TargetFactory): void {
     it('the phone cannot weigh a weighed truck again: TARE and a new GROSS are ALREADY_WEIGHED; a late arrival is a no-op', async () => {
       const t = target();
       const { owner, aLine, truck } = await canvasWithTruck(t);
-      const { ravi, p } = await weighOnPhone(t, truck.id, aLine.id);
+      const { rohit, p } = await weighOnPhone(t, truck.id, aLine.id);
       const before = await getTruck(t, owner, truck.id);
 
       const late = p.atGate();
-      const results = await synced(sync(t, ravi, [late, p.tare(12_000)]));
+      const results = await synced(sync(t, rohit, [late, p.tare(12_000)]));
       expect(results[0]).toEqual({ status: 'accepted', eventId: late.eventId, task: null });
       expect(results[1]).toMatchObject({ status: 'rejected', code: 'ALREADY_WEIGHED', server: { state: 'weighed' } });
       // A second phone (not blocked behind the first one's refusal) sends its own weights.
       const other = phone(truck.id, () => t.clock.now());
-      const [again] = await synced(sync(t, ravi, [other.gross(36_000, [{ orderLineId: aLine.id, netKg: 23_540 }])], { deviceId: DEVICE_B }));
+      const [again] = await synced(sync(t, rohit, [other.gross(36_000, [{ orderLineId: aLine.id, netKg: 23_540 }])], { deviceId: DEVICE_B }));
       expect(again).toMatchObject({ status: 'rejected', code: 'ALREADY_WEIGHED', server: { state: 'weighed' } });
       const after = await getTruck(t, owner, truck.id);
       expect({ ...after, version: 0 }).toEqual({ ...before, version: 0 });
@@ -145,10 +145,10 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const { owner, aLine, truck } = await canvasWithTruck(t);
       await weighOnPhone(t, truck.id, aLine.id);
-      const priya = await tokenFor(t, PEOPLE.priya);
+      const pooja = await tokenFor(t, PEOPLE.pooja);
 
-      expectError(await correct(t, await tokenFor(t, PEOPLE.kiran), await getTruck(t, owner, truck.id), aLine.id, 36_000), 403, 'FORBIDDEN');
-      const changed = expectOk(await correct(t, priya, await getTruck(t, owner, truck.id), aLine.id, 36_460), truckSchema);
+      expectError(await correct(t, await tokenFor(t, PEOPLE.kavya), await getTruck(t, owner, truck.id), aLine.id, 36_000), 403, 'FORBIDDEN');
+      const changed = expectOk(await correct(t, pooja, await getTruck(t, owner, truck.id), aLine.id, 36_460), truckSchema);
       expect(changed).toMatchObject({ state: 'weighed', grossKg: 36_460, netKg: 24_000, loadingSlipNo: null });
       expect(changed.weighments.map((w) => [w.kind, w.kg, w.superseded])).toEqual([
         ['tare', 12_460, true],
@@ -158,22 +158,22 @@ export function register(factory: TargetFactory): void {
       ]);
       expect((await getTruck(t, owner, truck.id)).earningRupees ?? 0).toBe(0);
 
-      const approved = await approve(t, truck.id, priya);
+      const approved = await approve(t, truck.id, pooja);
       expect(approved.netKg).toBe(24_000);
       // 24.000 MT × (₹150 + ₹300)
       expect((await getTruck(t, owner, truck.id)).earningRupees).toBe(10_800);
 
       // After approval it is the existing correction: the earning follows the new weights.
-      expectOk(await correct(t, priya, await getTruck(t, owner, truck.id), aLine.id, 36_640), truckSchema);
+      expectOk(await correct(t, pooja, await getTruck(t, owner, truck.id), aLine.id, 36_640), truckSchema);
       expect((await getTruck(t, owner, truck.id)).earningRupees).toBe(10_881);
     });
 
     it('weights cannot be changed on a truck still loading', async () => {
       const t = target();
       const { owner, aLine, truck } = await canvasWithTruck(t);
-      const ravi = await tokenFor(t, PEOPLE.ravi);
+      const rohit = await tokenFor(t, PEOPLE.rohit);
       await arrive(t, truck.id);
-      await synced(sync(t, ravi, [phone(truck.id, () => t.clock.now()).tare(12_460)]));
+      await synced(sync(t, rohit, [phone(truck.id, () => t.clock.now()).tare(12_460)]));
       expectError(await correct(t, owner, await getTruck(t, owner, truck.id), aLine.id, 36_640), 409, 'TRUCK_LOCKED');
     });
 
@@ -225,16 +225,16 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const { aLine, truck } = await canvasWithTruck(t);
       await weighOnPhone(t, truck.id, aLine.id);
-      const kiran = await tokenFor(t, PEOPLE.kiran);
-      expect((await board(t, kiran, 'weighed')).items.map((x) => x.id)).toEqual([truck.id]);
-      expect('earningRupees' in (await getTruck(t, kiran, truck.id))).toBe(false);
+      const kavya = await tokenFor(t, PEOPLE.kavya);
+      expect((await board(t, kavya, 'weighed')).items.map((x) => x.id)).toEqual([truck.id]);
+      expect('earningRupees' in (await getTruck(t, kavya, truck.id))).toBe(false);
     });
 
     it('done today: awaiting approval with no slip, then dispatched with its slip', async () => {
       const t = target();
       const { aLine, truck } = await canvasWithTruck(t);
-      const { ravi } = await weighOnPhone(t, truck.id, aLine.id);
-      const done = async () => expectOk(await call(t, 'GET', '/v1/supervisor/done-today', { token: ravi }), doneTodaySchema);
+      const { rohit } = await weighOnPhone(t, truck.id, aLine.id);
+      const done = async () => expectOk(await call(t, 'GET', '/v1/supervisor/done-today', { token: rohit }), doneTodaySchema);
 
       const waiting = await done();
       expect(waiting.items).toEqual([
@@ -258,15 +258,15 @@ export function register(factory: TargetFactory): void {
           .filter((n) => (n.kind === 'truck.weighed' || n.kind === 'truck.dispatched') && n.data.truckId === truck.id)
           .map((n) => n.kind);
 
-      expect(await kinds(PEOPLE.priya)).toEqual(['truck.weighed']);
-      expect(await kinds(PEOPLE.amit)).toEqual(['truck.weighed']);
-      expect(await kinds(PEOPLE.kiran)).toEqual([]);
+      expect(await kinds(PEOPLE.pooja)).toEqual(['truck.weighed']);
+      expect(await kinds(PEOPLE.anil)).toEqual(['truck.weighed']);
+      expect(await kinds(PEOPLE.kavya)).toEqual([]);
 
-      await approve(t, truck.id, await tokenFor(t, PEOPLE.priya));
-      expect(await kinds(PEOPLE.priya)).toEqual(['truck.weighed']);
-      expect(await kinds(PEOPLE.amit)).toEqual(['truck.dispatched', 'truck.weighed']);
-      expect(await kinds(PEOPLE.kiran)).toEqual(['truck.dispatched']);
-      expect(await kinds(PEOPLE.ravi)).toEqual(['truck.dispatched']);
+      await approve(t, truck.id, await tokenFor(t, PEOPLE.pooja));
+      expect(await kinds(PEOPLE.pooja)).toEqual(['truck.weighed']);
+      expect(await kinds(PEOPLE.anil)).toEqual(['truck.dispatched', 'truck.weighed']);
+      expect(await kinds(PEOPLE.kavya)).toEqual(['truck.dispatched']);
+      expect(await kinds(PEOPLE.rohit)).toEqual(['truck.dispatched']);
     });
   });
 }

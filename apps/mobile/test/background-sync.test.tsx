@@ -26,12 +26,12 @@ async function signIn(userId: string) {
   await useSession.getState().signIn(await mock.controls.signInAs(userId, deviceId));
 }
 
-/** Ravi has an AT_GATE for one of his tasks waiting on this phone. */
+/** Rohit has an AT_GATE for one of his tasks waiting on this phone. */
 async function pendingAtGate(): Promise<string> {
   // The phone holds only trucks it has pulled: one sync first, as the app's first run would.
   expect(await runBackgroundSync()).toBe('synced');
   const task = (await api('/v1/supervisor/tasks', { schema: tasksPageSchema })).items[0]!;
-  const store = await openDeviceStore(ids.users.ravi);
+  const store = await openDeviceStore(ids.users.rohit);
   const eventId = globalThis.crypto.randomUUID();
   await store.saveCapture({ eventId, truckId: task.truckId, type: 'AT_GATE', payload: {}, capturedAtDevice: new Date(NOW).toISOString() });
   return eventId;
@@ -112,7 +112,7 @@ describe('registration (F5 Ruling 10)', () => {
     );
 
   it('a supervisor registers it; city staff do not; sign-out removes it', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     const view = await mount();
     await waitFor(() => expect(BT.registerTaskAsync).toHaveBeenCalledTimes(1), { timeout: 4000 });
     TM.isTaskRegisteredAsync.mockResolvedValue(true);
@@ -124,7 +124,7 @@ describe('registration (F5 Ruling 10)', () => {
     BT.getStatusAsync.mockResolvedValue(BackgroundTask.BackgroundTaskStatus.Available);
     // The app wipes cached data on a person switch (UnitBasisProvider); this probe starts clean instead.
     client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    await signIn(ids.users.priya);
+    await signIn(ids.users.pooja);
     await mount();
     await waitFor(() => expect(TM.isTaskRegisteredAsync).toHaveBeenCalled(), { timeout: 4000 });
     expect(BT.registerTaskAsync).not.toHaveBeenCalled();
@@ -134,20 +134,20 @@ describe('registration (F5 Ruling 10)', () => {
 describe('runBackgroundSync', () => {
   it('skips when no one is signed in, or the role does not weigh', async () => {
     expect(await runBackgroundSync()).toBe('skipped');
-    await signIn(ids.users.priya);
+    await signIn(ids.users.pooja);
     expect(await runBackgroundSync()).toBe('skipped');
   });
 
   it('with no screen up: sends what waits on the phone', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     const eventId = await pendingAtGate();
     expect(await runBackgroundSync()).toBe('synced');
-    const row = (await (await openDeviceStore(ids.users.ravi)).outbox()).find((r) => r.eventId === eventId)!;
+    const row = (await (await openDeviceStore(ids.users.rohit)).outbox()).find((r) => r.eventId === eventId)!;
     expect(row.status).toBe('accepted');
   });
 
   it('two runs at once send each event once (Review Focus 3)', async () => {
-    await signIn(ids.users.ravi);
+    await signIn(ids.users.rohit);
     const eventId = await pendingAtGate();
     mock.controls.setLatency(30);
     const spy = jest.spyOn(mock.transport, 'request');

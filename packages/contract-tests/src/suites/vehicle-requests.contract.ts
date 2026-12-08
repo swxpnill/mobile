@@ -29,11 +29,11 @@ const activity = z.array(activityEntrySchema);
 
 type Line = { orderLineId: string; kg: number };
 
-/** R.K. Agarwal (the canvas order's broker) on his WhatsApp number. */
+/** R.K. Mehra (the canvas order's broker) on his WhatsApp number. */
 const body = (lines: Line[], over: Record<string, unknown> = {}) => ({
-  partyId: P.rkAgarwal,
-  contactName: 'R.K. Agarwal',
-  number: '+919826100501',
+  partyId: P.rkMehra,
+  contactName: 'R.K. Mehra',
+  number: '+919100000501',
   channel: 'whatsapp',
   lines,
   totalKg: lines.reduce((s, l) => s + l.kg, 0),
@@ -46,9 +46,9 @@ const post = (t: ContractTarget, token: string, orderId: string, b: unknown, ide
 const paths = (res: { body: unknown }) =>
   validationDetailsSchema.parse((res.body as { details: unknown }).details).map((d) => d.path);
 
-/** The canvas order (AIP = A: 24 / 10 / 20 MT, KRM = B: 30 MT), Shubham Traders via R.K. Agarwal. */
+/** The canvas order (ALP = A: 24 / 10 / 20 MT, BRM = B: 30 MT), Sunrise Traders via R.K. Mehra. */
 async function canvas(t: ContractTarget) {
-  const owner = await tokenFor(t, PEOPLE.rajesh);
+  const owner = await tokenFor(t, PEOPLE.rahul);
   const order = expectOk(await createOrder(t, owner), orderSchema, 201);
   return { owner, order, a: order.subOrders[0]!, b: order.subOrders[1]! };
 }
@@ -72,15 +72,15 @@ export function register(factory: TargetFactory): void {
       const line = a.lines[0]!;
       const res = expectOk(await post(t, owner, order.id, body([{ orderLineId: line.id, kg: 24_000 }])), created, 201);
       expect(res.request).toMatchObject({
-        partyId: P.rkAgarwal,
-        partyName: 'R.K. Agarwal',
-        contactName: 'R.K. Agarwal',
-        number: '+919826100501',
+        partyId: P.rkMehra,
+        partyName: 'R.K. Mehra',
+        contactName: 'R.K. Mehra',
+        number: '+919100000501',
         channel: 'whatsapp',
         lines: [{ orderLineId: line.id, subOrderId: a.id, kg: 24_000 }],
         totalKg: 24_000,
         requestedAt: new Date(t.clock.now()).toISOString(),
-        requestedBy: { id: PEOPLE.rajesh.id, name: 'Rajesh Agrawal' },
+        requestedBy: { id: PEOPLE.rahul.id, name: 'Rahul Mehta' },
       });
       const after = await getOrder(t, owner, order.id);
       expect(after.vehicleRequests).toEqual([res.request]);
@@ -108,9 +108,9 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const { order, a } = await canvas(t);
       const b = body([{ orderLineId: a.lines[0]!.id, kg: 5_000 }]);
-      expectOk(await post(t, await tokenFor(t, PEOPLE.priya), order.id, b), created, 201);
-      expectError(await post(t, await tokenFor(t, PEOPLE.ravi), order.id, b), 403, 'FORBIDDEN');
-      expectError(await post(t, await tokenFor(t, PEOPLE.kiran), order.id, b), 403, 'FORBIDDEN');
+      expectOk(await post(t, await tokenFor(t, PEOPLE.pooja), order.id, b), created, 201);
+      expectError(await post(t, await tokenFor(t, PEOPLE.rohit), order.id, b), 403, 'FORBIDDEN');
+      expectError(await post(t, await tokenFor(t, PEOPLE.kavya), order.id, b), 403, 'FORBIDDEN');
     });
 
     it('vehicle request: kg above pending, or a line of another order, is 422 at that line', async () => {
@@ -142,11 +142,11 @@ export function register(factory: TargetFactory): void {
       const total = await post(t, owner, order.id, body(lines, { totalKg: 5_000 }));
       expectError(total, 422, 'VALIDATION');
       expect(paths(total)).toEqual([['totalKg']]);
-      const party = await post(t, owner, order.id, body(lines, { partyId: P.mittal, contactName: 'Sunil Mittal', number: '+919826100502' }));
+      const party = await post(t, owner, order.id, body(lines, { partyId: P.mittal, contactName: 'Sunil Mittal', number: '+919100000502' }));
       expectError(party, 422, 'VALIDATION');
       expect(paths(party)).toEqual([['partyId']]);
       // The customer is on the order too.
-      expectOk(await post(t, owner, order.id, body(lines, { partyId: P.shubham, channel: 'call' })), created, 201);
+      expectOk(await post(t, owner, order.id, body(lines, { partyId: P.sunrise, channel: 'call' })), created, 201);
     });
 
     it("vehicle request: another tenant's order is 404", async () => {
@@ -207,8 +207,8 @@ export function register(factory: TargetFactory): void {
         created,
         201,
       );
-      const kiran = await tokenFor(t, PEOPLE.kiran);
-      const seen = await getOrder(t, kiran, order.id);
+      const kavya = await tokenFor(t, PEOPLE.kavya);
+      const seen = await getOrder(t, kavya, order.id);
       expect(seen.vehicleRequests).toHaveLength(1);
       expect(seen.vehicleRequests[0]).toMatchObject({
         lines: [{ orderLineId: a.lines[0]!.id, subOrderId: a.id, kg: 4_000 }],
@@ -250,8 +250,8 @@ export function register(factory: TargetFactory): void {
       const acts = expectOk(await call(t, 'GET', `/v1/orders/${order.id}/activity`, { token: owner }), activity);
       expect(acts[0]).toMatchObject({
         action: 'order.vehicle_requested',
-        actorName: 'Rajesh Agrawal',
-        meta: { contactName: 'R.K. Agarwal', channel: 'whatsapp', totalKg: 10_000, partyName: 'R.K. Agarwal' },
+        actorName: 'Rahul Mehta',
+        meta: { contactName: 'R.K. Mehra', channel: 'whatsapp', totalKg: 10_000, partyName: 'R.K. Mehra' },
       });
     });
 

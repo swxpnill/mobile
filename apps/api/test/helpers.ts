@@ -173,7 +173,7 @@ export async function ownerInsertParty(
   const shipToId = uuidv7();
   await ownerDb.insert(partyAddresses).values([
     { id: billToId, tenantId, partyId: id, position: 0, kind: 'bill_to', label: 'Bill to', address: 'Raipur', isDefault: true, ...stamps },
-    { id: shipToId, tenantId, partyId: id, position: 1, kind: 'ship_to', label: 'Site', address: 'Siltara', isDefault: true, ...stamps },
+    { id: shipToId, tenantId, partyId: id, position: 1, kind: 'ship_to', label: 'Site', address: 'Birchwood', isDefault: true, ...stamps },
   ]);
   return { id, billToId, shipToId };
 }

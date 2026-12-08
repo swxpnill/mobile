@@ -8,6 +8,7 @@ import {
   type PricingMethod,
   SAMPLE_MASTERS,
   SAMPLE_WORLD,
+  type SampleWorld,
   type EarningLine,
   type PaymentMode,
   type SyncEvent,
@@ -481,10 +482,19 @@ export function emptyState(): MockState {
   };
 }
 
-/** Fresh state from `SAMPLE_WORLD` (deep-copied; the fixture is never mutated). */
-export function seedState(clock: Clock): MockState {
+/** The org layer and masters a fresh state is built from. */
+export interface SeedFixtures {
+  world: SampleWorld;
+  masters: typeof SAMPLE_MASTERS;
+}
+
+/**
+ * Fresh state from the sample world (deep-copied; the fixture is never mutated). Tests use the
+ * neutral `SAMPLE_WORLD`; the app may pass a renamed copy (same ids, other names).
+ */
+export function seedState(clock: Clock, fixtures: SeedFixtures = { world: SAMPLE_WORLD, masters: SAMPLE_MASTERS }): MockState {
   const now = toIso(clock.now());
-  const w = SAMPLE_WORLD;
+  const w = fixtures.world;
   const tenantId = w.tenant.id;
   const s = emptyState();
   s.tenants.push({
@@ -517,19 +527,19 @@ export function seedState(clock: Clock): MockState {
       personId,
       joinedAt: joined ? now : null,
       declinedAt: null,
-      invitedBy: joined ? null : w.ids.users.rajesh,
+      invitedBy: joined ? null : w.ids.users.rahul,
       createdAt: now,
       updatedAt: now,
     });
   }
-  seedMasters(s, tenantId, now);
+  seedMasters(s, tenantId, now, fixtures);
   return s;
 }
 
-function seedMasters(s: MockState, tenantId: string, now: string): void {
-  const companyIdByCode = new Map(SAMPLE_WORLD.companies.map((c) => [c.code, c.id]));
+function seedMasters(s: MockState, tenantId: string, now: string, { world, masters }: SeedFixtures): void {
+  const companyIdByCode = new Map(world.companies.map((c) => [c.code, c.id]));
   const stamp = { tenantId, active: true, version: 1, createdAt: now, updatedAt: now };
-  for (const p of SAMPLE_MASTERS.parties) {
+  for (const p of masters.parties) {
     s.parties.push({
       ...stamp,
       ...p,
@@ -537,7 +547,7 @@ function seedMasters(s: MockState, tenantId: string, now: string): void {
       addresses: p.addresses.map((a) => ({ ...a })),
     });
   }
-  for (const { companyCodes, ...p } of SAMPLE_MASTERS.products) {
+  for (const { companyCodes, ...p } of masters.products) {
     s.products.push({
       ...stamp,
       ...p,

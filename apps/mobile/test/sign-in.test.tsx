@@ -42,14 +42,14 @@ describe('sign-in', () => {
 
   it('a valid number in any shape enables Send code and goes to verify with the normalised number', async () => {
     await wrap(<SignInScreen />);
-    await fireEvent.changeText(screen.getByLabelText('Mobile number'), '98261 00012');
+    await fireEvent.changeText(screen.getByLabelText('Mobile number'), '91000 00012');
     const send = screen.getByRole('button', { name: 'Send code' });
     expect(send).toBeEnabled();
     await fireEvent.press(send);
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith({
         pathname: '/verify',
-        params: { mobile: '+919826100012' },
+        params: { mobile: '+919100000012' },
       }),
     );
   });
@@ -61,18 +61,18 @@ describe('sign-in', () => {
       method: 'POST',
       path: '/v1/auth/request-code',
       headers: {},
-      body: { mobile: '9826100012' },
+      body: { mobile: '9100000012' },
     });
     for (let i = 0; i < 5; i++) {
       await mock.transport.request({
         method: 'POST',
         path: '/v1/auth/verify',
         headers: {},
-        body: { mobile: '9826100012', code: '000000', deviceId },
+        body: { mobile: '9100000012', code: '000000', deviceId },
       });
     }
     await wrap(<SignInScreen />);
-    await fireEvent.changeText(screen.getByLabelText('Mobile number'), '9826100012');
+    await fireEvent.changeText(screen.getByLabelText('Mobile number'), '9100000012');
     await fireEvent.press(screen.getByRole('button', { name: 'Send code' }));
     expect(await screen.findByText('Too many tries. Try again in 15 minutes.')).toBeOnTheScreen();
     expect(mockRouter.push).not.toHaveBeenCalled();
@@ -85,18 +85,18 @@ describe('sign-in', () => {
 
 describe('verify', () => {
   beforeEach(async () => {
-    mockParams = { mobile: '+919826100012' };
+    mockParams = { mobile: '+919100000012' };
     await mock.transport.request({
       method: 'POST',
       path: '/v1/auth/request-code',
       headers: {},
-      body: { mobile: '9826100012' },
+      body: { mobile: '9100000012' },
     });
   });
 
   it('shows where the code went, the resend countdown and the fingerprint option', async () => {
     await wrap(<VerifyScreen />);
-    expect(screen.getByText(/\+91 98261 ••012/)).toBeOnTheScreen();
+    expect(screen.getByText(/\+91 91000 ••012/)).toBeOnTheScreen();
     expect(screen.getByText('Resend code in 0:30')).toBeOnTheScreen();
     expect(await screen.findByRole('switch', { name: 'Unlock with fingerprint' })).toBeChecked();
   });
@@ -130,7 +130,7 @@ describe('verify', () => {
 
   it('a number with a pending invitation signs in as the person and goes to the invitations (TON-62)', async () => {
     const other = await mock.fixtures.createTenant('Bansal Metals');
-    // Bansal's owner invites Rajesh's number.
+    // Bansal's owner invites Rahul's number.
     await mock.transport.request({
       method: 'POST',
       path: '/v1/auth/request-code',
@@ -161,7 +161,7 @@ describe('verify', () => {
         authorization: `Bearer ${(entered.body as { accessToken: string }).accessToken}`,
         'idempotency-key': 'k1',
       },
-      body: { name: 'Rajesh A', mobile: '9826100012', role: 'city_staff', plantIds: [] },
+      body: { name: 'Rahul A', mobile: '9100000012', role: 'city_staff', plantIds: [] },
     });
     expect(invited.status).toBe(201);
 

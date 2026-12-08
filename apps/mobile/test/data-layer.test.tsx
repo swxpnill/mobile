@@ -52,7 +52,7 @@ beforeEach(async () => {
   setTransport(null);
   setMockApi(mock);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  await signIn(ids.users.rajesh);
+  await signIn(ids.users.rahul);
 });
 
 afterEach(() => {
@@ -98,7 +98,7 @@ function HomePending() {
 }
 
 describe('unit switcher', () => {
-  it('lists All units and each company with its pending; picking KRM refilters Home', async () => {
+  it('lists All units and each company with its pending; picking BRM refilters Home', async () => {
     const onClose = jest.fn();
     await wrap(
       <>
@@ -109,42 +109,42 @@ describe('unit switcher', () => {
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(/^all:/));
     const allText = screen.getByTestId('pending').props.children as string;
     expect(await screen.findByRole('radio', { name: /^All units. 4 companies/ })).toBeChecked();
-    await fireEvent.press(screen.getByRole('radio', { name: /^Kalinga Rolling Mills/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /^Beta Rolling Mills/ }));
     expect(onClose).toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(`${ids.companies.KRM}:77.600`));
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(`${ids.companies.BRM}:77.600`));
     expect(allText).not.toContain('77.600');
   });
 
-  it('the choice is remembered per person: Priya starts on All units, Rajesh gets KRM back', async () => {
+  it('the choice is remembered per person: Pooja starts on All units, Rahul gets BRM back', async () => {
     const view = await wrap(<HomePending />);
-    await act(async () => unitFilterStore.getState().set(ids.users.rajesh, ids.companies.KRM));
+    await act(async () => unitFilterStore.getState().set(ids.users.rahul, ids.companies.BRM));
     await view.unmount();
 
-    await signIn(ids.users.priya);
+    await signIn(ids.users.pooja);
     client.clear();
     const v2 = await wrap(<HomePending />);
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(/^all:/));
     await v2.unmount();
 
-    await signIn(ids.users.rajesh);
+    await signIn(ids.users.rahul);
     client.clear();
     await wrap(<HomePending />);
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(new RegExp(`^${ids.companies.KRM}:`)));
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(new RegExp(`^${ids.companies.BRM}:`)));
   });
 
   it('a remembered company the person can no longer see falls back to All units', async () => {
-    await signIn(ids.users.kiran); // plant head, AIP only
+    await signIn(ids.users.kavya); // plant head, ALP only
     client.clear();
-    await act(async () => unitFilterStore.getState().set(ids.users.kiran, ids.companies.KRM));
+    await act(async () => unitFilterStore.getState().set(ids.users.kavya, ids.companies.BRM));
     await wrap(<HomePending />);
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(/^all:/));
   });
 
   it('the choice survives a restart (AsyncStorage)', async () => {
-    await act(async () => unitFilterStore.getState().set(ids.users.rajesh, ids.companies.NAP));
-    await waitFor(async () => expect(await AsyncStorage.getItem('tonnage.unitFilter')).toContain(ids.companies.NAP));
+    await act(async () => unitFilterStore.getState().set(ids.users.rahul, ids.companies.DAP));
+    await waitFor(async () => expect(await AsyncStorage.getItem('tonnage.unitFilter')).toContain(ids.companies.DAP));
     resetUnitFilterForTests();
     await act(async () => unitFilterStore.getState().hydrate());
-    expect(unitFilterStore.getState().byUser[ids.users.rajesh]).toBe(ids.companies.NAP);
+    expect(unitFilterStore.getState().byUser[ids.users.rahul]).toBe(ids.companies.DAP);
   });
 });

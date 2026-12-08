@@ -26,8 +26,8 @@ describe('idempotency under concurrency', () => {
   beforeEach(async () => {
     t = await buildTestApp();
     await t.reset();
-    const tenantId = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-    const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9826100012', name: 'Rajesh Agrawal' });
+    const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+    const ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: '9100000012', name: 'Rahul Mehta' });
     headers = { ...(await bearerFor(t, tenantId, ownerId)), 'idempotency-key': 'same-key' };
     runs = 0;
     firstRun = gate();

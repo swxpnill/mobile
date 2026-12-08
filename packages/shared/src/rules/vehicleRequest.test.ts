@@ -82,22 +82,22 @@ describe('clampLineKg', () => {
 const canvasExample: RequestMessageInput = {
   contactFirstName: 'R.K.',
   orderNo: 'SO-2611-0142',
-  party: 'Shubham Traders, Nagpur',
+  party: 'Sunrise Traders, Nagpur',
   lines: [
-    { product: 'TMT Fe500D', size: '12 mm', length: '12 m', kg: 24_000, company: 'Aarav', plant: 'Siltara' },
-    { product: 'TMT Fe500D', size: '16 mm', length: '12 m', kg: 30_000, company: 'Kalinga', plant: 'Borai' },
+    { product: 'TMT Fe500D', size: '12 mm', length: '12 m', kg: 24_000, company: 'Alpha', plant: 'Birchwood' },
+    { product: 'TMT Fe500D', size: '16 mm', length: '12 m', kg: 30_000, company: 'Beta', plant: 'Ashwood' },
   ],
-  senderFirstName: 'Rajesh',
+  senderFirstName: 'Rahul',
   basis: 'mt',
 };
 
 describe('buildRequestMessage', () => {
   it('matches the canvas template', () => {
     expect(buildRequestMessage(canvasExample)).toBe(
-      'Namaste R.K. ji, please arrange a vehicle for order SO-2611-0142 (Shubham Traders, Nagpur):\n' +
-        '• TMT Fe500D 12 mm · 12 m — 24.000 MT (Aarav, Siltara)\n' +
-        '• TMT Fe500D 16 mm · 12 m — 30.000 MT (Kalinga, Borai)\n' +
-        'Total 54.000 MT. Please share vehicle number and driver phone.\n– Rajesh, Tonnage',
+      'Namaste R.K. ji, please arrange a vehicle for order SO-2611-0142 (Sunrise Traders, Nagpur):\n' +
+        '• TMT Fe500D 12 mm · 12 m — 24.000 MT (Alpha, Birchwood)\n' +
+        '• TMT Fe500D 16 mm · 12 m — 30.000 MT (Beta, Ashwood)\n' +
+        'Total 54.000 MT. Please share vehicle number and driver phone.\n– Rahul, Tonnage',
     );
   });
   it('uses kg when asked', () => {
@@ -110,7 +110,7 @@ describe('buildRequestMessage', () => {
       ...canvasExample,
       lines: [{ ...canvasExample.lines[0]!, plant: null }],
     });
-    expect(m).toContain('(Aarav)\n');
+    expect(m).toContain('(Alpha)\n');
   });
 });
 

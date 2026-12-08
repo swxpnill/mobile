@@ -133,18 +133,18 @@ describe('sealed successor pair', () => {
 describe('OTP code hash', () => {
   it('is an HMAC bound to the number and the key, checked in constant time', () => {
     const hasher = createOtpHasher(SECRET);
-    const h = hasher.hashCode('+919826100012', '123456');
+    const h = hasher.hashCode('+919100000012', '123456');
     expect(h).toMatch(/^[0-9a-f]{64}$/);
-    expect(hasher.codeMatches(h, '+919826100012', '123456')).toBe(true);
-    expect(hasher.codeMatches(h, '+919826100012', '123457')).toBe(false);
-    expect(hasher.codeMatches(h, '+919826100013', '123456')).toBe(false);
-    expect(createOtpHasher('another-secret-another-secret-another-1').hashCode('+919826100012', '123456')).not.toBe(h);
-    expect(hasher.codeMatches('not-hex', '+919826100012', '123456')).toBe(false);
+    expect(hasher.codeMatches(h, '+919100000012', '123456')).toBe(true);
+    expect(hasher.codeMatches(h, '+919100000012', '123457')).toBe(false);
+    expect(hasher.codeMatches(h, '+919100000013', '123456')).toBe(false);
+    expect(createOtpHasher('another-secret-another-secret-another-1').hashCode('+919100000012', '123456')).not.toBe(h);
+    expect(hasher.codeMatches('not-hex', '+919100000012', '123456')).toBe(false);
   });
 });
 
 describe('person tokens and refresh (database)', () => {
-  const RAJESH = '+919826100012';
+  const RAHUL = '+919100000012';
   const PHONE = '019a4c00-0000-7000-8000-00000000d011';
   const TABLET = '019a4c00-0000-7000-8000-00000000d012';
   let t: TestApp;
@@ -154,16 +154,16 @@ describe('person tokens and refresh (database)', () => {
     clock = createFakeClock(TEST_NOW);
     t = await buildTestApp({ clock });
     await t.reset();
-    const a = await ownerInsertTenant(t.ownerDb, 'Agrawal Group');
-    const b = await ownerInsertTenant(t.ownerDb, 'Jain Steels');
-    const inA = await ownerInsertUser(t.ownerDb, a, { mobile: RAJESH, name: 'Rajesh Agrawal' });
-    const inB = await ownerInsertUser(t.ownerDb, b, { mobile: RAJESH, name: 'Rajesh Agrawal', role: 'city_staff' });
+    const a = await ownerInsertTenant(t.ownerDb, 'Acme Group');
+    const b = await ownerInsertTenant(t.ownerDb, 'Kumar Steels');
+    const inA = await ownerInsertUser(t.ownerDb, a, { mobile: RAHUL, name: 'Rahul Mehta' });
+    const inB = await ownerInsertUser(t.ownerDb, b, { mobile: RAHUL, name: 'Rahul Mehta', role: 'city_staff' });
     return { a, b, inA, inB };
   }
   const post = (path: string, payload: object) => t.app.inject({ method: 'POST', url: `/v1/auth/${path}`, payload });
   async function signInOn(deviceId: string) {
-    expect((await post('request-code', { mobile: RAJESH, deviceId })).statusCode).toBe(200);
-    const res = await post('verify', { mobile: RAJESH, code: '123456', deviceId });
+    expect((await post('request-code', { mobile: RAHUL, deviceId })).statusCode).toBe(200);
+    const res = await post('verify', { mobile: RAHUL, code: '123456', deviceId });
     expect(res.statusCode).toBe(200);
     return verifyResponseSchema.parse(res.json());
   }

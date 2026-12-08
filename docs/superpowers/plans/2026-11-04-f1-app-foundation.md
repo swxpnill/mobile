@@ -288,9 +288,9 @@ expect(() => tenantSettingsSchema.parse({ completionToleranceKg: -1 })).toThrow(
 ```ts
 expect(requestCodeBodySchema.parse({ mobile: '98260 12345' })).toEqual({ mobile: '+919826012345' });
 expect(requestCodeBodySchema.safeParse({ mobile: '123' }).success).toBe(false);
-expect(gstinSchema.safeParse('22AAJCA4410K1ZQ').success).toBe(true);   // Aarav, from canvas
-expect(gstinSchema.safeParse('22AAJCA4410K1Z').success).toBe(false);
-expect(inviteUserBodySchema.parse({ name: 'Deepak Sahu', mobile: '9876543210', role: 'supervisor', plantIds: [id] }).mobile).toBe('+919876543210');
+expect(gstinSchema.safeParse('22AAACA1001A1ZQ').success).toBe(true);   // Alpha, from canvas
+expect(gstinSchema.safeParse('22AAACA1001A1Z').success).toBe(false);
+expect(inviteUserBodySchema.parse({ name: 'Dinesh Nair', mobile: '9876543210', role: 'supervisor', plantIds: [id] }).mobile).toBe('+919876543210');
 expect(updateCompanyBodySchema.safeParse({ name: 'X' }).success).toBe(false); // version required
 ```
 
@@ -319,7 +319,7 @@ Behavioural coverage of the endpoints lives in Task 5's contract suite; this tas
   - `interface TransportRequest { method: HttpMethod; path: string; headers: Record<string, string>; body?: unknown }` (path includes query string, e.g. `/v1/plants?companyId=…`; header names lower-case)
   - `interface TransportResponse { status: number; headers: Record<string, string>; body: unknown }`
   - `interface Transport { request(req: TransportRequest): Promise<TransportResponse> }` — a network failure rejects with `NetworkError` (exported class, `name = 'NetworkError'`)
-  - `SAMPLE_WORLD` — the canvas sample world as plain data: tenant "Agrawal Group"; companies `AIP` Aarav Ispat Pvt Ltd (GSTIN 22AAJCA4410K1ZQ, prefix SO-AIP, plant Siltara · Raipur), `VSL` Vrinda Steels LLP (22AAKFV2093P1ZC, Urla · Raipur), `KRM` Kalinga Rolling Mills (22AADFK7781M1Z2, Borai · Durg), `NAP` Nandan Alloys Pvt Ltd (22AAHCN6620Q1Z7, Tilda · Raipur); users Rajesh Agrawal owner +919826100012, Priya Sharma city_staff +919826100013, Amit Verma city_staff +919425067890, Ravi Verma supervisor Siltara +919826100014, Sanjay Patel supervisor Borai +919826100015, Mohan Kurre supervisor Urla +919826100016, Deepak Sahu supervisor Tilda +919826100017 (invited, never seen), Kiran Rao plant_head Siltara +919826100018. Stable hard-coded UUIDs so tests and the B1 seed can refer to them.
+  - `SAMPLE_WORLD` — the canvas sample world as plain data: tenant "Acme Group"; companies `ALP` Alpha Ispat Pvt Ltd (GSTIN 22AAACA1001A1ZQ, prefix SO-ALP, plant Birchwood · Raipur), `GSL` Gamma Steels LLP (22AAAFG1004G1ZC, Driftwood · Raipur), `BRM` Beta Rolling Mills (22AAAFB1002B1Z2, Ashwood · Durg), `DAP` Delta Alloys Pvt Ltd (22AAACD1003D1Z7, Cedarwood · Raipur); users Rahul Mehta owner +919100000012, Pooja Kapoor city_staff +919100000013, Anil Singh city_staff +919100067890, Rohit Singh supervisor Birchwood +919100000014, Sameer Pandey supervisor Ashwood +919100000015, Manav Iyer supervisor Driftwood +919100000016, Dinesh Nair supervisor Cedarwood +919100000017 (invited, never seen), Kavya Menon plant_head Birchwood +919100000018. Stable hard-coded UUIDs so tests and the B1 seed can refer to them.
 - Produces (in `@tonnage/mock-api`):
   - `interface StorageAdapter { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> }`
   - `createMockApi(opts?: { storage?: StorageAdapter; clock?: Clock; latencyMs?: number; storageKey?: string }): Promise<MockApi>`
@@ -396,7 +396,7 @@ Handlers implement, with the business rules in the Global Constraints and these 
 ```ts
 // auth.contract.ts
 'request-code: same 200 { resendAfterSeconds: 30 } for known and unknown numbers'
-'verify 123456 → token pair; GET /v1/me with it → Rajesh, role owner'
+'verify 123456 → token pair; GET /v1/me with it → Rahul, role owner'
 'wrong code → 401 OTP_INVALID; 5 wrong → 429 OTP_LOCKED even for 123456; after clock.advance(15 min) works'
 'challenge older than 5 min → 401 OTP_EXPIRED'
 'resend within 30 s → 429 OTP_RESEND_TOO_SOON'
@@ -410,28 +410,28 @@ Handlers implement, with the business rules in the Global Constraints and these 
 'access token rejected after clock.advance(15 min) → 401 UNAUTHENTICATED; refresh still works'
 // pipeline.contract.ts
 'no token → 401 UNAUTHENTICATED with body { code, message }'
-'Review Focus 4: deactivate Priya, her existing access token → 401 on next request'
+'Review Focus 4: deactivate Pooja, her existing access token → 401 on next request'
 'supervisor GET /v1/users → 403 FORBIDDEN'
 'idempotent POST /v1/plants replayed with same key → same body, header idempotent-replay: true, only one plant created'
 'idempotent POST without key → 400 IDEMPOTENCY_KEY_REQUIRED'
 'two concurrent same-key POSTs → one 2xx, one 409 IDEMPOTENCY_IN_PROGRESS' (it.skipIf(!t.capabilities.concurrency))
 'unknown route → 404 NOT_FOUND'
 // org.contract.ts
-'owner lists 4 companies; Ravi (supervisor) lists only AIP; Kiran (plant head) lists only AIP'
+'owner lists 4 companies; Rohit (supervisor) lists only ALP; Kavya (plant head) lists only ALP'
 'create company duplicate code → 422 VALIDATION details[0].path = ["code"]'
 'PATCH stale version → 409 STALE; success returns version + 1'
 'Review Focus 5: another tenant’s company id → GET/PATCH 404 NOT_FOUND, same body as a random uuid'
-'Ravi GET /v1/plants?companyId=<KRM> → [] ; GET /v1/plants/<Borai> → 404'
+'Rohit GET /v1/plants?companyId=<BRM> → [] ; GET /v1/plants/<Ashwood> → 404'
 'city_staff POST /v1/companies → 403'
 'deactivate a company with no orders → 200 active false'
 // users.contract.ts
 'invite supervisor with 1 plant → 201 status invited; 0 or 2 plants → 422 PLANT_RULE'
 'plant_head 2 plants ok; city_staff with a plant → 422 PLANT_RULE'
-'Review Focus 2: invite "09826100013" (Priya exists) → 409 MOBILE_EXISTS; invite "+91 98261 00099" stored as "+919826100099"'
-'change Ravi supervisor → city_staff with plantIds [] → plants cleared, his tabs data now all companies'
+'Review Focus 2: invite "09100000013" (Pooja exists) → 409 MOBILE_EXISTS; invite "+91 91000 00099" stored as "+919100000099"'
+'change Rohit supervisor → city_staff with plantIds [] → plants cleared, his tabs data now all companies'
 'plantIds from another tenant → 404'
-'Review Focus 1: Rajesh deactivates himself → 409 LAST_OWNER; demote Rajesh → 409 LAST_OWNER; after inviting a second owner, both allowed'
-'Deepak status invited; after he signs in → active'
+'Review Focus 1: Rahul deactivates himself → 409 LAST_OWNER; demote Rahul → 409 LAST_OWNER; after inviting a second owner, both allowed'
+'Dinesh status invited; after he signs in → active'
 // me.contract.ts
 'GET /v1/me shape matches meSchema; default unitBasis "mt"'
 'PATCH /v1/me/preferences { unitBasis: "kg" } persists across sign-in; "lb" → 422'
@@ -530,7 +530,7 @@ it('OTP_INVALID shows "That code is not right. Try again."; OTP_LOCKED shows "To
 ```
 
 - [ ] **Step 2: Run — FAIL.** **Step 3: Implement.** **Step 4: Run — PASS.**
-- [ ] **Step 5: Manual check** — `cd apps/mobile && npx expo start` (mock mode); open in Expo Go on the phone; sign in as 9826100012 / 123456.
+- [ ] **Step 5: Manual check** — `cd apps/mobile && npx expo start` (mock mode); open in Expo Go on the phone; sign in as 9100000012 / 123456.
 - [ ] **Step 6: Commit** — `git commit -m "feat(mobile): API client with refresh and idempotency, OTP sign-in, fingerprint lock"`
 
 ---
@@ -550,7 +550,7 @@ it('OTP_INVALID shows "That code is not right. Try again."; OTP_LOCKED shows "To
   - `useUnitBasis(): { basis: UnitBasis; setBasis(b: UnitBasis): Promise<void> }` — reads `me.preferences.unitBasis`; `setBasis` PATCHes and updates the `['me']` cache; `QtyText`/`MoneyText` now default to it
   - Tab bar matches canvas: 80 px, active pill `brs`/`brt`, "New" filled `inv` square-ish (radius 12); labels Home, Orders, New, Dispatch, More / My tasks, Done, Profile; icons inline SVG (`react-native-svg` via `npx expo install react-native-svg`) copied from the canvas paths
   - Screens not built in M1 (Home, Orders, New, Dispatch, My tasks, Done) render `Placeholder` with the tab name and "Arrives in M2" / "M3"
-  - More (canvas "More menu", admin rows only for owner via `can(role,'users.manage')`): profile card (initials, name, role label "Owner · all 4 units · +91 98261 00012"), Admin: Companies & units, Users & roles, Settings; Sign out. Masters/Money rows render disabled with "Coming soon".
+  - More (canvas "More menu", admin rows only for owner via `can(role,'users.manage')`): profile card (initials, name, role label "Owner · all 4 units · +91 91000 00012"), Admin: Companies & units, Users & roles, Settings; Sign out. Masters/Money rows render disabled with "Coming soon".
   - Profile (supervisor): name, plant, Units segmented control, Sign out.
 
 - [ ] **Step 1: Write failing tests**
@@ -567,7 +567,7 @@ it('switching to kg re-renders QtyText 24180 from "24.180 MT" to "24,180 kg" and
 ```
 
 - [ ] **Step 2: Run — FAIL.** **Step 3: Implement.** **Step 4: Run — PASS.**
-- [ ] **Step 5: Manual check** in Expo Go: sign in as owner (9826100012) → 5 tabs; as Ravi (9826100014) → 3 tabs; switch Units on Profile and reopen app → still kg.
+- [ ] **Step 5: Manual check** in Expo Go: sign in as owner (9100000012) → 5 tabs; as Rohit (9100000014) → 3 tabs; switch Units on Profile and reopen app → still kg.
 - [ ] **Step 6: Commit** — `git commit -m "feat(mobile): role-based app shell, unit basis preference, More and Profile"`
 
 ---
@@ -581,7 +581,7 @@ it('switching to kg re-renders QtyText 24180 from "24.180 MT" to "24,180 kg" and
 **Interfaces:**
 - Consumes: companies, plants, users, settings endpoints (mock-api, Task 4), `describeRole`, `plantRule` (Task 2), UI (Task 6)
 - Produces screens matching the canvas artboards "Companies & units", "Users & roles", "Invite user", "Settings":
-  - Companies list: code tag, name, Active badge, "Siltara, Raipur · GSTIN …", plants; add/edit company (code, name, GSTIN with `gstinSchema`, order prefix) and plants; `STALE` → toast "Someone else changed this. Showing the latest." and refetch.
+  - Companies list: code tag, name, Active badge, "Birchwood, Raipur · GSTIN …", plants; add/edit company (code, name, GSTIN with `gstinSchema`, order prefix) and plants; `STALE` → toast "Someone else changed this. Showing the latest." and refetch.
   - Users list: initials, name, scope line ("All units" or plant names), role badge, Invited badge; Roles tab shows `describeRole` for each role.
   - Invite: name, mobile (+91), role radio (Owner · admin, City staff / Accounts, Plant head, Loading supervisor), plant picker obeying `plantRule` (single-select for supervisor, multi for plant head, hidden otherwise), live "{name} will be able to ✓ … ✕ …" from `describeRole` with `{plant}` filled; submit → `POST /v1/users` with idempotency; `MOBILE_EXISTS` inline on the mobile field. Button copy "Send invite" (WhatsApp delivery is out of M1).
   - User detail: change role/plants, deactivate/reactivate; `LAST_OWNER` → "You can't remove the last owner."
@@ -591,7 +591,7 @@ it('switching to kg re-renders QtyText 24180 from "24.180 MT" to "24,180 kg" and
 
 ```ts
 it('invite: choosing Loading supervisor shows single plant picker; submit disabled until one plant chosen', ...)
-it('invite: preview shows "✓ See trucks assigned to Nandan · Tilda" after picking Tilda', ...)
+it('invite: preview shows "✓ See trucks assigned to Delta · Cedarwood" after picking Cedarwood', ...)
 it('invite: MOBILE_EXISTS error renders under the mobile field', ...)
 it('settings: tolerance shows "1.000" with MT and "1,000" with kg; entering 0.5 in MT PATCHes completionToleranceKg 500', ...)
 it('settings: city_staff does not see Orders & dispatch section', ...)
@@ -599,7 +599,7 @@ it('companies: invalid GSTIN shows "Enter a valid 15-character GSTIN"', ...)
 ```
 
 - [ ] **Step 2: Run — FAIL.** **Step 3: Implement.** **Step 4: Run — PASS.**
-- [ ] **Step 5: Manual check** in Expo Go as owner: add a plant to KRM, invite a supervisor for Tilda, switch to Graphite dark and Large text.
+- [ ] **Step 5: Manual check** in Expo Go as owner: add a plant to BRM, invite a supervisor for Cedarwood, switch to Graphite dark and Large text.
 - [ ] **Step 6: Commit** — `git commit -m "feat(mobile): companies, users and invite, settings screens"`
 
 ---
@@ -622,7 +622,7 @@ it('companies: invalid GSTIN shows "Enter a valid 15-character GSTIN"', ...)
 
 ```ts
 it('row hidden when demoToolsEnabled() is false', ...)
-it('Sign in as Ravi Verma lands on My tasks', ...)
+it('Sign in as Rohit Singh lands on My tasks', ...)
 it('Offline on → next screen fetch shows the network error state; off → retry succeeds', ...)
 it('Latency 6 s shows the "Waking server…" banner after 5 s', ...)
 it('Reset demo data restores 4 companies after one was added', ...)
@@ -640,5 +640,5 @@ it('Reset demo data restores 4 companies after one was added', ...)
 
 - [ ] **Step 1: Write `CLAUDE.md`**: commands (`corepack enable`, `pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm test`; single tests: `pnpm --filter @tonnage/shared exec vitest run src/units.test.ts`, `pnpm --filter @tonnage/contract-tests exec vitest run -t "LAST_OWNER"`, `pnpm --filter mobile exec jest test/tabs.test.ts`; run app: `cd apps/mobile && npx expo start`, open in Expo Go), architecture big picture (frontend-first: app → `Transport` → `mock-api` now, real API in B-milestones; shared schemas/rules/policy/redaction used by both; contract suite is the definition of done for both backends; integer kg/₹ with display-only unit basis; Expo Go constraint), dev sign-in (`123456`, seeded numbers from `SAMPLE_WORLD`), Demo tools, pointers to the spec, plans, decisions doc and canvas links.
 - [ ] **Step 2: Write `README.md`**: Windows setup (corepack; no Docker needed in F-milestones), running on a phone with Expo Go over LAN.
-- [ ] **Step 3: Full verification** — Run: `pnpm lint && pnpm typecheck && pnpm test` → all green. On the phone: sign in as owner, add a plant, invite a supervisor, switch to kg and Graphite dark, use Demo tools to sign in as Ravi and see 3 tabs.
+- [ ] **Step 3: Full verification** — Run: `pnpm lint && pnpm typecheck && pnpm test` → all green. On the phone: sign in as owner, add a plant, invite a supervisor, switch to kg and Graphite dark, use Demo tools to sign in as Rohit and see 3 tabs.
 - [ ] **Step 4: Commit** — `git commit -m "docs: CLAUDE.md and README for F1"`

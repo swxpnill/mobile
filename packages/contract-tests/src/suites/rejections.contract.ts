@@ -50,11 +50,11 @@ const correct = (t: ContractTarget, token: string, truck: Truck, body: Record<st
 const activityOf = async (t: ContractTarget, token: string, orderId: string) =>
   expectOk(await call(t, 'GET', `/v1/orders/${orderId}/activity`, { token }), z.array(activityEntrySchema));
 
-/** The canvas truck: tare saved offline, the owner cancels it, then Ravi's phone syncs tare + gross. */
+/** The canvas truck: tare saved offline, the owner cancels it, then Rohit's phone syncs tare + gross. */
 async function cancelledBeforeSync(t: ContractTarget, grossNetKg = 24_180) {
   const base = await canvasWithTruck(t);
   const { owner, aLine, truck } = base;
-  const ravi = await tokenFor(t, PEOPLE.ravi);
+  const rohit = await tokenFor(t, PEOPLE.rohit);
   await arrive(t, truck.id); // marked arrived while online; the tare and gross wait on the phone
   const p = phone(truck.id, () => t.clock.now());
   const events = [p.tare(12_460), p.gross(12_460 + 24_180, [{ orderLineId: aLine.id, netKg: grossNetKg }])];
@@ -68,23 +68,23 @@ async function cancelledBeforeSync(t: ContractTarget, grossNetKg = 24_180) {
     }),
     truckSchema,
   );
-  const results = await synced(sync(t, ravi, events));
-  return { ...base, truck: cancelled, ravi, events, results };
+  const results = await synced(sync(t, rohit, events));
+  return { ...base, truck: cancelled, rohit, events, results };
 }
 
 /** One sub-order, one 24 MT line (12 mm · 12 m), and a truck weighed with `netKg` on it and approved (dispatched). */
 async function singleLineDispatched(t: ContractTarget, netKg: number) {
-  const owner = await tokenFor(t, PEOPLE.rajesh);
+  const owner = await tokenFor(t, PEOPLE.rahul);
   const first = CANVAS_ORDER.subOrders[0]!;
-  const body = { ...CANVAS_ORDER, subOrders: [{ companyId: COMPANY.AIP, lines: [first.lines[0]!] }] };
+  const body = { ...CANVAS_ORDER, subOrders: [{ companyId: COMPANY.ALP, lines: [first.lines[0]!] }] };
   const order = expectOk(await createOrder(t, owner, body), orderSchema, 201);
   const sub = order.subOrders[0]!;
   const line = sub.lines[0]!;
   const truck = await assign(t, owner, sub.id, line.id, 24_000);
-  const ravi = await tokenFor(t, PEOPLE.ravi);
+  const rohit = await tokenFor(t, PEOPLE.rohit);
   await arrive(t, truck.id);
   const p = phone(truck.id, () => t.clock.now());
-  const r = await synced(sync(t, ravi, [p.tare(12_000), p.gross(12_000 + netKg, [{ orderLineId: line.id, netKg }])]));
+  const r = await synced(sync(t, rohit, [p.tare(12_000), p.gross(12_000 + netKg, [{ orderLineId: line.id, netKg }])]));
   expect(r.map((x) => x.status)).toEqual(['accepted', 'accepted']);
   await approve(t, truck.id);
   return { owner, order, sub, line, truck: await getTruck(t, owner, truck.id) };
@@ -105,7 +105,7 @@ export function register(factory: TargetFactory): void {
     describe('needs attention', () => {
       it('cancelled before sync: both events listed once; restoring the tare reinstates the truck; its weights await approval', async () => {
         const t = target();
-        const { owner, ravi, aLine, truck, events, results } = await cancelledBeforeSync(t);
+        const { owner, rohit, aLine, truck, events, results } = await cancelledBeforeSync(t);
         expect(results.map((r) => (r.status === 'rejected' ? r.code : r.status))).toEqual(['TRUCK_CANCELLED', 'INVALID_STATE']);
 
         const open = await list(t, owner);
@@ -115,9 +115,9 @@ export function register(factory: TargetFactory): void {
         expect(tare).toMatchObject({
           truckId: truck.id,
           vehicleNo: 'CG 04 MK 2291',
-          plantName: 'Siltara',
+          plantName: 'Birchwood',
           subOrderNumber: truck.subOrderNumber,
-          user: { id: PEOPLE.ravi.id, name: 'Ravi Verma' },
+          user: { id: PEOPLE.rohit.id, name: 'Rohit Singh' },
           eventType: 'TARE',
           payload: { tareKg: 12_460 },
           code: 'TRUCK_CANCELLED',
@@ -134,12 +134,12 @@ export function register(factory: TargetFactory): void {
         expect(await openCount(t, owner)).toBe(2);
 
         const restored = expectOk(await restore(t, owner, tare.id), restoreRejectionResultSchema);
-        expect(restored.rejection).toMatchObject({ id: tare.id, status: 'restored', resolvedBy: { id: PEOPLE.rajesh.id } });
+        expect(restored.rejection).toMatchObject({ id: tare.id, status: 'restored', resolvedBy: { id: PEOPLE.rahul.id } });
         // TON-57: the restored weights wait for the office's approval like any other.
         expect(restored.truck).toMatchObject({ id: truck.id, state: 'weighed', tareKg: 12_460, grossKg: 36_640, netKg: 24_180, loadingSlipNo: null });
         expect(restored.truck.cancelledAt).toBeNull();
 
-        // Both resolved, nothing open; the weights stand as Ravi's.
+        // Both resolved, nothing open; the weights stand as Rohit's.
         expect(await list(t, owner)).toEqual([]);
         expect(await openCount(t, owner)).toBe(0);
         const all = await list(t, owner, 'all');
@@ -149,13 +149,13 @@ export function register(factory: TargetFactory): void {
         ]);
         const detail = await getTruck(t, owner, truck.id);
         expect(detail.weighments.map((w) => [w.kind, w.kg, w.by.name, w.superseded])).toEqual([
-          ['tare', 12_460, 'Ravi Verma', false],
-          ['gross', 36_640, 'Ravi Verma', false],
+          ['tare', 12_460, 'Rohit Singh', false],
+          ['gross', 36_640, 'Rohit Singh', false],
         ]);
-        expect((await approve(t, truck.id)).loadingSlipNo).toMatch(/^LS-AIP-\d{4}-\d{4}$/);
+        expect((await approve(t, truck.id)).loadingSlipNo).toMatch(/^LS-ALP-\d{4}-\d{4}$/);
 
         // The phone pushing the same outbox again changes nothing.
-        expect((await synced(sync(t, ravi, events))).map((r) => r.status)).toEqual(['duplicate', 'duplicate']);
+        expect((await synced(sync(t, rohit, events))).map((r) => r.status)).toEqual(['duplicate', 'duplicate']);
         expectError(await restore(t, owner, tare.id), 409, 'ALREADY_RESOLVED');
         expectError(await restore(t, owner, gross.id), 409, 'ALREADY_RESOLVED');
       });
@@ -202,10 +202,10 @@ export function register(factory: TargetFactory): void {
       it('restore of a refusal on a live truck re-runs it: ALLOC_MISMATCH again stays open', async () => {
         const t = target();
         const { owner, aLine, truck } = await canvasWithTruck(t);
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const p = phone(truck.id, () => t.clock.now());
         await arrive(t, truck.id);
-        await synced(sync(t, ravi, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_000 }])]));
+        await synced(sync(t, rohit, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_000 }])]));
         const [rej] = await list(t, owner);
         expect(rej).toMatchObject({ eventType: 'GROSS', code: 'ALLOC_MISMATCH', serverState: 'loading' });
         expectError(await restore(t, owner, rej!.id), 409, 'ALLOC_MISMATCH');
@@ -224,7 +224,7 @@ export function register(factory: TargetFactory): void {
           id: gross.id,
           status: 'dismissed',
           resolutionNote: 'Truck went back empty',
-          resolvedBy: { id: PEOPLE.rajesh.id, name: 'Rajesh Agrawal' },
+          resolvedBy: { id: PEOPLE.rahul.id, name: 'Rahul Mehta' },
         });
         expectError(await dismiss(t, owner, gross.id, 'Again please'), 409, 'ALREADY_RESOLVED');
         expectError(await restore(t, owner, gross.id), 409, 'ALREADY_RESOLVED');
@@ -239,7 +239,7 @@ export function register(factory: TargetFactory): void {
       it('a truck cancelled by closing its sub-order: restore is ORDER_LOCKED until the sub-order is reopened', async () => {
         const t = target();
         const { owner, order, a, aLine, truck } = await canvasWithTruck(t);
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const p = phone(truck.id, () => t.clock.now());
         expectOk(
           await call(t, 'POST', `/v1/sub-orders/${a.id}/short-close`, {
@@ -250,7 +250,7 @@ export function register(factory: TargetFactory): void {
           orderSchema,
         );
         await arrive(t, truck.id);
-        await synced(sync(t, ravi, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
+        await synced(sync(t, rohit, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
         const tare = (await list(t, owner)).find((r) => r.eventType === 'TARE')!;
         expectError(await restore(t, owner, tare.id), 409, 'ORDER_LOCKED');
         expect(await openCount(t, owner)).toBe(2);
@@ -269,12 +269,12 @@ export function register(factory: TargetFactory): void {
           await call(t, 'POST', `/v1/trucks/${truck.id}/cancel`, { token: owner, idempotencyKey: newKey(), body: { reason: 'Other', note: '', version: truck.version } }),
           truckSchema,
         );
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const behind = 10 * MINUTE;
         const weighedAt = t.clock.now() - MINUTE;
         const p = phone(truck.id, () => weighedAt - behind);
         await arrive(t, truck.id);
-        await synced(sync(t, ravi, [p.tare(12_460)], { deviceTime: t.clock.now() - behind }));
+        await synced(sync(t, rohit, [p.tare(12_460)], { deviceTime: t.clock.now() - behind }));
         const [rej] = await list(t, owner);
 
         t.clock.advance(5 * MINUTE);
@@ -286,7 +286,7 @@ export function register(factory: TargetFactory): void {
         const t = target();
         const { owner } = await cancelledBeforeSync(t);
         const [rej] = await list(t, owner);
-        for (const who of [PEOPLE.priya, PEOPLE.kiran, PEOPLE.ravi]) {
+        for (const who of [PEOPLE.pooja, PEOPLE.kavya, PEOPLE.rohit]) {
           const token = await tokenFor(t, who);
           expectError(await call(t, 'GET', '/v1/weighment-rejections', { token }), 403, 'FORBIDDEN');
           expectError(await call(t, 'GET', '/v1/weighment-rejections/count', { token }), 403, 'FORBIDDEN');
@@ -351,10 +351,10 @@ export function register(factory: TargetFactory): void {
       it('24.180 → 22.000 MT: weighments superseded, dispatched kg and earning rewritten, activity logged', async () => {
         const t = target();
         const { owner, order, aLine, truck } = await canvasWithTruck(t);
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const p = phone(truck.id, () => t.clock.now());
         await arrive(t, truck.id);
-        await synced(sync(t, ravi, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
+        await synced(sync(t, rohit, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
         await approve(t, truck.id);
         const before = await getTruck(t, owner, truck.id);
         expect(before.earningRupees).toBe(10_881);
@@ -372,10 +372,10 @@ export function register(factory: TargetFactory): void {
         expect(after.dispatchedAt).toBe(before.dispatchedAt);
         expect(after.allocations).toEqual([{ orderLineId: aLine.id, netKg: 22_000 }]);
         expect(after.weighments.map((w) => [w.kind, w.kg, w.by.name, w.superseded])).toEqual([
-          ['tare', 12_460, 'Ravi Verma', true],
-          ['gross', 36_640, 'Ravi Verma', true],
-          ['tare', 12_460, 'Rajesh Agrawal', false],
-          ['gross', 34_460, 'Rajesh Agrawal', false],
+          ['tare', 12_460, 'Rohit Singh', true],
+          ['gross', 36_640, 'Rohit Singh', true],
+          ['tare', 12_460, 'Rahul Mehta', false],
+          ['gross', 34_460, 'Rahul Mehta', false],
         ]);
         expect(lineIn(await getOrder(t, owner, order.id), aLine.id).dispatchedKg).toBe(22_000);
 
@@ -399,10 +399,10 @@ export function register(factory: TargetFactory): void {
       it('a correction replayed with the same key answers the same 200: one reversal and one new earning', async () => {
         const t = target();
         const { owner, order, aLine, truck } = await canvasWithTruck(t);
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const p = phone(truck.id, () => t.clock.now());
         await arrive(t, truck.id);
-        await synced(sync(t, ravi, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
+        await synced(sync(t, rohit, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
         await approve(t, truck.id);
         const before = await getTruck(t, owner, truck.id);
         const body = { tareKg: 12_460, grossKg: 34_460, allocations: [{ orderLineId: aLine.id, netKg: 22_000 }] };
@@ -455,15 +455,15 @@ export function register(factory: TargetFactory): void {
         const good = { tareKg: 12_460, grossKg: 34_460, allocations: [{ orderLineId: aLine.id, netKg: 22_000 }] };
         expectError(await correct(t, owner, truck, good), 409, 'TRUCK_LOCKED');
 
-        const ravi = await tokenFor(t, PEOPLE.ravi);
+        const rohit = await tokenFor(t, PEOPLE.rohit);
         const p = phone(truck.id, () => t.clock.now());
         await arrive(t, truck.id);
-        await synced(sync(t, ravi, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
+        await synced(sync(t, rohit, [p.tare(12_460), p.gross(36_640, [{ orderLineId: aLine.id, netKg: 24_180 }])]));
         await approve(t, truck.id);
         const dispatched = await getTruck(t, owner, truck.id);
 
         // TON-57: city staff may change weights too; only plant roles are refused.
-        for (const who of [PEOPLE.kiran, PEOPLE.ravi]) {
+        for (const who of [PEOPLE.kavya, PEOPLE.rohit]) {
           expectError(await correct(t, await tokenFor(t, who), dispatched, good), 403, 'FORBIDDEN');
         }
         expectError(await correct(t, owner, dispatched, { ...good, grossKg: 12_460, allocations: [{ orderLineId: aLine.id, netKg: 0 }] }), 409, 'INVALID_WEIGHT');

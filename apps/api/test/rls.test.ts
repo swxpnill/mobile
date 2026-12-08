@@ -35,17 +35,17 @@ beforeEach(async () => {
 
 describe('row-level security as tonnage_app', () => {
   it('Review Focus 4: app role without a tenant sees no rows', async () => {
-    await ownerInsertCompany(t.ownerDb, tenantA, 'AIP');
+    await ownerInsertCompany(t.ownerDb, tenantA, 'ALP');
     expect(await db.select().from(companies)).toEqual([]);
   });
 
   it('withTenant sees only its own rows', async () => {
-    await ownerInsertCompany(t.ownerDb, tenantA, 'AIP');
+    await ownerInsertCompany(t.ownerDb, tenantA, 'ALP');
     await ownerInsertCompany(t.ownerDb, tenantB, 'XYZ');
     const codesA = await withTenant(db, tenantA, (tx) =>
       tx.select({ code: companies.code }).from(companies).orderBy(asc(companies.code)),
     );
-    expect(codesA.map((r) => r.code)).toEqual(['AIP']);
+    expect(codesA.map((r) => r.code)).toEqual(['ALP']);
     const codesB = await withTenant(db, tenantB, (tx) =>
       tx.select({ code: companies.code }).from(companies),
     );
@@ -78,7 +78,7 @@ describe('row-level security as tonnage_app', () => {
           id: '019a4b1e-0000-7000-8000-0000000000d1',
           tenantId: tenantA,
           companyId: companyB,
-          name: 'Siltara',
+          name: 'Birchwood',
           location: 'Raipur',
           createdAt: now,
           updatedAt: now,
@@ -88,7 +88,7 @@ describe('row-level security as tonnage_app', () => {
   });
 
   it('tenant setting does not leak to the next transaction on the same connection', async () => {
-    await ownerInsertCompany(t.ownerDb, tenantA, 'AIP');
+    await ownerInsertCompany(t.ownerDb, tenantA, 'ALP');
     const single = createDb(inject('appDatabaseUrl'), { max: 1 });
     try {
       const inside = await withTenant(single.db, tenantA, (tx) => tx.select().from(companies));
@@ -100,16 +100,16 @@ describe('row-level security as tonnage_app', () => {
   });
 
   it('auth_lookup_mobile finds users across tenants for login only', async () => {
-    await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9826100012', name: 'Rajesh' });
+    await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9100000012', name: 'Rahul' });
     await ownerInsertUser(t.ownerDb, tenantB, {
-      mobile: '9826100012',
-      name: 'Rajesh B',
+      mobile: '9100000012',
+      name: 'Rahul B',
       active: false,
     });
-    await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9826100099', name: 'Someone else' });
+    await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9100000099', name: 'Someone else' });
     const res = await db.$client.query<{ tenant_name: string; active: boolean }>(
       'select tenant_name, active from auth_lookup_mobile($1) order by tenant_name',
-      ['9826100012'],
+      ['9100000012'],
     );
     expect(res.rows).toEqual([
       { tenant_name: 'Tenant A', active: true },
@@ -138,14 +138,14 @@ describe('row-level security as tonnage_app', () => {
     const person = '019a4b1e-0000-7000-8000-0000000000f1';
     const now = new Date('2026-11-03T04:30:00Z');
     await t.ownerDb.$client.query(
-      `insert into people (id, mobile, created_at, updated_at) values ($1, '9826100012', $2, $2)`,
+      `insert into people (id, mobile, created_at, updated_at) values ($1, '9100000012', $2, $2)`,
       [person, now],
     );
-    const a = await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9826100012', name: 'Rajesh' });
-    const b = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9826100012', name: 'Rajesh B' });
+    const a = await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9100000012', name: 'Rahul' });
+    const b = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9100000012', name: 'Rahul B' });
     await t.ownerDb.$client.query(`update users set person_id = $1, joined_at = $2 where id = any($3)`, [person, now, [a, b]]);
     await t.ownerDb.$client.query(`update users set active = false where id = $1`, [b]);
-    const inviter = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9826100050', name: 'Inviter' });
+    const inviter = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9100000050', name: 'Inviter' });
     const invite = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9899900002', name: 'New' });
     await t.ownerDb.$client.query(`update users set person_id = null, joined_at = null, invited_by = $1, invited_at = $2 where id = $3`, [inviter, now, invite]);
 

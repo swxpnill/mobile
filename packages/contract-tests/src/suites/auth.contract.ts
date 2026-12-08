@@ -53,7 +53,7 @@ export function register(factory: TargetFactory): void {
     describe('request-code', () => {
       it('same 200 { resendAfterSeconds: 30 } for known and unknown numbers', async () => {
         const t = target();
-        const known = await requestCode(t, PEOPLE.rajesh.mobile);
+        const known = await requestCode(t, PEOPLE.rahul.mobile);
         const unknown = await requestCode(t, '9999999999');
         expect(expectOk(known, requestCodeResponseSchema)).toEqual({ resendAfterSeconds: 30 });
         expectSameResponse(unknown, known); // no way to tell them apart
@@ -66,25 +66,25 @@ export function register(factory: TargetFactory): void {
 
       it('resend within 30 s → 429 OTP_RESEND_TOO_SOON; after 30 s → 200', async () => {
         const t = target();
-        await requestCode(t, PEOPLE.rajesh.mobile);
+        await requestCode(t, PEOPLE.rahul.mobile);
         t.clock.advance(29 * SECOND);
-        expectError(await requestCode(t, PEOPLE.rajesh.mobile), 429, 'OTP_RESEND_TOO_SOON');
+        expectError(await requestCode(t, PEOPLE.rahul.mobile), 429, 'OTP_RESEND_TOO_SOON');
         t.clock.advance(1 * SECOND);
-        expectOk(await requestCode(t, PEOPLE.rajesh.mobile), requestCodeResponseSchema);
+        expectOk(await requestCode(t, PEOPLE.rahul.mobile), requestCodeResponseSchema);
       });
     });
 
     describe('verify', () => {
-      it('verify 123456 → token pair; GET /v1/me with it → Rajesh, role owner', async () => {
+      it('verify 123456 → token pair; GET /v1/me with it → Rahul, role owner', async () => {
         const t = target();
-        const pair = await signIn(t, PEOPLE.rajesh.mobile);
+        const pair = await signIn(t, PEOPLE.rahul.mobile);
         const me = expectOk(await call(t, 'GET', '/v1/me', { token: pair.accessToken }), meSchema);
-        expect(me).toMatchObject({ id: PEOPLE.rajesh.id, name: 'Rajesh Agrawal', role: 'owner' });
+        expect(me).toMatchObject({ id: PEOPLE.rahul.id, name: 'Rahul Mehta', role: 'owner' });
       });
 
       it('wrong code → 401 OTP_INVALID; 5 wrong → 429 OTP_LOCKED even for 123456; after 15 min works', async () => {
         const t = target();
-        const mobile = PEOPLE.rajesh.mobile;
+        const mobile = PEOPLE.rahul.mobile;
         await requestCode(t, mobile);
         for (let i = 1; i <= 4; i++)
           expectError(await verify(t, mobile, '000000'), 401, 'OTP_INVALID');
@@ -99,22 +99,22 @@ export function register(factory: TargetFactory): void {
 
       it('challenge older than 5 min → 401 OTP_EXPIRED', async () => {
         const t = target();
-        await requestCode(t, PEOPLE.rajesh.mobile);
+        await requestCode(t, PEOPLE.rahul.mobile);
         t.clock.advance(5 * MINUTE);
-        expectError(await verify(t, PEOPLE.rajesh.mobile), 401, 'OTP_EXPIRED');
+        expectError(await verify(t, PEOPLE.rahul.mobile), 401, 'OTP_EXPIRED');
       });
 
       it('code just inside 5 min still works', async () => {
         const t = target();
-        await requestCode(t, PEOPLE.rajesh.mobile);
+        await requestCode(t, PEOPLE.rahul.mobile);
         t.clock.advance(5 * MINUTE - SECOND);
-        expectOk(await verify(t, PEOPLE.rajesh.mobile), verifyResponseSchema);
+        expectOk(await verify(t, PEOPLE.rahul.mobile), verifyResponseSchema);
       });
 
       it('consumed code reused → 401 OTP_INVALID', async () => {
         const t = target();
-        await signIn(t, PEOPLE.rajesh.mobile);
-        expectError(await verify(t, PEOPLE.rajesh.mobile), 401, 'OTP_INVALID');
+        await signIn(t, PEOPLE.rahul.mobile);
+        expectError(await verify(t, PEOPLE.rahul.mobile), 401, 'OTP_INVALID');
       });
 
       it('verify for an unknown number → 200, a person with no businesses (sign-up)', async () => {
@@ -127,13 +127,13 @@ export function register(factory: TargetFactory): void {
 
       it('deactivated user → verify 200 but that business is no longer listed', async () => {
         const t = target();
-        const owner = await tokenFor(t, PEOPLE.rajesh);
+        const owner = await tokenFor(t, PEOPLE.rahul);
         expectOk(
-          await call(t, 'POST', `/v1/users/${PEOPLE.amit.id}/deactivate`, { token: owner }),
+          await call(t, 'POST', `/v1/users/${PEOPLE.anil.id}/deactivate`, { token: owner }),
           userSchema,
         );
-        await requestCode(t, PEOPLE.amit.mobile);
-        const v = expectOk(await verify(t, PEOPLE.amit.mobile), verifyResponseSchema);
+        await requestCode(t, PEOPLE.anil.mobile);
+        const v = expectOk(await verify(t, PEOPLE.anil.mobile), verifyResponseSchema);
         expect(v.session.tenants).toEqual([]);
       });
 
@@ -146,8 +146,8 @@ export function register(factory: TargetFactory): void {
             token: otherOwner,
             idempotencyKey: newKey(),
             body: {
-              name: 'Rajesh A',
-              mobile: PEOPLE.rajesh.mobile,
+              name: 'Rahul A',
+              mobile: PEOPLE.rahul.mobile,
               role: 'city_staff',
               plantIds: [],
             },
@@ -156,9 +156,9 @@ export function register(factory: TargetFactory): void {
           201,
         );
 
-        await requestCode(t, PEOPLE.rajesh.mobile);
-        const v = expectOk(await verify(t, PEOPLE.rajesh.mobile), verifyResponseSchema);
-        expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Agrawal Group']);
+        await requestCode(t, PEOPLE.rahul.mobile);
+        const v = expectOk(await verify(t, PEOPLE.rahul.mobile), verifyResponseSchema);
+        expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Acme Group']);
         expect(v.session.invitations.map((i) => i.tenantName)).toEqual(['Bansal Metals']);
         expectOk(await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: v.accessToken }), tenantAccessSchema);
 
@@ -169,14 +169,14 @@ export function register(factory: TargetFactory): void {
         const me = expectOk(await call(t, 'GET', '/v1/me', { token: access.accessToken }), meSchema);
         expect(me.tenant).toEqual({ id: other.tenantId, name: 'Bansal Metals' });
         expect(me.role).toBe('city_staff');
-        expect(SAMPLE_WORLD.tenant.name).toBe('Agrawal Group');
+        expect(SAMPLE_WORLD.tenant.name).toBe('Acme Group');
       });
     });
 
     describe('tokens', () => {
       it('refresh rotates: new pair works; old token then 401 after 30 s', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile);
         const p2 = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         expect(p2.refreshToken).not.toBe(p1.refreshToken);
         expectOk(await call(t, 'GET', '/v1/me', { token: p2.accessToken }), meSchema);
@@ -186,7 +186,7 @@ export function register(factory: TargetFactory): void {
 
       it('Review Focus 3: same old refresh twice within 30 s → identical new pair', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile);
         const first = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         t.clock.advance(10 * SECOND);
         const retry = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
@@ -196,7 +196,7 @@ export function register(factory: TargetFactory): void {
 
       it('Review Focus 3: reuse after grace → 401 and the newer refresh token is also revoked', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile);
         const p2 = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         t.clock.advance(30 * SECOND);
         expectError(await refresh(t, p1.refreshToken), 401, 'UNAUTHENTICATED');
@@ -205,25 +205,25 @@ export function register(factory: TargetFactory): void {
 
       it('reuse detection revokes that device only, not the person’s other devices or other users', async () => {
         const t = target();
-        const phone = await signIn(t, PEOPLE.rajesh.mobile, DEVICE_A);
-        const tablet = await signIn(t, PEOPLE.rajesh.mobile, DEVICE_B);
-        const priya = await signIn(t, PEOPLE.priya.mobile, DEVICE_A);
+        const phone = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
+        const tablet = await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
+        const pooja = await signIn(t, PEOPLE.pooja.mobile, DEVICE_A);
         expectOk(await refresh(t, phone.refreshToken), tokenPairSchema);
         t.clock.advance(31 * SECOND);
         expectError(await refresh(t, phone.refreshToken), 401, 'UNAUTHENTICATED');
         expectOk(await refresh(t, tablet.refreshToken, DEVICE_B), tokenPairSchema);
-        expectOk(await refresh(t, priya.refreshToken), tokenPairSchema);
+        expectOk(await refresh(t, pooja.refreshToken), tokenPairSchema);
       });
 
       it('refresh from a different deviceId → 401', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile, DEVICE_A);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
         expectError(await refresh(t, p1.refreshToken, DEVICE_B), 401, 'UNAUTHENTICATED');
       });
 
       it('access token rejected after 15 min → 401 UNAUTHENTICATED; refresh still works', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile);
         t.clock.advance(15 * MINUTE - SECOND);
         expectOk(await call(t, 'GET', '/v1/me', { token: p1.accessToken }), meSchema);
         t.clock.advance(SECOND);
@@ -238,7 +238,7 @@ export function register(factory: TargetFactory): void {
 
       it('refresh token lasts 60 days from its last use (rolling)', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile);
         t.clock.advance(59 * DAY);
         const p2 = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         t.clock.advance(59 * DAY);
@@ -249,7 +249,7 @@ export function register(factory: TargetFactory): void {
 
       it('sign-out → 204; that refresh token no longer works', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rajesh.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.mobile);
         const out = await call(t, 'POST', '/v1/auth/sign-out', {
           body: { refreshToken: p1.refreshToken },
         });

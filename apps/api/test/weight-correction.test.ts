@@ -14,9 +14,9 @@ const orders = new Map<Side, Order>();
 const truckOf = new Map<Side, Truck>();
 const m = (s: Side) => masters.get(s)!;
 const o = (s: Side) => orders.get(s)!;
-const aip = (s: Side) => o(s).subOrders[0]!;
+const alp = (s: Side) => o(s).subOrders[0]!;
 const tId = (s: Side) => truckOf.get(s)!.id;
-const line = (s: Side, i: number) => aip(s).lines[i]!;
+const line = (s: Side, i: number) => alp(s).lines[i]!;
 
 /** The tenant change clock makes `changedAt` differ by a millisecond at most (B3 Ruling 3). */
 const withoutChangedAt = (v: unknown): unknown =>
@@ -27,7 +27,7 @@ function expectSame([mock, api]: [Res, Res]): void {
   expect(withoutChangedAt(normaliseIds(api))).toEqual(withoutChangedAt(normaliseIds(mock)));
 }
 
-const DEVICE = 'device-ravi-0001';
+const DEVICE = 'device-rohit-0001';
 const TARE = 12_000;
 
 /** Arrived, tare, then the gross with these line weights; the truck is weighed at version 4. */
@@ -37,7 +37,7 @@ async function weigh(allocations: (s: Side) => { orderLineId: string; netKg: num
     const at = () => new Date(p.clock.now()).toISOString();
     const allocs = allocations(side);
     const res = await side.call('POST', '/v1/weighments/sync', {
-      as: 'ravi',
+      as: 'rohit',
       body: {
         deviceId: DEVICE,
         events: [
@@ -101,7 +101,7 @@ beforeEach(async () => {
     orders.set(side, res.body as Order);
   }
   for (const side of [p.mock, p.api]) {
-    const res = await side.call('POST', `/v1/sub-orders/${aip(side).id}/trucks`, {
+    const res = await side.call('POST', `/v1/sub-orders/${alp(side).id}/trucks`, {
       body: {
         vehicleNo: 'CG 04 MK 2291',
         transporterId: m(side).transporter.id,
@@ -146,7 +146,7 @@ describe('weight correction equals the mock (B3 Task 6)', () => {
 
   it('after dispatch it undoes the tolerance close and rewrites the earning (Review Focus 5)', async () => {
     // Every line in full but 400 kg short on the first: the approval closes the sub-order.
-    const full = (s: Side) => aip(s).lines.map((l, i) => ({ orderLineId: l.id, netKg: l.orderedKg - (i === 0 ? 400 : 0) }));
+    const full = (s: Side) => alp(s).lines.map((l, i) => ({ orderLineId: l.id, netKg: l.orderedKg - (i === 0 ? 400 : 0) }));
     await weigh(full);
     p.clock.advance(60_000);
     expectSame(await approve(4));
@@ -196,7 +196,7 @@ describe('weight correction equals the mock (B3 Task 6)', () => {
     expect((stale[1].body as { code: string }).code).toBe('STALE');
     expectSame(
       await p.both('POST', (s) => `/v1/trucks/${tId(s)}/correct-weight`, (s) => ({
-        as: 'kiran',
+        as: 'kavya',
         body: { reason: 'Weighbridge recalibrated', ...reweigh(s, planned(s), 4) },
       })),
     );

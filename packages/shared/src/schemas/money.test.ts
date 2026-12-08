@@ -59,7 +59,7 @@ describe('other money schemas', () => {
       amountRupees: -500,
       entryDate: '2026-11-16',
       createdAt: '2026-11-16T05:00:00.000Z',
-      createdBy: { id: '019a4c00-0000-7000-8000-000000000002', name: 'Rajesh' },
+      createdBy: { id: '019a4c00-0000-7000-8000-000000000002', name: 'Rahul' },
       truck: null,
       earningLines: [],
       payment: { mode: 'neft', utr: 'UTR223614', paidRupees: 500, tdsRupees: 0, paidOn: '2026-11-16' },

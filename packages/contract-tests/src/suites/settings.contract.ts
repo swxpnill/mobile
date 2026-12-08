@@ -25,7 +25,7 @@ export function register(factory: TargetFactory): void {
 
     it('owner PATCH { completionToleranceKg: 500 } → GET returns 500 for every role; other keys unchanged', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       const patched = expectOk(
         await call(t, 'PATCH', '/v1/settings', {
           token: owner,
@@ -34,7 +34,7 @@ export function register(factory: TargetFactory): void {
         tenantSettingsSchema,
       );
       expect(patched).toEqual({ ...DEFAULT_TENANT_SETTINGS, completionToleranceKg: 500 });
-      for (const who of [PEOPLE.priya, PEOPLE.ravi]) {
+      for (const who of [PEOPLE.pooja, PEOPLE.rohit]) {
         const s = expectOk(
           await call(t, 'GET', '/v1/settings', { token: await tokenFor(t, who) }),
           tenantSettingsSchema,
@@ -47,7 +47,7 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const other = await t.fixtures.createTenant('Fresh Metals');
       await call(t, 'PATCH', '/v1/settings', {
-        token: await tokenFor(t, PEOPLE.rajesh),
+        token: await tokenFor(t, PEOPLE.rahul),
         body: { agedOrderDays: 20 },
       });
       const theirs = expectOk(
@@ -61,7 +61,7 @@ export function register(factory: TargetFactory): void {
 
     it('invalid values → 422 VALIDATION and nothing changes', async () => {
       const t = target();
-      const owner = await tokenFor(t, PEOPLE.rajesh);
+      const owner = await tokenFor(t, PEOPLE.rahul);
       for (const body of [
         { externalUnitBasis: 'lb' },
         { completionToleranceKg: -1 },
@@ -83,14 +83,14 @@ export function register(factory: TargetFactory): void {
       const t = target();
       expectError(
         await call(t, 'PATCH', '/v1/settings', {
-          token: await tokenFor(t, PEOPLE.priya),
+          token: await tokenFor(t, PEOPLE.pooja),
           body: { agedOrderDays: 5 },
         }),
         403,
         'FORBIDDEN',
       );
       expectOk(
-        await call(t, 'GET', '/v1/settings', { token: await tokenFor(t, PEOPLE.ravi) }),
+        await call(t, 'GET', '/v1/settings', { token: await tokenFor(t, PEOPLE.rohit) }),
         tenantSettingsSchema,
       );
     });

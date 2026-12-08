@@ -11,7 +11,7 @@ import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
 afterEach(closeTestApps);
 
 const TENANT = SAMPLE_WORLD.tenant.id;
-const RAJESH = SAMPLE_WORLD.ids.users.rajesh;
+const RAHUL = SAMPLE_WORLD.ids.users.rahul;
 
 describe('database timeouts: config', () => {
   it('defaults to a 5 s lock timeout and a 15 s statement timeout; refuses anything but a positive whole number', () => {
@@ -43,7 +43,7 @@ describe('database timeouts: a request that waits too long on a lock', () => {
     const t = await buildTestApp({ clock, env: { DB_LOCK_TIMEOUT_MS: '300', DB_STATEMENT_TIMEOUT_MS: '10000' } });
     await t.reset();
     await seed(t.ownerDb, clock);
-    const owner = await bearerFor(t, TENANT, RAJESH);
+    const owner = await bearerFor(t, TENANT, RAHUL);
     const patch = () =>
       t.app.inject({ method: 'PATCH', url: '/v1/settings', headers: owner, payload: { agedOrderDays: 12 } });
 

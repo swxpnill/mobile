@@ -190,7 +190,7 @@ function PlantForm({
             onBlur={field.onBlur}
             ref={field.ref}
             error={fieldState.error?.message}
-            hint="Usually the industrial area, e.g. Siltara."
+            hint="Usually the industrial area, e.g. Birchwood."
             autoCapitalize="words"
             maxLength={120}
           />

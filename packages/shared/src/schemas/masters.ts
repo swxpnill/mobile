@@ -39,7 +39,7 @@ export const gstinInputSchema = z
     if (!check.ok) {
       ctx.issues.push({
         code: 'custom',
-        message: check.reason === 'state' ? 'Unknown state code' : 'GSTIN has 15 characters, e.g. 22AAJCA4410K1ZQ',
+        message: check.reason === 'state' ? 'Unknown state code' : 'GSTIN has 15 characters, e.g. 22AAACA1001A1ZQ',
         input: value,
       });
       return z.NEVER;
