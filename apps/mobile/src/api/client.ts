@@ -50,6 +50,11 @@ export interface ApiInit<T> {
   schema?: ZodType<T>;
   /** Send the access token (default). Public routes such as `/v1/meta` pass `false`. */
   auth?: boolean;
+  /**
+   * Send this bearer instead of the session's (sign-up: the person's token before the session holds
+   * it). Never refreshed: a 401 is the caller's to handle.
+   */
+  token?: string;
   /** Send `X-Device-Time` (this phone's clock at send time) so the server can measure its offset. */
   deviceTime?: boolean;
 }
@@ -93,25 +98,26 @@ export async function apiWithDate<T = unknown>(
     schema,
     auth = true,
     deviceTime,
+    token,
   } = init;
   const key = idempotencyKey ?? (idempotent ? Crypto.randomUUID() : undefined);
 
   let sentWith: string | undefined;
   const send = async (): Promise<TransportResponse> => {
     const headers: Record<string, string> = {};
-    sentWith = useSession.getState().accessToken;
-    if (auth && sentWith) headers.authorization = `Bearer ${sentWith}`;
+    sentWith = token ?? useSession.getState().accessToken;
+    if ((auth || token) && sentWith) headers.authorization = `Bearer ${sentWith}`;
     if (key) headers['idempotency-key'] = key;
     if (deviceTime) headers['x-device-time'] = new Date().toISOString();
     return timed((await getTransport()).request({ method, path, headers, body }));
   };
 
-  if (auth && useSession.getState().status === 'locked') throw new LockedError();
+  if (auth && !token && useSession.getState().status === 'locked') throw new LockedError();
   const identity = useSession.getState().identity;
   let res = await send();
   // Signed out or switched person while this was out: never resend it as someone else.
   const samePerson = useSession.getState().identity === identity;
-  if (res.status === 401 && auth && samePerson && useSession.getState().refreshToken) {
+  if (res.status === 401 && auth && !token && samePerson && useSession.getState().refreshToken) {
     const current = useSession.getState().accessToken;
     if (current && current !== sentWith) {
       // Another request already refreshed while this one was out: just retry with the new token.

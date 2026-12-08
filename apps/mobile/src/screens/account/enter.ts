@@ -1,4 +1,4 @@
-import type { Role, Session } from '@tonnage/shared';
+import type { Role, Session, VerifyResponse } from '@tonnage/shared';
 import type { useRouter } from 'expo-router';
 import { useSession } from '../../auth/session';
 import { nextAccountRoute } from '../../nav/accountRoute';
@@ -24,4 +24,24 @@ export async function routeOnward(router: Router, session: Session): Promise<voi
     return;
   }
   router.replace(next.href);
+}
+
+/** A number with no business and no pending invitation: the sign-up creates its first business. */
+export function isNewPerson(verified: VerifyResponse): boolean {
+  return verified.session.tenants.length === 0 && verified.session.invitations.length === 0;
+}
+
+/**
+ * After a code was accepted (Verify, or sign-up for a number that already uses Tonnage): one
+ * business → straight in; otherwise the account screens (invitations, Choose business, New here).
+ */
+export async function completeVerify(router: Router, verified: VerifyResponse): Promise<void> {
+  const next = nextAccountRoute(verified.session);
+  if (next.kind === 'tenant') {
+    await useSession.getState().signInTo(verified, next.tenantId);
+    router.replace('/');
+  } else {
+    await useSession.getState().signIn(verified);
+    router.replace(next.href);
+  }
 }
