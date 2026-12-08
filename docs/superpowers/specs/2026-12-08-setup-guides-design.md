@@ -1,6 +1,6 @@
 # Setup guides (TON-62 PR 3b) — design
 
-Status: approved (2026-12-08), with the owner's change: an optional company colour (5.8). Builds on PR 3a (`2026-12-07-setup-guide-design.md`, PR #22). Sources: the TON-62 Notion card (screen 53), the design canvas board `GuidedCompany` (53), the existing tour engine in `apps/mobile/src/onboarding/`.
+Status: built (2026-12-08, branch `feat/setup-guides`), with the owner's change: an optional company colour (5.8). As built: the GSTIN check is live under the field (no Check button) and there is no order-number preview (company prefixes are not used in order numbers, F2 ruling). Builds on PR 3a (`2026-12-07-setup-guide-design.md`, PR #22). Sources: the TON-62 Notion card (screen 53), the design canvas board `GuidedCompany` (53), the existing tour engine in `apps/mobile/src/onboarding/`.
 
 ## 1. Intent
 
