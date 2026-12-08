@@ -40,7 +40,7 @@ export function TourTarget({
 
   if (!id) return <>{children}</>;
   return (
-    <View ref={ref} collapsable={false} style={style} onLayout={report}>
+    <View ref={ref} testID={`target-${id}`} collapsable={false} style={style} onLayout={report}>
       {children}
     </View>
   );

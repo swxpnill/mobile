@@ -16,7 +16,18 @@ import { collectColors, palette } from './palette';
 import { type GuideCtx, coachTitle, guideSetup, guideWrap, newBusinessOwner } from './guide-helpers';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: () => true };
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}) }));
+const mockBlur: (() => void)[] = [];
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({}),
+  useNavigation: () => ({
+    addListener: (e: string, cb: () => void) => {
+      if (e === 'blur') mockBlur.push(cb);
+      return () => undefined;
+    },
+    dispatch: jest.fn(),
+  }),
+}));
 // Every mounted target reports a place on screen (no native layout in jest).
 jest.mock('../src/onboarding/measure', () => ({
   measure: (_n: unknown, cb: (x: number, y: number, w: number, h: number) => void) => cb(20, 300, 372, 52),
@@ -131,6 +142,16 @@ describe('company guide', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
     expect(await screen.findByText('AIP added. Add its plants next.')).toBeOnTheScreen();
     expect((await companies()).map((c) => c.code)).toEqual(['AIP']);
+  });
+
+  it('ends the guide when another screen opens over the form (a notification link)', async () => {
+    await newBusinessOwner(ctx);
+    mockBlur.length = 0;
+    await guideWrap(ctx, <CompanyFormScreen id="new" guide="company" />);
+    await screen.findByText('Setup guide · 1 of 7 · Add company');
+    await act(async () => mockBlur.forEach((cb) => cb()));
+    expect(tourStore.getState().guide).toBeNull();
+    expect(screen.queryByTestId('coach-card')).toBeNull();
   });
 
   it('ends the guide when the guided form unmounts', async () => {

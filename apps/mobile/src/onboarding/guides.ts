@@ -124,7 +124,7 @@ export const GUIDES: Record<SetupStepKey, Guide> = {
     saveLabel: 'Create order',
     cards: [
       { id: 'customer', target: 'wizard.customer', tag: 'Customer', title: 'Who is buying', body: 'Pick the customer you added.' },
-      { id: 'broker', target: 'wizard.broker', tag: 'Broker', title: 'Through a broker?', body: 'Pick the broker if the deal came through one. If not, set Order type to Customer.' },
+      { id: 'broker', target: 'wizard.broker', tag: 'Broker', title: 'Through a broker?', body: 'Pick the broker and check the commission. No broker on this deal? Set Order type to Customer.' },
       { id: 'next1', target: 'wizard.continue', advanceWhen: 'wizard.addLine', tag: 'Continue', title: 'Then tap Continue', body: 'Next you add what they are buying.' },
       { id: 'addLine', target: 'wizard.addLine', advanceWhen: 'wizard.line', tag: 'Items', title: 'Add a line', body: 'Tap here, then pick the company, the product, the quantity and the rate.' },
       { id: 'line', target: 'wizard.line', tag: 'Line', title: 'Check the line', body: 'Tap a line to change it. Add more lines the same way.' },

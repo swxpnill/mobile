@@ -412,7 +412,7 @@ function PartiesStep({ s, update }: { s: WizardState; update: Update }) {
   }, [customer.data?.id, s.customerId]);
 
   const pickerRow = (kind: 'customer' | 'broker', name: string | undefined, detail: string | undefined) => (
-    <TourTarget id={kind === 'customer' ? 'wizard.customer' : 'wizard.broker'}>
+    <TourTarget id={kind === 'customer' ? 'wizard.customer' : undefined}>
     <Group>
       <Row onPress={() => setPick(kind)} accessibilityLabel={name ? `Change ${kind}: ${name}` : `Choose ${kind}`}>
         <View style={styles.fill}>
@@ -433,6 +433,8 @@ function PartiesStep({ s, update }: { s: WizardState; update: Update }) {
       <Text variant="title" accessibilityRole="header">
         Who is this order for?
       </Text>
+      {/* The guide's broker card lights all of this: an owner without a broker switches to Customer here. */}
+      <TourTarget id="wizard.broker" style={styles.guideArea}>
       <Text variant="caption" weight="medium">
         Order type
       </Text>
@@ -462,6 +464,7 @@ function PartiesStep({ s, update }: { s: WizardState; update: Update }) {
           />
         </>
       ) : null}
+      </TourTarget>
       {hasCustomer(s.type) && customer.data ? (
         <>
           <SectionLabel>Bill to</SectionLabel>
@@ -825,6 +828,8 @@ function ReviewStep({ s, update, preview: pv }: { s: WizardState; update: Update
 }
 
 const styles = StyleSheet.create({
+  /** A guide target around several rows keeps the screen's own spacing between them. */
+  guideArea: { gap: 18 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingTop: 8, minHeight: 52 },
   saveDraft: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },
   fill: { flex: 1, minWidth: 0 },

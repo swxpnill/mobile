@@ -1,6 +1,6 @@
 import { type SetupStepKey, SKIPPABLE_STEPS, type SkippableStep, can, companySchema, setupStatusSchema } from '@tonnage/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { z } from 'zod';
 import { api } from '../api/client';
@@ -38,6 +38,7 @@ export interface GuidedForm {
  */
 export function useGuidedForm(step: SetupStepKey, o: { requested: boolean; isNew: boolean }): GuidedForm {
   const router = useRouter();
+  const navigation = useNavigation();
   const qc = useQueryClient();
   const { data: me } = useMe();
   const skipStep = useSkipStep();
@@ -50,14 +51,15 @@ export function useGuidedForm(step: SetupStepKey, o: { requested: boolean; isNew
     if (allowed && userId && !tourStore.getState().guide) tourStore.getState().beginGuide(step, userId);
   }, [allowed, userId, step]);
 
-  useEffect(
-    () => () => {
-      if (tourStore.getState().guide?.step !== step) return;
-      tourStore.getState().endGuide();
-      setGuideHandlers(null);
-    },
-    [step],
-  );
+  // The guide belongs to this form on screen: it ends when the form goes away, and also when
+  // another screen opens over it (a tapped notification pushes one; the form stays mounted).
+  const endIfMine = useCallback(() => {
+    if (tourStore.getState().guide?.step !== step) return;
+    tourStore.getState().endGuide();
+    setGuideHandlers(null);
+  }, [step]);
+  useEffect(() => endIfMine, [endIfMine]);
+  useEffect(() => navigation.addListener('blur', endIfMine), [navigation, endIfMine]);
 
   /** Ends this guide and opens the next not-done step's guide, or Home. Throws if setup can't be read. */
   const continueToNext = useCallback(async (how: 'done' | 'skipped' = 'done') => {

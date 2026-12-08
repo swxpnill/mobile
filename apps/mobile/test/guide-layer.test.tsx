@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { SetupStepKey } from '@tonnage/shared';
 import { useState } from 'react';
-import { BackHandler, Dimensions, Pressable, StyleSheet, Text, TextInput } from 'react-native';
+import { BackHandler, Dimensions, Keyboard, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import { useSession } from '../src/auth/session';
 import { blockersAround } from '../src/onboarding/geometry';
 import { setGuideHandlers } from '../src/onboarding/guideHandlers';
@@ -18,6 +18,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: 
 jest.mock('../src/onboarding/measure', () => ({ measure: () => undefined }));
 
 let backHandlers: (() => boolean)[] = [];
+let keyboard: Record<string, (e: { endCoordinates: { height: number } }) => void> = {};
 let ctx: Ctx;
 const under = jest.fn();
 
@@ -60,6 +61,11 @@ beforeEach(async () => {
     backHandlers.push(h as () => boolean);
     return { remove: () => (backHandlers = backHandlers.filter((x) => x !== h)) };
   });
+  keyboard = {};
+  jest.spyOn(Keyboard, 'addListener').mockImplementation(((e: string, h: (e: { endCoordinates: { height: number } }) => void) => {
+    keyboard[e] = h;
+    return { remove: () => undefined };
+  }) as never);
   ctx = await setup();
   setGuideHandlers(null);
 });
@@ -147,6 +153,37 @@ describe('guide layer', () => {
     const card = GUIDES.firstOrder.cards[i]!;
     await act(() => tourStore.getState().guideGo(i, GUIDES.firstOrder.cards.length));
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    await place({ [card.advanceWhen!]: { x: 20, y: 400, w: 200, h: 44 } });
+    expect(tourStore.getState().guide?.index).toBe(i + 1);
+  });
+
+  it('the keyboard opening or closing makes every target measure again', async () => {
+    jest.useFakeTimers();
+    try {
+      await start();
+      const before = targetsStore.getState().tick;
+      await act(async () => keyboard.keyboardDidShow!({ endCoordinates: { height: 300 } }));
+      await act(async () => jest.advanceTimersByTimeAsync(200));
+      expect(targetsStore.getState().tick).toBeGreaterThan(before);
+      const shown = targetsStore.getState().tick;
+      await act(async () => keyboard.keyboardDidHide!({ endCoordinates: { height: 0 } }));
+      await act(async () => jest.advanceTimersByTimeAsync(200));
+      expect(targetsStore.getState().tick).toBeGreaterThan(shown);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('an advanceWhen target already on screen does not skip its card (Back stays put)', async () => {
+    await start();
+    await begin('firstOrder');
+    const i = GUIDES.firstOrder.cards.findIndex((c) => c.advanceWhen);
+    const card = GUIDES.firstOrder.cards[i]!;
+    await place({ [card.advanceWhen!]: { x: 20, y: 400, w: 200, h: 44 } });
+    await act(() => tourStore.getState().guideGo(i, GUIDES.firstOrder.cards.length));
+    expect(tourStore.getState().guide?.index).toBe(i);
+    // It goes away (page changed back) and comes again: now the card moves on.
+    await place({});
     await place({ [card.advanceWhen!]: { x: 20, y: 400, w: 200, h: 44 } });
     expect(tourStore.getState().guide?.index).toBe(i + 1);
   });

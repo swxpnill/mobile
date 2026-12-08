@@ -95,7 +95,9 @@ describe('empty states (screen 54)', () => {
     await newBusinessOwner();
     await doneBefore('firstOrder');
     await wrap(<OrdersScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Create first order' }));
+    // The setup status decides the link: wait until it is read (the Continue setup row shows).
+    expect(await screen.findByRole('button', { name: /^Continue setup · 6 of 7/ })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create first order' }));
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/order-form', params: { guide: 'firstOrder' } });
   });
 

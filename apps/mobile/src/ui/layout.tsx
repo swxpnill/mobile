@@ -65,7 +65,8 @@ export function Screen({
   useEffect(() => {
     if (!scroll) return undefined;
     return registerGuideScroll({
-      scrollBy: (dy) => scrollRef.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }),
+      // Not animated: the guide measures the field right after (and it respects Remove animations).
+      scrollBy: (dy) => scrollRef.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: false }),
       viewport: () => port.current,
     });
   }, [scroll]);

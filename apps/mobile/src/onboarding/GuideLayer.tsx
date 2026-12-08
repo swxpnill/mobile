@@ -46,9 +46,23 @@ export function GuideLayer() {
   const handlers = useGuideHandlers();
 
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboardH(e.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardH(0));
+    // The screen resizes for the keyboard (and Android scrolls the focused field), so every target
+    // measures again once that has settled.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const remeasure = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => targetsStore.getState().bump(), SETTLE_MS);
+    };
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardH(e.endCoordinates.height);
+      remeasure();
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardH(0);
+      remeasure();
+    });
     return () => {
+      clearTimeout(timer);
       show.remove();
       hide.remove();
     };
@@ -89,10 +103,13 @@ export function GuideLayer() {
     setTimeout(() => targetsStore.getState().bump(), SETTLE_MS);
   }, [guide, card, seen, frame, insets.top, keyboardH]);
 
-  // A card that waits for the next page moves on when that page's target appears.
+  // A card that waits for the next page moves on when that page's target appears, not when it was
+  // already there (Back onto the card must stay on it).
   useEffect(() => {
-    if (guide && advanceSeen) tourStore.getState().guideGo(guide.index + 1, count);
-  }, [guide, advanceSeen, count]);
+    if (!guide || !card?.advanceWhen) return;
+    if (!advanceSeen) tourStore.getState().armGuide();
+    else if (guide.armed) tourStore.getState().guideGo(guide.index + 1, count);
+  }, [guide, card, advanceSeen, count]);
 
   if (!guide || !def || !card) return null;
   const size = { w: frame.w, h: frame.h };

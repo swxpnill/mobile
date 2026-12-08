@@ -30,6 +30,7 @@ jest.mock('expo-router', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     useRouter: () => mockRouter,
+    useNavigation: () => ({ addListener: () => () => undefined, dispatch: jest.fn() }),
     Redirect: ({ href }: { href: string }) => <Text testID="redirect">{href}</Text>,
   };
 });

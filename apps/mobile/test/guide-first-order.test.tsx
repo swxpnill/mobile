@@ -76,6 +76,37 @@ describe('first order guide', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
+  it("the broker card's spotlight covers Order type and the broker, so an owner without a broker can switch to Customer", async () => {
+    await guideWrap(ctx, <WizardScreen guide="firstOrder" />);
+    await screen.findByText('Setup guide · 7 of 7 · Book your first order');
+    expect(cards.find((c) => c.id === 'broker')!.target).toBe('wizard.broker');
+    const area = screen.getByTestId('target-wizard.broker');
+    expect(within(area).getByRole('radio', { name: 'Customer' })).toBeOnTheScreen();
+    expect(within(area).getByRole('button', { name: 'Choose broker' })).toBeOnTheScreen();
+  });
+
+  it('Back from the line card stays on Add a line (it does not bounce forward)', async () => {
+    await guideWrap(ctx, <WizardScreen guide="firstOrder" />);
+    await screen.findByText('Setup guide · 7 of 7 · Book your first order');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Customer' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose customer' }));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Om Sai Steel Agency/ }));
+    await next();
+    await next();
+    await fireEvent.press(footer('Continue'));
+    await waitFor(() => expect(coachTitle()).toBe(titleOf('addLine')));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Direct rate' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose the company' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: /^Aarav Ispat/ }));
+    await fireEvent.press(await screen.findByRole('radio', { name: /^TMT Fe500D · 12 mm/ }));
+    await fireEvent.changeText(screen.getByLabelText('Quantity'), '10');
+    await fireEvent.changeText(screen.getByLabelText('Rate per MT'), '46000');
+    await fireEvent.press(screen.getByRole('button', { name: 'Add line' }));
+    await waitFor(() => expect(coachTitle()).toBe(titleOf('line')));
+    await fireEvent.press(within(screen.getByTestId('coach-card')).getByRole('button', { name: 'Back' }));
+    expect(coachTitle()).toBe(titleOf('addLine'));
+  });
+
   it('a resumed draft is not guided', async () => {
     await guideWrap(ctx, <WizardScreen draftId="019a4c00-0000-7000-8000-0000000000aa" guide="firstOrder" />);
     await waitFor(() => expect(screen.queryByText(/Setup guide/)).toBeNull());

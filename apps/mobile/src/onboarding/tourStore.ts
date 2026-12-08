@@ -11,6 +11,11 @@ export interface ActiveGuide {
   index: number;
   /** The person who started it; a guide never outlives them. */
   userId: string;
+  /**
+   * This card's `advanceWhen` target has been seen absent, so its appearing now means the next page
+   * opened. Kept here (not in the layer) because the layer unmounts while a sheet is open.
+   */
+  armed?: boolean;
 }
 
 export interface ActiveTour {
@@ -42,6 +47,8 @@ interface TourState {
   guideGo(index: number, count: number): void;
   /** Ends the guide; returns it so the caller knows which one ended. */
   endGuide(): ActiveGuide | null;
+  /** Records that the current card's `advanceWhen` target is absent. */
+  armGuide(): void;
   showTip(key: TargetId): void;
   hideTip(): void;
 }
@@ -68,7 +75,11 @@ export const tourStore = create<TourState>((set, get) => ({
   beginGuide: (step, userId) => set({ guide: { step, index: 0, userId }, tip: null }),
   guideGo(index, count) {
     const g = get().guide;
-    if (g) set({ guide: { ...g, index: Math.max(0, Math.min(index, count - 1)) } });
+    if (g) set({ guide: { step: g.step, userId: g.userId, index: Math.max(0, Math.min(index, count - 1)) } });
+  },
+  armGuide() {
+    const g = get().guide;
+    if (g && !g.armed) set({ guide: { ...g, armed: true } });
   },
   endGuide() {
     const g = get().guide;
