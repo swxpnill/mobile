@@ -21,7 +21,7 @@ export function memberships(state: MockState, personId: string): UserRec[] {
 export function invitationIsFor(u: UserRec, person: PersonRec): boolean {
   if (u.personId !== null) return false;
   if (u.email) return person.emailVerifiedAt !== null && person.email === u.email;
-  return u.mobile === person.mobile;
+  return u.mobile === person.mobile && !person.mobileUnproven; // an unproven mobile is never identity
 }
 
 /** Pending invitations to the person: active, not joined, not declined, not expired. */

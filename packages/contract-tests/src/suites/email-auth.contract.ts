@@ -28,6 +28,7 @@ import {
   newKey,
   parseExact,
   personSignIn,
+  personSignInByPhone,
   registerAndVerify,
   tokenFor,
   useTarget,
@@ -59,7 +60,7 @@ const post = (t: ContractTarget, path: string, body: unknown, token?: string) =>
   call(t, 'POST', path, { body, ...(token ? { token } : {}) });
 const registerReq = (t: ContractTarget, w: Who, deviceId = DEVICE_A) =>
   post(t, '/v1/auth/register', { ...w, deviceId });
-const verifyEmail = (t: ContractTarget, email: string, code = DEV_EMAIL_CODE, deviceId = DEVICE_A) =>
+const verifyEmail = (t: ContractTarget, email: string, code = DEV_EMAIL_CODE, deviceId: string = DEVICE_A) =>
   post(t, '/v1/auth/verify-email', { email, code, deviceId });
 const resend = (t: ContractTarget, email: string, deviceId = DEVICE_A) =>
   post(t, '/v1/auth/verify-email/resend', { email, deviceId });
@@ -486,6 +487,92 @@ export function register(factory: TargetFactory): void {
             'EMAIL_EXISTS',
           );
         }
+      });
+    });
+
+    describe('verify codes are bound to the phone that asked', () => {
+      it('verify-email from another phone is 401 CODE_INVALID and does not burn the owner attempts', async () => {
+        const t = target();
+        const w = who('mina.rao@x.example');
+        await registerReq(t, w, DEVICE_A);
+        for (let i = 0; i < 6; i += 1) expectError(await verifyEmail(t, w.email, DEV_EMAIL_CODE, DEVICE_B), 401, 'CODE_INVALID');
+        expectError(await verifyEmail(t, w.email, '000000', DEVICE_B), 401, 'CODE_INVALID');
+        expectOk(await verifyEmail(t, w.email, DEV_EMAIL_CODE, DEVICE_A), verifyResponseSchema);
+      });
+
+      it('an attacker re-registering a pending email cannot get the victim into an account with the attacker password', async () => {
+        const t = target();
+        const victim = who('nila.sen@x.example', { name: 'Nila Sen', password: PASSWORD });
+        const attacker = who('nila.sen@x.example', { name: 'Not Nila', password: NEW_PASSWORD });
+        await registerReq(t, victim, DEVICE_A);
+        t.clock.advance(MINUTE);
+        await registerReq(t, attacker, DEVICE_B);
+        // the code now mailed belongs to the attacker's phone
+        expectError(await verifyEmail(t, victim.email, DEV_EMAIL_CODE, DEVICE_A), 401, 'CODE_INVALID');
+        // the victim registers again on their phone and verifies there: only their password works
+        await registerReq(t, victim, DEVICE_A);
+        expectOk(await verifyEmail(t, victim.email, DEV_EMAIL_CODE, DEVICE_A), verifyResponseSchema);
+        expectError(await login(t, victim.email, attacker.password, DEVICE_B), 401, 'INVALID_CREDENTIALS');
+        expectOk(await login(t, victim.email, victim.password, DEVICE_A), verifyResponseSchema);
+      });
+
+      it('the attacker can verify their own registration on their own phone', async () => {
+        const t = target();
+        const w = who('omar.bhat@x.example');
+        await registerReq(t, w, DEVICE_A);
+        await registerReq(t, { ...w, password: NEW_PASSWORD }, DEVICE_B);
+        expectOk(await verifyEmail(t, w.email, DEV_EMAIL_CODE, DEVICE_B), verifyResponseSchema);
+      });
+
+      it('resend from another phone answers as for an unknown email and sends nothing', async () => {
+        const t = target();
+        const w = who('pia.das@x.example');
+        const unknown = 'nobody.here@x.example';
+        await registerReq(t, w, DEVICE_A);
+        t.clock.advance(30 * SECOND);
+        const sequence = async (email: string) => {
+          const out = [seen(await resend(t, email, DEVICE_B))];
+          out.push(seen(await resend(t, email, DEVICE_B)));
+          t.clock.advance(29 * SECOND);
+          out.push(seen(await resend(t, email, DEVICE_B)));
+          t.clock.advance(SECOND);
+          out.push(seen(await resend(t, email, DEVICE_B)));
+          return out;
+        };
+        const known = await sequence(w.email);
+        expect(known.map((r) => r.status)).toEqual([202, 429, 429, 202]);
+        expect(await sequence(unknown)).toEqual(known);
+        // nothing was rebound: the registering phone's code still works, the other phone's does not
+        expectError(await verifyEmail(t, w.email, DEV_EMAIL_CODE, DEVICE_B), 401, 'CODE_INVALID');
+        expectOk(await verifyEmail(t, w.email, DEV_EMAIL_CODE, DEVICE_A), verifyResponseSchema);
+      });
+    });
+
+    describe('mobile is never identity', () => {
+      const M = '9100000081';
+      const phoneInvite = (t: ContractTarget, owner: string) =>
+        invite(t, owner, { name: 'Phone Era', mobile: M, role: 'city_staff', plantIds: [] });
+
+      it('an email person registered with the invited mobile does not see or accept a phone-era invitation', async () => {
+        const t = target();
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const inv = expectOk(await phoneInvite(t, owner), userSchema, 201);
+        const squatter = await registerAndVerify(t, who('quinn.roy@x.example', { mobile: M }));
+        expect(squatter.session.invitations).toEqual([]);
+        expectError(await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: squatter.accessToken }), 404, 'NOT_FOUND');
+        // the real holder of the number, signing in by phone, is offered it
+        const real = await personSignInByPhone(t, `+91${M}`, DEVICE_B);
+        expect(real.session.invitations.map((i) => i.id)).toEqual([inv.id]);
+      });
+
+      it('phone sign-in with a mobile an email person registered with makes a different, email-less person', async () => {
+        const t = target();
+        const mine = await registerAndVerify(t, who('rita.jain@x.example', { mobile: M }));
+        const phone = await personSignInByPhone(t, `+91${M}`, DEVICE_B);
+        expect(phone.session.person.id).not.toBe(mine.session.person.id);
+        expect(phone.session.person.email ?? null).toBeNull();
+        const again = expectOk(await login(t, 'rita.jain@x.example', PASSWORD), verifyResponseSchema);
+        expect(again.session.person).toMatchObject({ id: mine.session.person.id, email: 'rita.jain@x.example', name: 'Asha Verma' });
       });
     });
   });

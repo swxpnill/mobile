@@ -33,9 +33,11 @@ export const meRoutes: RouteDef[] = [
       const { person } = ctx.person;
       const at = toIso(ctx.now);
       person.mobile = ctx.body.mobile;
+      person.mobileUnproven = true;
       for (const u of ctx.state.users) {
         if (u.personId === person.id) {
           u.mobile = ctx.body.mobile;
+          u.version += 1;
           u.updatedAt = at;
         }
       }

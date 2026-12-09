@@ -29,7 +29,7 @@ import { errorMessage } from './errors.ts';
 import type { EmailCodeRec } from './email-codes.ts';
 import type { SentEmail } from './email-outbox.ts';
 import type { LoginThrottleRec } from './login-throttle.ts';
-import { hashOnce } from './password.ts';
+import { dummyHash, hashOnce } from './password.ts';
 
 /**
  * Bump when the shape of `MockState` changes; older snapshots are discarded for the seed, except
@@ -124,6 +124,11 @@ export interface PersonRec {
   emailVerifiedAt: string | null;
   passwordHash: string | null;
   passwordChangedAt: string | null;
+  /**
+   * The mobile was typed by the person (register, profile) and never proven, so it is never identity:
+   * phone OTP and phone-era invitations skip this person (TON-65, removed with phone OTP in Task 14).
+   */
+  mobileUnproven?: boolean;
   createdAt: string;
 }
 /** A linked sign-in provider (Google, PR 3); unused until then. */
@@ -558,6 +563,7 @@ export function seedState(clock: Clock, fixtures: SeedFixtures = { world: SAMPLE
   const now = toIso(clock.now());
   const w = fixtures.world;
   const tenantId = w.tenant.id;
+  dummyHash(); // warm the unknown-email login hash beside the dev password's, so the first such login is not slower
   const s = emptyState();
   s.tenants.push({
     id: tenantId,
@@ -643,7 +649,7 @@ export function ensurePerson(
   now: string,
   account?: { email: string; verified: boolean; passwordHash: string | null },
 ): PersonRec {
-  const found = s.people.find((p) => p.mobile === mobile);
+  const found = s.people.find((p) => p.mobile === mobile && !p.mobileUnproven);
   if (found) return found;
   const rec: PersonRec = {
     id: v7(),

@@ -24,6 +24,8 @@ export interface EmailCodeRec {
   attempts: number;
   usedAt: string | null;
   sentAt: string;
+  /** Verify codes: the phone whose request caused the send (register, or a right-password login); only it may use the code. */
+  deviceId: string | null;
 }
 
 const enc = new TextEncoder();
@@ -54,7 +56,13 @@ export function markSendWindow(state: MockState, email: string, purpose: CodePur
 }
 
 /** Issues a code for (email, purpose), replacing any live one, and "emails" it. */
-export function issueCode(state: MockState, email: string, purpose: CodePurpose, now: number): void {
+export function issueCode(
+  state: MockState,
+  email: string,
+  purpose: CodePurpose,
+  now: number,
+  deviceId: string | null = null,
+): void {
   state.emailCodes = state.emailCodes.filter((c) => !(c.email === email && c.purpose === purpose));
   state.emailCodes.push({
     email,
@@ -64,9 +72,15 @@ export function issueCode(state: MockState, email: string, purpose: CodePurpose,
     attempts: 0,
     usedAt: null,
     sentAt: toIso(now),
+    deviceId,
   });
   markSendWindow(state, email, purpose, now);
   sendEmail(state, email, purpose, now, DEV_EMAIL_CODE);
+}
+
+/** The live verify code's phone, or undefined when there is none (an unused code, expired or not). */
+export function verifyCodeDevice(state: MockState, email: string): string | null | undefined {
+  return state.emailCodes.find((c) => c.email === email && c.purpose === 'verify' && c.usedAt === null)?.deviceId;
 }
 
 /** Drops every code for the email (after a reset: the email is proven and nothing old may work). */
@@ -77,7 +91,8 @@ export function dropCodes(state: MockState, email: string): void {
 /**
  * Checks a submitted code without using it up. No live code is 401 `CODE_INVALID` (the same for an
  * email with no account); five wrong tries lock the code (429 `CODE_LOCKED`, the right one is then
- * refused too); expiry is half-open (expired at exactly 10:00). Call `consumeCode` once the
+ * refused too); a verify code used from another phone is 401 `CODE_INVALID` without counting (a stranger
+ * cannot burn the owner's tries); expiry is half-open (expired at exactly 10:00). Call `consumeCode` once the
  * caller's other checks pass, so a refusal that is not the code's fault does not burn it.
  */
 export function checkCode(
@@ -86,9 +101,11 @@ export function checkCode(
   purpose: CodePurpose,
   code: string,
   now: number,
+  deviceId: string | null = null,
 ): EmailCodeRec {
   const rec = state.emailCodes.find((c) => c.email === email && c.purpose === purpose && c.usedAt === null);
   if (!rec) throw new ApiError(401, 'CODE_INVALID');
+  if (purpose === 'verify' && rec.deviceId !== deviceId) throw new ApiError(401, 'CODE_INVALID');
   if (rec.attempts >= MAX_CODE_ATTEMPTS) throw new ApiError(429, 'CODE_LOCKED');
   if (now >= fromIso(rec.expiresAt)) throw new ApiError(401, 'CODE_EXPIRED');
   if (!timingSafeEqualStrings(hashCode(state, email, purpose, code), rec.codeHash)) {

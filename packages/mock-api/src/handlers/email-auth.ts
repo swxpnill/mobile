@@ -23,6 +23,7 @@ import {
   inSendWindow,
   issueCode,
   markSendWindow,
+  verifyCodeDevice,
   windowLeftSeconds,
 } from '../email-codes.ts';
 import { sendEmail } from '../email-outbox.ts';
@@ -61,13 +62,21 @@ export const emailAuthRoutes: RouteDef[] = [
           emailVerifiedAt: null,
           passwordHash,
           passwordChangedAt: at,
+          mobileUnproven: true,
           createdAt: at,
         });
-        issueCode(state, email, 'verify', now);
+        issueCode(state, email, 'verify', now, body.deviceId);
       } else if (person.emailVerifiedAt === null) {
         // An unproven account belongs to whoever proves the email: replace it (pre-hijack defence).
-        Object.assign(person, { name: body.name, mobile: body.mobile, passwordHash, passwordChangedAt: at });
-        issueCode(state, email, 'verify', now);
+        Object.assign(person, {
+          name: body.name,
+          mobile: body.mobile,
+          mobileUnproven: true,
+          passwordHash,
+          passwordChangedAt: at,
+        });
+        // Bound to this phone: a code mailed because of this registration works only here.
+        issueCode(state, email, 'verify', now, body.deviceId);
       } else {
         if (!inSendWindow(state, email, 'verify', now)) sendEmail(state, email, 'exists', now);
         markSendWindow(state, email, 'verify', now);
@@ -80,7 +89,7 @@ export const emailAuthRoutes: RouteDef[] = [
     public: true,
     body: verifyEmailBodySchema,
     async handler({ body, state, now }) {
-      const rec = checkCode(state, body.email, 'verify', body.code, now);
+      const rec = checkCode(state, body.email, 'verify', body.code, now, body.deviceId);
       const person = personByEmail(state, body.email);
       if (!person) throw new ApiError(401, 'CODE_INVALID');
       consumeCode(rec, now);
@@ -100,8 +109,11 @@ export const emailAuthRoutes: RouteDef[] = [
         });
       }
       const person = personByEmail(state, email);
-      if (person && person.emailVerifiedAt === null) issueCode(state, email, 'verify', now);
-      else markSendWindow(state, email, 'verify', now);
+      // Only the phone that caused the pending code may ask for another; any other is answered as for an unknown email.
+      const owner = verifyCodeDevice(state, email);
+      if (person && person.emailVerifiedAt === null && (owner === undefined || owner === body.deviceId)) {
+        issueCode(state, email, 'verify', now, body.deviceId);
+      } else markSendWindow(state, email, 'verify', now);
       return accepted();
     },
   }),
@@ -120,7 +132,7 @@ export const emailAuthRoutes: RouteDef[] = [
       clearLoginThrottle(state, email);
       if (person.emailVerifiedAt === null) {
         // Only after the password matched, so this reveals nothing to a guesser.
-        if (!inSendWindow(state, email, 'verify', now)) issueCode(state, email, 'verify', now);
+        if (!inSendWindow(state, email, 'verify', now)) issueCode(state, email, 'verify', now, body.deviceId);
         throw new ApiError(403, 'EMAIL_UNVERIFIED');
       }
       return { body: signInPhone(state, person, body.deviceId, body.deviceName ?? null, now) };
