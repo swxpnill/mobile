@@ -8,7 +8,7 @@ import {
 } from '@tonnage/shared';
 import { fromIso, toIso } from '../clock.ts';
 import { ApiError, notFound, unauthenticated } from '../errors.ts';
-import { memberships, sessionOf } from '../people.ts';
+import { invitationIsFor, memberships, sessionOf } from '../people.ts';
 import { type HandlerCtx, route, type RouteDef } from '../router.ts';
 import { type PersonAuth, issueTenantAccess } from '../sessions.ts';
 import type { UserRec } from '../store.ts';
@@ -19,9 +19,9 @@ function personOf(ctx: HandlerCtx<unknown, unknown>): PersonAuth {
   return ctx.person;
 }
 
-/** The invitation `id` if it is to this person's number and still open to them; 404 otherwise. */
+/** The invitation `id` if it is to this person (their verified email; phone-era rows by mobile) and still open; 404 otherwise. */
 function invitationFor(ctx: HandlerCtx<unknown, unknown>, p: PersonAuth): UserRec {
-  const u = ctx.state.users.find((x) => x.id === ctx.params.id && x.mobile === p.person.mobile && x.personId === null);
+  const u = ctx.state.users.find((x) => x.id === ctx.params.id && invitationIsFor(x, p.person));
   const status = u ? membershipStatus(u, ctx.now) : null;
   if (!u || (status !== 'invited' && status !== 'expired')) throw notFound();
   if (status === 'expired') throw new ApiError(422, 'INVITATION_EXPIRED');
@@ -86,6 +86,7 @@ export const sessionRoutes: RouteDef[] = [
         tenantId,
         name: body.personName,
         mobile: p.person.mobile,
+        email: p.person.email,
         role: 'owner',
         plantIds: [],
         active: true,
@@ -115,6 +116,7 @@ export const sessionRoutes: RouteDef[] = [
       const u = invitationFor(ctx, p);
       const at = toIso(ctx.now);
       u.personId = p.person.id;
+      u.mobile = p.person.mobile; // the contact number comes from the person's profile
       u.joinedAt = at;
       u.version += 1;
       u.updatedAt = at;

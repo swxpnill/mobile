@@ -218,6 +218,9 @@ importers:
 
   packages/mock-api:
     dependencies:
+      '@noble/hashes':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@tonnage/shared':
         specifier: workspace:*
         version: link:../shared

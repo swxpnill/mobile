@@ -48,7 +48,7 @@ function respond(
 
 export function errorResponse(e: unknown): TransportResponse {
   const err = e instanceof ApiError ? e : new ApiError(500, 'INTERNAL');
-  return respond(err.status, err.toBody());
+  return respond(err.status, err.toBody(), err.headers);
 }
 
 const is2xx = (s: number) => s >= 200 && s < 300;

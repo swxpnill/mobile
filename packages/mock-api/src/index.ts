@@ -9,6 +9,7 @@ import {
 } from './controls.ts';
 import { type MockFixtures, createFixtures } from './fixtures.ts';
 import { authRoutes } from './handlers/auth.ts';
+import { emailAuthRoutes } from './handlers/email-auth.ts';
 import { companyRoutes } from './handlers/companies.ts';
 import { meRoutes } from './handlers/me.ts';
 import { sessionRoutes } from './handlers/session.ts';
@@ -61,6 +62,8 @@ export type { MockFixtures } from './fixtures.ts';
 export type { AddTruckInput } from './trucks.ts';
 export { type StorageAdapter, createMemoryStorage } from './store.ts';
 export { DEV_OTP_CODE } from './handlers/auth.ts';
+export { DEV_EMAIL_CODE } from './email-codes.ts';
+export type { SentEmail, EmailKind } from './email-outbox.ts';
 
 export interface MockApi {
   transport: Transport;
@@ -85,6 +88,7 @@ export interface CreateMockApiOptions {
 
 export const ALL_ROUTES = [
   ...authRoutes,
+  ...emailAuthRoutes,
   ...meRoutes,
   ...sessionRoutes,
   ...deviceRoutes,

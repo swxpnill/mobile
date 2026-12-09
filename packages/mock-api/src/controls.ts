@@ -1,6 +1,7 @@
 import {
   NetworkError,
   ROLES,
+  normalizeEmail,
   type ErrorCode,
   type PushMessage,
   type Role,
@@ -12,6 +13,7 @@ import {
 import { dropDevice } from './notifications.ts';
 import { type AddTruckInput, addTruck } from './trucks.ts';
 import { type Clock, toIso } from './clock.ts';
+import { type SentEmail, lastEmail } from './email-outbox.ts';
 import { errorBody } from './errors.ts';
 import type { PushBus } from './notifications.ts';
 import { isJoinedActive, issueTokens } from './sessions.ts';
@@ -65,6 +67,8 @@ export interface MockControls {
    * token included: the phone keeps only those addressed to its own token. Returns unsubscribe.
    */
   onPush(listener: (m: PushMessage) => void): () => void;
+  /** The newest email the mock "sent" to this address (verify or reset code), for Demo tools; null when none. */
+  lastEmail(to: string): SentEmail | null;
   /** Record counts, for demo screens and tests. */
   stats(): Promise<{ orders: number; trucks: number; parties: number; products: number }>;
 }
@@ -167,6 +171,7 @@ export function createControls(deps: {
         store.schedulePersist();
         return { truckId };
       }),
+    lastEmail: (to) => lastEmail(store.state, normalizeEmail(to)),
     stats: () =>
       enqueue(async () => {
         const s = store.state;
