@@ -1,5 +1,5 @@
 import { inviteUserBodySchema, updateUserBodySchema, userSchema } from '@tonnage/shared';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -49,22 +49,38 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       handler: async ({ tx, user, body, now }) => {
         const plantIds = await checkPlants(tx, user.tenantId, body.role, body.plantIds);
         const at = new Date(now);
-        // (tenant, mobile) is no longer unique in the database (two memberships may share a mobile), so
-        // two invites of one number are ordered here: the second waits, then finds the first.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`invite:${user.tenantId}:${body.mobile}`}, 0))`);
+        // TON-65 (the mock's rule): with an email, the business already holds that person when a row has
+        // the email or a member's account does; without one (phone-era, removed in Task 14) the mobile
+        // decides. Neither is unique in the database for every case (memberships may share a mobile, a
+        // member's account email lives on the person), so two invites of one address are ordered here:
+        // the second waits, then finds the first.
+        const lockKey = body.email ? `invite-email:${user.tenantId}:${body.email}` : `invite:${user.tenantId}:${body.mobile}`;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+        const sameAddress = body.email
+          ? or(
+              sql`lower(${users.email}) = ${body.email}`,
+              sql`${users.personId} is not null and exists (select 1 from auth_person(${users.personId}, false) p where lower(p.email) = ${body.email})`,
+            )
+          : eq(users.mobile, body.mobile);
         const [existing] = await tx
           .select()
           .from(users)
-          .where(and(eq(users.tenantId, user.tenantId), eq(users.mobile, body.mobile)))
+          .where(and(eq(users.tenantId, user.tenantId), sameAddress))
+          .orderBy(asc(users.createdAt), asc(users.id))
+          .limit(1)
           .for('no key update');
         if (existing) {
           // A declined or expired invitation is sent again; anything else is a person already here.
           const status = userStatus(existing, now);
-          if (status !== 'declined' && status !== 'expired') throw new AppError(409, 'MOBILE_EXISTS');
+          if (status !== 'declined' && status !== 'expired') {
+            throw new AppError(409, body.email ? 'EMAIL_EXISTS' : 'MOBILE_EXISTS');
+          }
           const [again] = await tx
             .update(users)
             .set({
               name: body.name,
+              mobile: body.mobile,
+              email: body.email ?? existing.email,
               role: body.role,
               invitedAt: at,
               declinedAt: null,
@@ -79,24 +95,22 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
           await logActivity(tx, user, now, { entityType: 'user', entityId: again.id, action: 'user.invited' });
           return { status: 200, body: toUser(again, plantIds, now) };
         }
-        const row = await (async () => {
-          const [inserted] = await tx
-            .insert(users)
-            .values({
-              id: uuidv7(),
-              tenantId: user.tenantId,
-              name: body.name,
-              mobile: body.mobile,
-              role: body.role,
-              invitedAt: at,
-              invitedBy: user.id,
-              createdAt: at,
-              updatedAt: at,
-            })
-            .returning();
-          if (!inserted) throw new Error('user insert returned no row');
-          return inserted;
-        })();
+        const [row] = await tx
+          .insert(users)
+          .values({
+            id: uuidv7(),
+            tenantId: user.tenantId,
+            name: body.name,
+            mobile: body.mobile,
+            email: body.email ?? null,
+            role: body.role,
+            invitedAt: at,
+            invitedBy: user.id,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning();
+        if (!row) throw new Error('user insert returned no row');
         await setUserPlants(tx, user.tenantId, row.id, plantIds, now);
         await logActivity(tx, user, now, { entityType: 'user', entityId: row.id, action: 'user.invited' });
         return { status: 201, body: toUser(row, plantIds, now) };

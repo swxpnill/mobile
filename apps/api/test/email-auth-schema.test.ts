@@ -47,12 +47,13 @@ describe('email auth data (migration 0013)', () => {
     expect(await createPasswordHasher().verify(rows[0].password_hash, DEV_PASSWORD)).toBe(true);
   });
 
-  it('seeds an email and membership email for every sample person', async () => {
+  it('seeds an email and membership email for every joined sample person', async () => {
     const { rows } = await owner.query<{ email: string }>(`select email from people order by email`);
     const joined = SAMPLE_WORLD.users.filter((u) => u.status !== 'invited').map((u) => u.email).sort();
     expect(rows.map((r) => r.email)).toEqual(joined);
+    // The seeded invitation (Dinesh) is phone-era, as in the mock: no email, matched by mobile.
     const u = await owner.query(`select count(*)::int as n from users where email is not null`);
-    expect(u.rows[0].n).toBe(SAMPLE_WORLD.users.length);
+    expect(u.rows[0].n).toBe(joined.length);
   });
 
   it('seeding twice keeps one person per email and refuses production', async () => {

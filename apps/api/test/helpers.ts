@@ -12,6 +12,7 @@ import { createTokens } from '../src/auth/tokens.ts';
 import { loadEnv, type Env } from '../src/env.ts';
 import type { OtpProvider } from '../src/auth/otp-provider.ts';
 import { buildApp } from '../src/server.ts';
+import type { EmailSender } from '../src/services/email/sender.ts';
 
 /** 2026-11-03T04:30:00Z, the instant the contract examples use. */
 export const TEST_NOW = Date.parse('2026-11-03T04:30:00.000Z');
@@ -44,7 +45,13 @@ export interface TestApp {
 const open: TestApp[] = [];
 
 export async function buildTestApp(
-  opts: { clock?: Clock; env?: NodeJS.ProcessEnv; otp?: OtpProvider; logStream?: DestinationStream } = {},
+  opts: {
+    clock?: Clock;
+    env?: NodeJS.ProcessEnv;
+    otp?: OtpProvider;
+    logStream?: DestinationStream;
+    email?: EmailSender;
+  } = {},
 ): Promise<TestApp> {
   const clock = opts.clock ?? createFakeClock(TEST_NOW);
   const runtime = createDb(inject('appDatabaseUrl'));
@@ -55,6 +62,7 @@ export async function buildTestApp(
     clock,
     ...(opts.otp ? { otp: opts.otp } : {}),
     ...(opts.logStream ? { logStream: opts.logStream } : {}),
+    ...(opts.email ? { email: opts.email } : {}),
   });
   const testApp: TestApp = {
     app,

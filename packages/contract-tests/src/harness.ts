@@ -24,11 +24,11 @@ export interface ContractFixtures {
    * A second tenant: one owner (a joined member who has not signed in yet), one company `TNT`, one plant. `ownerMobile` is
    * normalised (`+91…`), not used by `SAMPLE_WORLD`, and unique across calls until `reset()`. `ownerEmail` is
    * `owner-<n>@tenant.example`, unique across calls until `reset()`; the owner's email is verified and the password
-   * is `DEV_PASSWORD`. (Optional in the type only until the mock and the API return it; read it with `ownerEmailOf`.)
+   * is `DEV_PASSWORD`.
    */
   createTenant(
     name: string,
-  ): Promise<{ tenantId: string; ownerMobile: string; ownerEmail?: string; companyId: string; plantId: string }>;
+  ): Promise<{ tenantId: string; ownerMobile: string; ownerEmail: string; companyId: string; plantId: string }>;
   /**
    * A truck in any state on an existing sub-order, until F3 adds the real assign/weigh flow.
    * Weighed (awaiting approval) and dispatched trucks carry net allocations, which may include a
@@ -190,8 +190,7 @@ export function expectError(res: TransportResponse, status: number, code: ErrorC
 }
 
 /** The sign-in email of a `createTenant` owner. */
-export function ownerEmailOf(tenant: { ownerEmail?: string }): string {
-  if (!tenant.ownerEmail) throw new Error('fixtures.createTenant returned no ownerEmail');
+export function ownerEmailOf(tenant: { ownerEmail: string }): string {
   return tenant.ownerEmail;
 }
 

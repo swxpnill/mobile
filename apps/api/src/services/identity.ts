@@ -109,6 +109,7 @@ export async function createTenant(
         tenantId,
         name: body.personName,
         mobile: locked.mobile,
+        email: locked.email,
         role: 'owner',
         active: true,
         invitedAt: at,

@@ -387,6 +387,22 @@ $$;
 revoke all on function public.auth_set_password(uuid, text, timestamptz) from public;
 grant execute on function public.auth_set_password(uuid, text, timestamptz) to tonnage_app;
 
+-- A login re-hashes a password stored at an older Argon2 cost: compare-and-set (only while the stored
+-- hash is still p_old, so a reset or change committed meanwhile wins), and password_changed_at is kept
+-- (the password itself did not change). True when the row was updated.
+drop function if exists public.auth_rehash_password(uuid, text, text);
+create function public.auth_rehash_password(p_person uuid, p_old text, p_new text)
+returns boolean
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  update public.people set password_hash = p_new where id = p_person and password_hash = p_old;
+  return found;
+end
+$$;
+revoke all on function public.auth_rehash_password(uuid, text, text) from public;
+grant execute on function public.auth_rehash_password(uuid, text, text) to tonnage_app;
+
 -- The email is proven (a code, or Google): keeps the first time.
 drop function if exists public.auth_mark_verified(uuid, timestamptz);
 create function public.auth_mark_verified(p_person uuid, p_now timestamptz)

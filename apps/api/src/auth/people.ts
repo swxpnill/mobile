@@ -17,6 +17,15 @@ export interface PersonRow {
   id: string;
   mobile: string;
   name: string | null;
+  /** The sign-in email (lower case); null for a phone-era person. */
+  email: string | null;
+}
+
+/** A person found by email at sign-in: also whether the email is proven, and the password hash. */
+export interface EmailPersonRow extends PersonRow {
+  email: string;
+  verified: boolean;
+  passwordHash: string | null;
 }
 
 type Runner = Db | Tx;
@@ -28,7 +37,9 @@ export async function ensurePerson(db: Runner, id: string, mobile: string, now: 
   );
   const row = res.rows[0];
   if (!row) throw new Error('auth_ensure_person returned no row');
-  return { id: row.id, mobile: row.mobile, name: row.name };
+  // A seeded person has an email as well as the proven mobile: the session shows it.
+  const full = await personById(db, row.id);
+  return full ?? { id: row.id, mobile: row.mobile, name: row.name, email: null };
 }
 
 /**
@@ -37,10 +48,41 @@ export async function ensurePerson(db: Runner, id: string, mobile: string, now: 
  */
 export async function personById(db: Runner, id: string, lock = false): Promise<PersonRow | null> {
   const res = await db.execute<PersonRow & Record<string, unknown>>(
-    sql`select id, mobile, name from auth_person(${id}, ${lock})`,
+    sql`select id, mobile, name, email from auth_person(${id}, ${lock})`,
   );
   const row = res.rows[0];
-  return row ? { id: row.id, mobile: row.mobile, name: row.name } : null;
+  return row ? { id: row.id, mobile: row.mobile, name: row.name, email: row.email } : null;
+}
+
+/**
+ * The person with this (normalised) email, or null. With `lock`, holds the person's row lock (the
+ * same lock as `personById`). The only reader of the password hash besides `personPasswordHash`.
+ */
+export async function personByEmail(db: Runner, email: string, lock = false): Promise<EmailPersonRow | null> {
+  const res = await db.execute<{
+    id: string;
+    mobile: string;
+    name: string | null;
+    email: string;
+    email_verified_at: Date | null;
+    password_hash: string | null;
+  }>(sql`select id, mobile, name, email, email_verified_at, password_hash from auth_person_by_email(${email}, ${lock})`);
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    mobile: row.mobile,
+    name: row.name,
+    email: row.email,
+    verified: row.email_verified_at !== null,
+    passwordHash: row.password_hash,
+  };
+}
+
+/** The person's stored password hash, or null when they have none (phone-era, or Google only). */
+export async function personPasswordHash(db: Runner, personId: string): Promise<string | null> {
+  const res = await db.execute<{ h: string | null }>(sql`select auth_person_password(${personId}) as h`);
+  return res.rows[0]?.h ?? null;
 }
 
 export async function setPersonName(db: Runner, id: string, name: string, now: number): Promise<void> {
@@ -193,5 +235,7 @@ export async function loadSession(db: Runner, person: PersonRow, now: number): P
   const invitations = (await pendingInvitations(db, person.id, now)).sort((a, b) =>
     b.invitedAt.localeCompare(a.invitedAt),
   );
-  return { person: { id: person.id, mobile: person.mobile, name: person.name }, tenants, invitations };
+  // `email` is left out (not null) for a person who has none, as the mock does.
+  const shown = { id: person.id, mobile: person.mobile, ...(person.email ? { email: person.email } : {}), name: person.name };
+  return { person: shown, tenants, invitations };
 }

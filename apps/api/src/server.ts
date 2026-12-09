@@ -4,6 +4,9 @@ import type { DestinationStream } from 'pino';
 import { v7 as uuidv7 } from 'uuid';
 import { DevOtpProvider, type OtpProvider } from './auth/otp-provider.ts';
 import { createOtpService } from './auth/otp.service.ts';
+import { createEmailCodeService } from './auth/email-code.service.ts';
+import { createLoginService } from './auth/login.service.ts';
+import { createPasswordHasher, dummyHash, needsRehash } from './auth/password.ts';
 import { createTokens } from './auth/tokens.ts';
 import type { Clock } from './clock.ts';
 import { configureTimeouts, type Db } from './db/client.ts';
@@ -12,6 +15,8 @@ import { registerBodyParsers } from './http/body-parser.ts';
 import { registerErrorHandling, zodValidatorCompiler } from './http/errors.ts';
 import { registerPipeline } from './http/route.ts';
 import { authRoutes } from './routes/auth.ts';
+import { emailAuthRoutes } from './routes/emailAuth.ts';
+import { createEmailSender, type EmailSender } from './services/email/sender.ts';
 import { companyRoutes } from './routes/companies.ts';
 import { meRoutes } from './routes/me.ts';
 import { draftRoutes } from './routes/drafts.ts';
@@ -40,6 +45,8 @@ export interface AppDeps {
   db: Db;
   clock: Clock;
   otp?: OtpProvider;
+  /** Where sign-in emails go (tests capture them); defaults to `EMAIL_PROVIDER`'s sender. */
+  email?: EmailSender;
   /** Where log lines go (tests capture them); defaults to stdout. */
   logStream?: DestinationStream;
 }
@@ -112,6 +119,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     tokens,
   });
 
+  const login = createLoginService({
+    db: deps.db,
+    tokens,
+    hasher: createPasswordHasher(),
+    dummyHash,
+    needsRehash,
+    codes: createEmailCodeService({ env }),
+    email: deps.email ?? createEmailSender(env, app.log),
+  });
+
   await app.register(metaRoutes({ env }), { prefix: '/v1' });
   await app.register(companyRoutes, { prefix: '/v1' });
   await app.register(plantRoutes, { prefix: '/v1' });
@@ -137,5 +154,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(authRoutes({ env, otp, tokens }), {
     prefix: '/v1/auth',
   });
+  await app.register(emailAuthRoutes({ env, login }), { prefix: '/v1/auth' });
   return app;
 }

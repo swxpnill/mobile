@@ -52,6 +52,8 @@ export interface PersonAuth {
   id: string;
   mobile: string;
   name: string | null;
+  /** The sign-in email; null for a phone-era person. */
+  email: string | null;
   deviceId: string;
 }
 
@@ -80,6 +82,12 @@ export interface PublicRouteCtx<B, Q> {
   log: FastifyBaseLogger;
 }
 
+/** A per-IP limit (`@fastify/rate-limit`, keyed by `req.ip`); applies only where the plugin is registered. */
+export interface IpRateLimit {
+  max: number;
+  timeWindow: number;
+}
+
 interface CommonConfig<B, Q> {
   body?: ZodType<B>;
   query?: ZodType<Q>;
@@ -89,6 +97,8 @@ interface CommonConfig<B, Q> {
 
 export interface PublicRouteConfig<B, Q> extends CommonConfig<B, Q> {
   public: true;
+  /** Per-IP limit, honoured when the enclosing plugin registered `@fastify/rate-limit` (RATE_LIMIT=on). */
+  rateLimit?: IpRateLimit;
   person?: never;
   action?: never;
   idempotent?: never;
@@ -318,7 +328,9 @@ export function defineRoute<B = unknown, Q = Record<string, string>>(
     app.route({
       method,
       url,
-      config: routeConfig,
+      config: c.rateLimit
+        ? { ...routeConfig, rateLimit: { max: c.rateLimit.max, timeWindow: c.rateLimit.timeWindow, keyGenerator: (req: FastifyRequest) => req.ip } }
+        : routeConfig,
       ...(schema ? { schema } : {}),
       handler: async (req, reply) => {
         const result = await c.handler({

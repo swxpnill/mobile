@@ -25,6 +25,7 @@ export function toUser(u: UserRow, plantIds: readonly string[], now: number): Us
   return {
     id: u.id,
     name: u.name,
+    email: u.email,
     mobile: u.mobile,
     role: u.role,
     plantIds: [...plantIds],

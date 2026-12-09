@@ -81,7 +81,8 @@ async function seedCredentials(tx: Tx, now: Date, hash: string): Promise<void> {
       .update(people)
       .set({ email: u.email, emailVerifiedAt: now, passwordHash: hash, passwordChangedAt: now, updatedAt: now })
       .where(and(eq(people.mobile, u.mobile), eq(people.mobileUnproven, false)));
-    await tx.update(users).set({ email: u.email }).where(eq(users.id, u.id));
+    // The seeded invitation is phone-era (no email), so it still matches by mobile, as in the mock.
+    if (u.status !== 'invited') await tx.update(users).set({ email: u.email }).where(eq(users.id, u.id));
   }
 }
 
