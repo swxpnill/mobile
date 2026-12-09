@@ -106,8 +106,9 @@ then mailed to the victim would sign the victim into an account the attacker kno
 person who registers on one phone must verify on that phone (or register again on the other).
 
 **A mobile is never identity (PR 1, until phone OTP is removed).** Register and `PATCH /v1/me/person` set a mobile
-nobody has proven, so mobile matching applies only among phone-era people (email null): phone OTP finds or creates
-only a person without an email, and a phone-era invitation (no email) is offered only to a person without an email.
+nobody has proven, so such a person is marked `mobile_unproven`; phone OTP and the mobile branch of invitation
+matching (offer and accept) skip marked people (phone OTP then creates a separate phone-only person). Seeded people's
+mobiles count as proven. The flag and the mobile branch are removed with phone OTP (Task 14).
 
 Rate limits (429 `RATE_LIMITED` + `Retry-After`): register and forgot per email 3/h, per device 10/h, per IP 20/h;
 login per IP 50/h; code checks 5 per code. Per-IP limits are API-only (`trustProxy` on; the mock has no IP), so
