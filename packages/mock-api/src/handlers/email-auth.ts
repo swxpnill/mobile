@@ -22,7 +22,9 @@ import {
   dropCodes,
   inSendWindow,
   issueCode,
+  issueDecoyCode,
   markSendWindow,
+  refuseAsWrong,
   verifyCodeDevice,
   windowLeftSeconds,
 } from '../email-codes.ts';
@@ -79,7 +81,8 @@ export const emailAuthRoutes: RouteDef[] = [
         issueCode(state, email, 'verify', now, body.deviceId);
       } else {
         if (!inSendWindow(state, email, 'verify', now)) sendEmail(state, email, 'exists', now);
-        markSendWindow(state, email, 'verify', now);
+        // A decoy where a new or pending email gets a real code, so wrong-code answers reveal nothing.
+        issueDecoyCode(state, email, 'verify', now, body.deviceId);
       }
       return { status: 201, body: { resendAfterSeconds: RESEND_AFTER_SECONDS } };
     },
@@ -91,9 +94,10 @@ export const emailAuthRoutes: RouteDef[] = [
     async handler({ body, state, now }) {
       const rec = checkCode(state, body.email, 'verify', body.code, now, body.deviceId);
       const person = personByEmail(state, body.email);
-      if (!person) throw new ApiError(401, 'CODE_INVALID');
+      // A match on a decoy (no person, or an account already verified) is refused like a wrong code.
+      if (!person || person.emailVerifiedAt !== null) refuseAsWrong(rec);
       consumeCode(rec, now);
-      person.emailVerifiedAt ??= toIso(now);
+      person.emailVerifiedAt = toIso(now);
       return { body: signInPhone(state, person, body.deviceId, body.deviceName ?? null, now) };
     },
   }),
@@ -146,7 +150,7 @@ export const emailAuthRoutes: RouteDef[] = [
       const { email } = body;
       if (!inSendWindow(state, email, 'reset', now)) {
         if (personByEmail(state, email)) issueCode(state, email, 'reset', now);
-        else markSendWindow(state, email, 'reset', now);
+        else issueDecoyCode(state, email, 'reset', now);
       }
       return accepted();
     },
@@ -160,7 +164,7 @@ export const emailAuthRoutes: RouteDef[] = [
       // The code first, so a wrong code never learns whether the password rules would have passed.
       const rec = checkCode(state, email, 'reset', body.code, now);
       const person = personByEmail(state, email);
-      if (!person) throw new ApiError(401, 'CODE_INVALID');
+      if (!person) refuseAsWrong(rec); // a decoy never succeeds
       const problems = passwordProblems(body.newPassword, { name: person.name, email });
       if (person.passwordHash && (await passwordHasher.verify(person.passwordHash, body.newPassword))) problems.push('same');
       assertPasswordAllowed('newPassword', problems); // a refusal here leaves the code unspent

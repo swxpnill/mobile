@@ -548,6 +548,78 @@ export function register(factory: TargetFactory): void {
       });
     });
 
+    describe('decoy codes: wrong-code answers never tell which emails have accounts', () => {
+      /** Five wrong codes, then (10 min later) one more: what a client sees of each. */
+      async function wrongTries(t: ContractTarget, ask: (code: string) => Promise<{ status: number; body: unknown; headers: Record<string, string> }>) {
+        const out = [];
+        for (let i = 0; i < 5; i += 1) out.push(seen(await ask(`00000${i}`)));
+        t.clock.advance(10 * MINUTE);
+        out.push(seen(await ask('000009')));
+        t.clock.advance(-10 * MINUTE); // restore, so the next sequence starts at the same time
+        return out;
+      }
+
+      it('reset: a known and an unknown email answer five wrong codes and the expiry alike', async () => {
+        const t = target();
+        const unknown = 'no.such.person@x.example';
+        expectAccepted(await forgot(t, PEOPLE.rahul.email));
+        expectAccepted(await forgot(t, unknown));
+        const known = await wrongTries(t, (code) => reset(t, PEOPLE.rahul.email, NEW_PASSWORD, code));
+        const none = await wrongTries(t, (code) => reset(t, unknown, NEW_PASSWORD, code));
+        expect(known.map((r) => [r.status, (r.body as { code?: string }).code])).toEqual([
+          [401, 'CODE_INVALID'],
+          [401, 'CODE_INVALID'],
+          [401, 'CODE_INVALID'],
+          [401, 'CODE_INVALID'],
+          [429, 'CODE_LOCKED'],
+          [429, 'CODE_LOCKED'],
+        ]);
+        expect(none).toEqual(known);
+      });
+
+      it('reset: an unlocked code at 10:00 is CODE_EXPIRED for a known and an unknown email alike', async () => {
+        const t = target();
+        const unknown = 'no.such.person@x.example';
+        expectAccepted(await forgot(t, PEOPLE.rahul.email));
+        expectAccepted(await forgot(t, unknown));
+        t.clock.advance(10 * MINUTE);
+        const known = seen(await reset(t, PEOPLE.rahul.email, NEW_PASSWORD, '000001'));
+        expect(known).toMatchObject({ status: 401, body: { code: 'CODE_EXPIRED' } });
+        expect(seen(await reset(t, unknown, NEW_PASSWORD, '000001'))).toEqual(known);
+      });
+
+      it('verify-email: register for a verified email and for a new one, then five wrong codes: the same answers', async () => {
+        const t = target();
+        const fresh = who('sona.pal@x.example');
+        expectOk(await registerReq(t, who(PEOPLE.rahul.email, { name: 'Someone Else' })), registerResponseSchema, 201);
+        expectOk(await registerReq(t, fresh), registerResponseSchema, 201);
+        const known = await wrongTries(t, (code) => verifyEmail(t, PEOPLE.rahul.email, code));
+        const none = await wrongTries(t, (code) => verifyEmail(t, fresh.email, code));
+        expect(none.map((r) => [r.status, (r.body as { code?: string }).code])).toEqual([
+          [401, 'CODE_INVALID'],
+          [401, 'CODE_INVALID'],
+          [401, 'CODE_INVALID'],
+          [401, 'CODE_INVALID'],
+          [429, 'CODE_LOCKED'],
+          [429, 'CODE_LOCKED'],
+        ]);
+        expect(known).toEqual(none);
+        // the verified account is untouched: its password still signs in
+        expectOk(await login(t, PEOPLE.rahul.email, DEV_PASSWORD), verifyResponseSchema);
+      });
+
+      it('verify-email: at 10:00 the code of a verified email and of a new one is CODE_EXPIRED alike', async () => {
+        const t = target();
+        const fresh = who('tara.ghosh@x.example');
+        await registerReq(t, who(PEOPLE.rahul.email, { name: 'Someone Else' }));
+        await registerReq(t, fresh);
+        t.clock.advance(10 * MINUTE);
+        const none = seen(await verifyEmail(t, fresh.email, '000001'));
+        expect(none).toMatchObject({ status: 401, body: { code: 'CODE_EXPIRED' } });
+        expect(seen(await verifyEmail(t, PEOPLE.rahul.email, '000001'))).toEqual(none);
+      });
+    });
+
     describe('mobile is never identity', () => {
       const M = '9100000081';
       const phoneInvite = (t: ContractTarget, owner: string) =>

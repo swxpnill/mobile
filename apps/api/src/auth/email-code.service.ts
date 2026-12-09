@@ -50,6 +50,20 @@ export interface EmailCodeService {
     sendDevice: string,
     now: number,
   ): Promise<EmailMessage>;
+  /**
+   * A decoy code (spec 5.2): stored and logged exactly like `issue` (a random code nobody is told), but
+   * nothing is mailed. Used wherever a real request would mail a code and none goes out.
+   */
+  issueDecoy(
+    tx: Tx,
+    email: string,
+    purpose: CodePurpose,
+    codeDevice: string | null,
+    sendDevice: string,
+    now: number,
+  ): Promise<void>;
+  /** Counts a try that matched a code that must not succeed (a decoy) as a wrong one. */
+  wrongTry(tx: Tx, id: string): Promise<Refusal>;
   /** Logs a send that mailed no code (unknown email, a verified account on register): it opens the window and counts. */
   markSend(tx: Tx, email: string, purpose: CodePurpose, sendDevice: string, now: number): Promise<void>;
   /** Seconds left of the 30 s window for (email, purpose); 0 when it is closed. Half-open. */
@@ -85,16 +99,31 @@ export function createEmailCodeService(deps: {
   const hashCode = (email: string, purpose: CodePurpose, code: string) =>
     createHmac('sha256', env.CODE_SECRET).update(`${purpose}\n${email}\n${code}`, 'utf8').digest('hex');
 
+  const randomCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
   // Six digits; the fixed dev code only where `loadEnv` keeps it (never in production).
-  const newCode = () => env.DEV_EMAIL_CODE ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const newCode = () => env.DEV_EMAIL_CODE ?? randomCode();
 
-  const issue: EmailCodeService['issue'] = async (tx, email, purpose, codeDevice, sendDevice, now) => {
-    const code = newCode();
+  async function store(tx: Tx, email: string, purpose: CodePurpose, code: string, codeDevice: string | null, sendDevice: string, now: number) {
     await tx.execute(
       sql`select auth_email_code_issue(${uuidv7()}, ${email}, ${purpose}, ${hashCode(email, purpose, code)},
                                        ${codeDevice ?? ''}, ${sendDevice}, ${new Date(now)}, ${new Date(now + CODE_TTL_MS)})`,
     );
+  }
+
+  const issue: EmailCodeService['issue'] = async (tx, email, purpose, codeDevice, sendDevice, now) => {
+    const code = newCode();
+    await store(tx, email, purpose, code, codeDevice, sendDevice, now);
     return { to: email, kind: purpose, code };
+  };
+
+  // Always random, also in dev and test: the fixed dev code must never open a decoy.
+  const issueDecoy: EmailCodeService['issueDecoy'] = (tx, email, purpose, codeDevice, sendDevice, now) =>
+    store(tx, email, purpose, randomCode(), codeDevice, sendDevice, now);
+
+  const wrongTry: EmailCodeService['wrongTry'] = async (tx, id) => {
+    const res = await tx.execute<{ n: number }>(sql`select auth_email_code_bump(${id}) as n`);
+    const attempts = res.rows[0]?.n ?? MAX_CODE_ATTEMPTS;
+    return attempts >= MAX_CODE_ATTEMPTS ? new Refusal(429, 'CODE_LOCKED') : new Refusal(401, 'CODE_INVALID');
   };
 
   const markSend: EmailCodeService['markSend'] = async (tx, email, purpose, sendDevice, now) => {
@@ -140,11 +169,7 @@ export function createEmailCodeService(deps: {
     if (purpose === 'verify' && rec.device_id !== (deviceId ?? '')) return new Refusal(401, 'CODE_INVALID');
     if (rec.attempts >= MAX_CODE_ATTEMPTS) return new Refusal(429, 'CODE_LOCKED');
     if (now >= new Date(rec.expires_at).getTime()) return new Refusal(401, 'CODE_EXPIRED');
-    if (!hashesEqual(hashCode(email, purpose, code), rec.code_hash)) {
-      const res = await tx.execute<{ n: number }>(sql`select auth_email_code_bump(${rec.id}) as n`);
-      const attempts = res.rows[0]?.n ?? MAX_CODE_ATTEMPTS;
-      return attempts >= MAX_CODE_ATTEMPTS ? new Refusal(429, 'CODE_LOCKED') : new Refusal(401, 'CODE_INVALID');
-    }
+    if (!hashesEqual(hashCode(email, purpose, code), rec.code_hash)) return wrongTry(tx, rec.id);
     return { id: rec.id };
   };
 
@@ -157,5 +182,5 @@ export function createEmailCodeService(deps: {
     await tx.execute(sql`select auth_email_codes_drop(${email})`);
   };
 
-  return { issue, markSend, windowLeft, sendLimit, liveVerifyDevice, check, consume, dropAll };
+  return { issue, issueDecoy, wrongTry, markSend, windowLeft, sendLimit, liveVerifyDevice, check, consume, dropAll };
 }

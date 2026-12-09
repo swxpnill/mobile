@@ -99,10 +99,18 @@ export function createLoginService(deps: {
    * Only `{ provider, message }` is logged: the message of an `EmailSendError` never holds a code.
    */
   function deliver(mail: readonly EmailMessage[], log: ServiceLog): void {
+    const failed = (e: unknown) => {
+      if (e instanceof EmailSendError) log.error({ provider: e.provider, message: e.message }, 'email send failed');
+      else log.error({ provider: 'unknown', message: e instanceof Error ? e.name : 'unknown error' }, 'email send failed');
+    };
     for (const msg of mail) {
-      deps.email.send(msg).catch((e: unknown) => {
-        if (e instanceof EmailSendError) log.error({ provider: e.provider, message: e.message }, 'email send failed');
-        else log.error({ provider: 'unknown', message: e instanceof Error ? e.name : 'unknown error' }, 'email send failed');
+      // On a later turn: not even a provider's synchronous work runs before the reply.
+      setImmediate(() => {
+        try {
+          deps.email.send(msg).catch(failed);
+        } catch (e) {
+          failed(e);
+        }
       });
     }
   }
@@ -186,7 +194,8 @@ export function createLoginService(deps: {
       }
       // A verified account: tell its owner (at most once per window), change nothing, answer the same.
       if ((await codes.windowLeft(tx, email, 'verify', now)) === 0) mail.push({ to: email, kind: 'exists', name: person.name });
-      await codes.markSend(tx, email, 'verify', body.deviceId, now);
+      // A decoy where a new or pending email gets a real code, so wrong-code answers reveal nothing (spec 5.2).
+      await codes.issueDecoy(tx, email, 'verify', body.deviceId, body.deviceId, now);
       return accepted();
     });
   };
@@ -197,7 +206,8 @@ export function createLoginService(deps: {
       const person = await personByEmail(tx, email, true);
       const checked = await codes.check(tx, email, 'verify', body.code, body.deviceId, now);
       if (checked instanceof Refusal) return checked;
-      if (!person) return codeInvalid();
+      // A match on a decoy (no person, or an account already verified) is refused like a wrong code.
+      if (!person || person.verified) return codes.wrongTry(tx, checked.id);
       if (!(await codes.consume(tx, checked.id, now))) return codeInvalid();
       await tx.execute(sql`select auth_mark_verified(${person.id}, ${new Date(now)})`);
       return signInPhone(tx, person, body.deviceId, body.deviceName, now);
@@ -268,7 +278,7 @@ export function createLoginService(deps: {
       if (limited) return limited;
       const person = await personByEmail(tx, email, true);
       if (person) mail.push({ ...(await codes.issue(tx, email, 'reset', null, body.deviceId, now)), name: person.name });
-      else await codes.markSend(tx, email, 'reset', body.deviceId, now);
+      else await codes.issueDecoy(tx, email, 'reset', null, body.deviceId, now);
       return accepted();
     });
 
@@ -279,7 +289,7 @@ export function createLoginService(deps: {
       const person = await personByEmail(tx, email, true);
       const c = await codes.check(tx, email, 'reset', body.code, null, now);
       if (c instanceof Refusal) return c;
-      if (!person) return codeInvalid();
+      if (!person) return codes.wrongTry(tx, c.id); // a decoy never succeeds
       return { person, codeId: c.id };
     });
     if (checked instanceof Refusal) throw checked.toError();

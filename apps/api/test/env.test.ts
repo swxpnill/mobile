@@ -74,7 +74,7 @@ describe('loadEnv: email auth settings', () => {
 
   it('defaults for development', () => {
     const env = loadEnv(base);
-    expect(env).toMatchObject({ EMAIL_PROVIDER: 'log', DEV_EMAIL_CODE: '123456', TRUST_PROXY: 'off' });
+    expect(env).toMatchObject({ EMAIL_PROVIDER: 'log', DEV_EMAIL_CODE: '123456', TRUST_PROXY: false });
     expect(env.CODE_SECRET.length).toBeGreaterThanOrEqual(32);
   });
 
@@ -105,8 +105,12 @@ describe('loadEnv: email auth settings', () => {
     expect(loadEnv({ ...base, DEV_EMAIL_CODE: '654321' }).DEV_EMAIL_CODE).toBe('654321');
   });
 
-  it('TRUST_PROXY is on or off', () => {
-    expect(loadEnv({ ...base, TRUST_PROXY: 'on' }).TRUST_PROXY).toBe('on');
-    expect(() => loadEnv({ ...base, TRUST_PROXY: 'yes' })).toThrow(/TRUST_PROXY/);
+  it('TRUST_PROXY is off or a positive hop count, never "trust all"', () => {
+    expect(loadEnv({ ...base, TRUST_PROXY: 'off' }).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(loadEnv({ ...base, TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2);
+    for (const bad of ['on', 'true', 'yes', '0', '-1', '1.5', ' 1', '']) {
+      expect(() => loadEnv({ ...base, TRUST_PROXY: bad }), bad).toThrow(/TRUST_PROXY/);
+    }
   });
 });

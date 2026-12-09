@@ -103,20 +103,35 @@ describe('per-IP limits on the email routes (RATE_LIMIT=on)', () => {
     expect((await post('/v1/auth/password/forgot', { email: 'reg-0@x.example', deviceId: DEVICE(300) })).statusCode).toBe(202);
   });
 
-  it('behind a trusted proxy each client address has its own budget', async () => {
-    const { post } = await limitedApp({ TRUST_PROXY: 'on' });
-    const from = (ip: string) => ({ 'x-forwarded-for': ip });
+  it('behind 1 trusted hop the key is the address the proxy saw, and a forged left-most X-Forwarded-For changes nothing', async () => {
+    const { post } = await limitedApp({ TRUST_PROXY: '1' });
+    // The proxy appends the client it saw (the right-most entry); anything left of it is the client's own claim.
+    const via = (claimed: string, seenByProxy: string) => ({ 'x-forwarded-for': `${claimed}, ${seenByProxy}` });
     for (let i = 0; i < 20; i++) {
-      expect((await post('/v1/auth/password/forgot', { email: `f-${i}@x.example`, deviceId: DEVICE(400 + i) }, from('203.0.113.7'))).statusCode).toBe(202);
+      const res = await post('/v1/auth/password/forgot', { email: `f-${i}@x.example`, deviceId: DEVICE(400 + i) }, via(`10.0.0.${i}`, '203.0.113.7'));
+      expect(res.statusCode).toBe(202);
     }
-    expect((await post('/v1/auth/password/forgot', { email: 'f-x@x.example', deviceId: DEVICE(500) }, from('203.0.113.7'))).statusCode).toBe(429);
-    expect((await post('/v1/auth/password/forgot', { email: 'f-y@x.example', deviceId: DEVICE(501) }, from('203.0.113.8'))).statusCode).toBe(202);
+    // A new forged claim each time: still the same client, still limited.
+    const forged = await post('/v1/auth/password/forgot', { email: 'f-x@x.example', deviceId: DEVICE(500) }, via('10.9.9.9', '203.0.113.7'));
+    expect(forged.statusCode).toBe(429);
+    // Another client the proxy saw has its own budget.
+    expect((await post('/v1/auth/password/forgot', { email: 'f-y@x.example', deviceId: DEVICE(501) }, via('10.0.0.1', '203.0.113.8'))).statusCode).toBe(202);
+  });
+
+  it('with TRUST_PROXY=off X-Forwarded-For is ignored: the socket address is the key', async () => {
+    const { post } = await limitedApp({ TRUST_PROXY: 'off' });
+    for (let i = 0; i < 20; i++) {
+      const res = await post('/v1/auth/password/forgot', { email: `g-${i}@x.example`, deviceId: DEVICE(600 + i) }, { 'x-forwarded-for': `198.51.100.${i}` });
+      expect(res.statusCode).toBe(202);
+    }
+    const res = await post('/v1/auth/password/forgot', { email: 'g-x@x.example', deviceId: DEVICE(700) }, { 'x-forwarded-for': '198.51.100.99' });
+    expect(res.statusCode).toBe(429);
   });
 });
 
 describe('per-email and per-phone send limits (RATE_LIMIT=on)', () => {
   it('register: the 4th in an hour for one email is 429, the same for a verified account and a new email', async () => {
-    const { clock, post } = await limitedApp({ TRUST_PROXY: 'on' });
+    const { clock, post } = await limitedApp({ TRUST_PROXY: '1' });
     // A verified account, then an hour later (its own sends no longer count).
     const known = 'known@x.example';
     const body = (email: string, d: number) => ({ name: 'Asha Verma', email, mobile: '9800000001', password: PASSWORD, deviceId: DEVICE(d) });
@@ -126,7 +141,7 @@ describe('per-email and per-phone send limits (RATE_LIMIT=on)', () => {
 
     const sequence = async (email: string, firstDevice: number) => {
       const out = [];
-      // Another address each time, so the per-IP limit never answers.
+      // Another client each time (the address one trusted proxy reports), so the per-IP limit never answers.
       for (let i = 0; i < 4; i++) {
         out.push(seen(await post('/v1/auth/register', body(email, firstDevice + i), { 'x-forwarded-for': `198.51.100.${firstDevice + i}` })));
       }
@@ -141,7 +156,7 @@ describe('per-email and per-phone send limits (RATE_LIMIT=on)', () => {
   });
 
   it('forgot: the 4th send in an hour for one email is 429, for a real account and an unknown email alike', async () => {
-    const { clock, post } = await limitedApp({ TRUST_PROXY: 'on' });
+    const { clock, post } = await limitedApp({ TRUST_PROXY: '1' });
     const known = 'known@x.example';
     await post('/v1/auth/register', { name: 'Asha Verma', email: known, mobile: '9800000001', password: PASSWORD, deviceId: DEVICE(1) });
     await post('/v1/auth/verify-email', { email: known, code: '123456', deviceId: DEVICE(1) });
@@ -160,7 +175,7 @@ describe('per-email and per-phone send limits (RATE_LIMIT=on)', () => {
   });
 
   it('forgot: one phone may ask for 10 emails an hour; the 11th is 429', async () => {
-    const { post } = await limitedApp({ TRUST_PROXY: 'on' });
+    const { post } = await limitedApp({ TRUST_PROXY: '1' });
     for (let i = 0; i < 10; i++) {
       expect((await post('/v1/auth/password/forgot', { email: `p-${i}@x.example`, deviceId: DEVICE(7) })).statusCode).toBe(202);
     }

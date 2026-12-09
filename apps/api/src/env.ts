@@ -37,8 +37,15 @@ const envSchema = z.object({
   CODE_SECRET: z.string().min(32, 'CODE_SECRET must be at least 32 characters').optional(),
   /** The fixed email code of development and test. Ignored (undefined) in production. */
   DEV_EMAIL_CODE: z.string().min(1).default('123456'),
-  /** `on` when the API runs behind a proxy whose X-Forwarded-For can be trusted (per-IP limits). */
-  TRUST_PROXY: z.enum(['on', 'off']).default('off'),
+  /**
+   * `off`, or how many proxies in front of the API append to X-Forwarded-For (Fastify `trustProxy: n`).
+   * Never "trust all": the client could then choose its own address and dodge the per-IP limits.
+   */
+  TRUST_PROXY: z
+    .string()
+    .regex(/^(off|[1-9]\d*)$/, 'TRUST_PROXY must be off or a positive hop count')
+    .default('off')
+    .transform((v): false | number => (v === 'off' ? false : Number(v))),
 });
 
 /** Parsed environment with the email-auth settings resolved (see `loadEnv`). */
