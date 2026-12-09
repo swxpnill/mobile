@@ -135,14 +135,18 @@ interface InvitationRow extends Record<string, unknown> {
   invited_at: Date;
 }
 
-/** The invitation `id` if it is to this person's number and still open; 404 otherwise, 422 if expired. */
+/** The invitation `id` if it is to this person (verified email, or a proven mobile) and still open; 404 otherwise, 422 if expired. */
 async function openInvitation(tx: Tx, person: PersonAuth, id: string, now: number): Promise<InvitationRow> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw notFound();
   const res = await tx.execute<InvitationRow>(
     sql`select tenant_id, mobile, person_id, active, joined_at, declined_at, invited_at from invitation_by_id(${id})`,
   );
   const row = res.rows[0];
-  if (!row || row.mobile !== person.mobile || row.person_id !== null) throw notFound();
+  if (!row || row.person_id !== null) throw notFound();
+  const isFor = await tx.execute<{ ok: boolean } & Record<string, unknown>>(
+    sql`select invitation_is_for(${id}, ${person.id}) as ok`,
+  );
+  if (!isFor.rows[0]?.ok) throw notFound();
   const iso = (d: Date | null) => (d === null ? null : new Date(d).toISOString());
   const status = membershipStatus(
     {

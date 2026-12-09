@@ -77,6 +77,8 @@ as $$
   from public.users u
   join public.tenants t on t.id = u.tenant_id
   where u.mobile = p_mobile
+    -- a mobile typed by its person (never proven) is not identity: those memberships are not found by it
+    and not exists (select 1 from public.people pe where pe.id = u.person_id and pe.mobile_unproven)
 $$;
 revoke all on function public.auth_lookup_mobile(text) from public;
 grant execute on function public.auth_lookup_mobile(text) to tonnage_app;
@@ -91,6 +93,10 @@ grant execute on function public.active_tenant_ids() to tonnage_app;
 -- security-definer functions below and in later migrations; the runtime role has no direct access.
 -- Step 2 grants DML on every table, so this runs after it each time.
 revoke all on public.people, public.person_devices from tonnage_app;
+-- TON-65: the email sign-in tables are closed the same way. They hold no tenant data, but `people` is
+-- touched in the same steps as the codes and the throttle (register, verify, reset), so every one of
+-- them goes through the `auth_*` functions below: one door, one place to read what the code may do.
+revoke all on public.person_identities, public.email_codes, public.email_sends, public.login_throttle from tonnage_app;
 
 -- 7. A signed-in person's businesses and invitations across tenants, and sign-up's business insert.
 -- Defined here, not in a migration, so every migrate brings them up to date (drop first: a changed
@@ -111,9 +117,32 @@ $$;
 revoke all on function public.person_memberships(uuid) from public;
 grant execute on function public.person_memberships(uuid) to tonnage_app;
 
--- Pending invitations for a number: not joined, not declined, active, sent less than 7 days ago.
+-- Whether invitation `p_user` (a users row with no person yet) is for person `p_person`, the one rule
+-- the offer and accept both use (mirrors the mock's `invitationIsFor`). An invitation WITH an email is
+-- for the person whose VERIFIED email equals it; one WITHOUT (phone era) matches by mobile, but never
+-- a mobile the person typed and nobody proved. Removed with the phone-era branch in TON-65 Task 14.
+drop function if exists public.invitation_is_for(uuid, uuid);
+create function public.invitation_is_for(p_user uuid, p_person uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1
+      from public.users u, public.people p
+     where u.id = p_user and p.id = p_person and u.person_id is null
+       and case
+             when u.email is not null then p.email_verified_at is not null and lower(p.email) = lower(u.email)
+             else u.mobile = p.mobile and not p.mobile_unproven
+           end
+  )
+$$;
+revoke all on function public.invitation_is_for(uuid, uuid) from public;
+grant execute on function public.invitation_is_for(uuid, uuid) to tonnage_app;
+
+-- Pending invitations for a person: not joined, not declined, active, sent less than 7 days ago.
 drop function if exists public.person_invitations(text, timestamptz);
-create function public.person_invitations(p_mobile text, p_now timestamptz)
+drop function if exists public.person_invitations_for(uuid, timestamptz);
+create function public.person_invitations_for(p_person uuid, p_now timestamptz)
 returns table(user_id uuid, tenant_id uuid, tenant_name text, role text, plant_ids uuid[], plant_names text[],
               invited_by_name text, invited_at timestamptz)
 language sql stable security definer set search_path = public
@@ -126,12 +155,13 @@ as $$
          u.invited_at
   from public.users u
   join public.tenants t on t.id = u.tenant_id
-  where u.mobile = p_mobile and u.person_id is null and u.active
+  where u.person_id is null and u.active
     and u.joined_at is null and u.declined_at is null
     and u.invited_at > p_now - interval '7 days'
+    and public.invitation_is_for(u.id, p_person)
 $$;
-revoke all on function public.person_invitations(text, timestamptz) from public;
-grant execute on function public.person_invitations(text, timestamptz) to tonnage_app;
+revoke all on function public.person_invitations_for(uuid, timestamptz) from public;
+grant execute on function public.person_invitations_for(uuid, timestamptz) to tonnage_app;
 
 -- An invitation's tenant and state by the invited user's id (accept and decline find its tenant).
 drop function if exists public.invitation_by_id(uuid);
@@ -162,7 +192,7 @@ grant execute on function public.create_tenant(uuid, text, jsonb, uuid, timestam
 -- 8. Sign-in's reads and writes of people and their phones (TON-62), for the auth code only. The
 -- runtime role has no direct access to these tables (step 6); these functions are the way in.
 
--- The person for a number, created on first use. `on conflict do update` returns the row in both
+-- The (phone OTP) person for a number, created on first use; a person whose mobile is unproven is never it. `on conflict do update` returns the row in both
 -- cases and takes its row lock, so two first sign-ins of one number make one person.
 drop function if exists public.auth_ensure_person(uuid, text, timestamptz);
 create function public.auth_ensure_person(p_id uuid, p_mobile text, p_now timestamptz)
@@ -171,7 +201,7 @@ language sql volatile security definer set search_path = public
 as $$
   insert into public.people as p (id, mobile, name, created_at, updated_at)
   values (p_id, p_mobile, null, p_now, p_now)
-  on conflict (mobile) do update set mobile = excluded.mobile
+  on conflict (mobile) where not mobile_unproven do update set mobile = excluded.mobile
   returning p.id, p.mobile, p.name
 $$;
 revoke all on function public.auth_ensure_person(uuid, text, timestamptz) from public;
@@ -181,14 +211,19 @@ grant execute on function public.auth_ensure_person(uuid, text, timestamptz) to 
 -- every rotation and revoke of the person's refresh tokens (taken before any token row's).
 drop function if exists public.auth_person(uuid, boolean);
 create function public.auth_person(p_id uuid, p_lock boolean)
-returns table(id uuid, mobile text, name text)
+returns table(id uuid, mobile text, name text, email text, email_verified_at timestamptz,
+              password_hash text, password_changed_at timestamptz, mobile_unproven boolean)
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
   if p_lock then
-    return query select p.id, p.mobile, p.name from public.people p where p.id = p_id for no key update;
+    return query select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash,
+                        p.password_changed_at, p.mobile_unproven
+                   from public.people p where p.id = p_id for no key update;
   else
-    return query select p.id, p.mobile, p.name from public.people p where p.id = p_id;
+    return query select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash,
+                        p.password_changed_at, p.mobile_unproven
+                   from public.people p where p.id = p_id;
   end if;
 end
 $$;
@@ -262,3 +297,323 @@ as $$
 $$;
 revoke all on function public.auth_revoke_device(uuid, uuid, timestamptz) from public;
 grant execute on function public.auth_revoke_device(uuid, uuid, timestamptz) to tonnage_app;
+
+-- 9. Email + password sign-in (TON-65, migration 0013). The runtime role has no table access to
+-- people, person_identities, email_codes, email_sends or login_throttle (step 6): these are the way in.
+-- Emails arrive normalised (trim, lower case) from the app; the lookups also compare case-insensitively.
+
+-- The person with this email (null email never matches); with p_lock, holds the person's row lock.
+drop function if exists public.auth_person_by_email(text, boolean);
+create function public.auth_person_by_email(p_email text, p_lock boolean)
+returns table(id uuid, mobile text, name text, email text, email_verified_at timestamptz,
+              password_hash text, password_changed_at timestamptz, mobile_unproven boolean)
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  if p_lock then
+    return query select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash,
+                        p.password_changed_at, p.mobile_unproven
+                   from public.people p where lower(p.email) = lower(p_email) for no key update;
+  else
+    return query select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash,
+                        p.password_changed_at, p.mobile_unproven
+                   from public.people p where lower(p.email) = lower(p_email);
+  end if;
+end
+$$;
+revoke all on function public.auth_person_by_email(text, boolean) from public;
+grant execute on function public.auth_person_by_email(text, boolean) to tonnage_app;
+
+-- Register: a new unverified person with a typed (so unproven) mobile. Returns the id, or no row when
+-- the email already has a person (two registers of one email make one person; the loser then takes the
+-- existing row through auth_person_by_email).
+drop function if exists public.auth_create_person(uuid, text, text, text, text, timestamptz);
+create function public.auth_create_person(p_id uuid, p_email text, p_name text, p_mobile text,
+                                          p_hash text, p_now timestamptz)
+returns table(id uuid)
+language sql volatile security definer set search_path = public
+as $$
+  insert into public.people as p (id, mobile, mobile_unproven, name, email, password_hash,
+                                  password_changed_at, created_at, updated_at)
+  values (p_id, p_mobile, true, p_name, lower(p_email), p_hash, p_now, p_now, p_now)
+  on conflict ((lower(email))) where email is not null do nothing
+  returning p.id
+$$;
+revoke all on function public.auth_create_person(uuid, text, text, text, text, timestamptz) from public;
+grant execute on function public.auth_create_person(uuid, text, text, text, text, timestamptz) to tonnage_app;
+
+-- Register again on an email nobody has proven: the new registration replaces name, mobile (unproven)
+-- and password (pre-hijack defence). True when a row was changed; a verified person is never touched.
+drop function if exists public.auth_update_unverified_person(uuid, text, text, text, timestamptz);
+create function public.auth_update_unverified_person(p_person uuid, p_name text, p_mobile text,
+                                                     p_hash text, p_now timestamptz)
+returns boolean
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  update public.people
+     set name = p_name, mobile = p_mobile, mobile_unproven = true, password_hash = p_hash,
+         password_changed_at = p_now, updated_at = p_now
+   where id = p_person and email_verified_at is null;
+  return found;
+end
+$$;
+revoke all on function public.auth_update_unverified_person(uuid, text, text, text, timestamptz) from public;
+grant execute on function public.auth_update_unverified_person(uuid, text, text, text, timestamptz) to tonnage_app;
+
+-- Reset or change password (a null hash clears it: Google linking an unverified account).
+drop function if exists public.auth_set_password(uuid, text, timestamptz);
+create function public.auth_set_password(p_person uuid, p_hash text, p_now timestamptz)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  update public.people set password_hash = p_hash, password_changed_at = p_now, updated_at = p_now
+   where id = p_person
+$$;
+revoke all on function public.auth_set_password(uuid, text, timestamptz) from public;
+grant execute on function public.auth_set_password(uuid, text, timestamptz) to tonnage_app;
+
+-- The email is proven (a code, or Google): keeps the first time.
+drop function if exists public.auth_mark_verified(uuid, timestamptz);
+create function public.auth_mark_verified(p_person uuid, p_now timestamptz)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  update public.people set email_verified_at = coalesce(email_verified_at, p_now), updated_at = p_now
+   where id = p_person
+$$;
+revoke all on function public.auth_mark_verified(uuid, timestamptz) from public;
+grant execute on function public.auth_mark_verified(uuid, timestamptz) to tonnage_app;
+
+-- PATCH /v1/me/person: a new mobile is typed, so never proven (the flag is never cleared). It is copied
+-- to every membership of the person, across tenants, as the mock does (a clash on a business's
+-- (tenant, mobile) key surfaces as 23505 for the caller to answer).
+drop function if exists public.auth_set_person_mobile(uuid, text, timestamptz);
+create function public.auth_set_person_mobile(p_person uuid, p_mobile text, p_now timestamptz)
+returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  update public.people set mobile = p_mobile, mobile_unproven = true, updated_at = p_now where id = p_person;
+  update public.users set mobile = p_mobile, version = version + 1, updated_at = p_now where person_id = p_person;
+end
+$$;
+revoke all on function public.auth_set_person_mobile(uuid, text, timestamptz) from public;
+grant execute on function public.auth_set_person_mobile(uuid, text, timestamptz) to tonnage_app;
+
+-- Reset and change password sign out every other phone: devices with a live session are marked
+-- revoked and their refresh tokens revoked. Returns those devices (the caller drops their pushes).
+drop function if exists public.auth_revoke_other_devices(uuid, uuid, timestamptz);
+create function public.auth_revoke_other_devices(p_person uuid, p_keep uuid, p_now timestamptz)
+returns table(device_id uuid)
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  return query
+    with live as (
+      select distinct r.device_id from public.refresh_tokens r
+       where r.person_id = p_person and r.device_id <> p_keep and r.revoked_at is null and r.expires_at > p_now
+    ), r1 as (
+      update public.refresh_tokens r set revoked_at = p_now
+       where r.person_id = p_person and r.device_id <> p_keep and r.revoked_at is null
+      returning r.device_id
+    ), d1 as (
+      update public.person_devices d set revoked_at = coalesce(d.revoked_at, p_now)
+       where d.person_id = p_person and d.id in (select l.device_id from live l)
+      returning d.id
+    )
+    select l.device_id from live l;
+end
+$$;
+revoke all on function public.auth_revoke_other_devices(uuid, uuid, timestamptz) from public;
+grant execute on function public.auth_revoke_other_devices(uuid, uuid, timestamptz) to tonnage_app;
+
+-- Email codes. One live code per (email, purpose): issuing replaces it and records the send (for the
+-- 30 s window and hourly limits). Only the keyed hash is stored. p_device is the phone that caused a
+-- verify code ('' for a reset code). Hashing and comparing happen in the app (it holds CODE_SECRET).
+drop function if exists public.auth_email_code_issue(uuid, text, text, text, text, timestamptz, timestamptz);
+create function public.auth_email_code_issue(p_id uuid, p_email text, p_purpose text, p_code_hash text,
+                                             p_device text, p_now timestamptz, p_expires timestamptz)
+returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  delete from public.email_codes where email = p_email and purpose = p_purpose;
+  insert into public.email_codes (id, email, purpose, code_hash, expires_at, attempts, used_at, device_id, sent_at)
+  values (p_id, p_email, p_purpose, p_code_hash, p_expires, 0, null, p_device, p_now);
+  insert into public.email_sends (id, email, purpose, device_id, sent_at)
+  values (gen_random_uuid(), p_email, p_purpose, p_device, p_now);
+end
+$$;
+revoke all on function public.auth_email_code_issue(uuid, text, text, text, text, timestamptz, timestamptz) from public;
+grant execute on function public.auth_email_code_issue(uuid, text, text, text, text, timestamptz, timestamptz) to tonnage_app;
+
+-- The live (unused) code for (email, purpose), if any; with p_lock, row-locked for the transaction so
+-- two submits of one code count their tries in turn.
+drop function if exists public.auth_email_code_live(text, text, boolean);
+create function public.auth_email_code_live(p_email text, p_purpose text, p_lock boolean)
+returns table(id uuid, code_hash text, expires_at timestamptz, attempts integer, device_id text, sent_at timestamptz)
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  if p_lock then
+    return query select c.id, c.code_hash, c.expires_at, c.attempts, c.device_id, c.sent_at
+                   from public.email_codes c
+                  where c.email = p_email and c.purpose = p_purpose and c.used_at is null for update;
+  else
+    return query select c.id, c.code_hash, c.expires_at, c.attempts, c.device_id, c.sent_at
+                   from public.email_codes c
+                  where c.email = p_email and c.purpose = p_purpose and c.used_at is null;
+  end if;
+end
+$$;
+revoke all on function public.auth_email_code_live(text, text, boolean) from public;
+grant execute on function public.auth_email_code_live(text, text, boolean) to tonnage_app;
+
+-- One more wrong try; returns the new count.
+drop function if exists public.auth_email_code_bump(uuid);
+create function public.auth_email_code_bump(p_id uuid)
+returns integer
+language sql volatile security definer set search_path = public
+as $$
+  update public.email_codes set attempts = attempts + 1 where id = p_id returning attempts
+$$;
+revoke all on function public.auth_email_code_bump(uuid) from public;
+grant execute on function public.auth_email_code_bump(uuid) to tonnage_app;
+
+-- The code is used up (the caller's other checks passed).
+drop function if exists public.auth_email_code_consume(uuid, timestamptz);
+create function public.auth_email_code_consume(p_id uuid, p_now timestamptz)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  update public.email_codes set used_at = p_now where id = p_id and used_at is null
+$$;
+revoke all on function public.auth_email_code_consume(uuid, timestamptz) from public;
+grant execute on function public.auth_email_code_consume(uuid, timestamptz) to tonnage_app;
+
+-- Every code for the email goes (after a reset: the email is proven and nothing old may work).
+drop function if exists public.auth_email_codes_drop(text);
+create function public.auth_email_codes_drop(p_email text)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  delete from public.email_codes where email = p_email
+$$;
+revoke all on function public.auth_email_codes_drop(text) from public;
+grant execute on function public.auth_email_codes_drop(text) to tonnage_app;
+
+-- A send that mailed no code (an unknown email, a verified account on register) still opens the 30 s
+-- window and counts toward the limits, so known and unknown emails answer alike. Sends older than a
+-- day for this email are dropped here.
+drop function if exists public.auth_email_send_mark(text, text, text, timestamptz);
+create function public.auth_email_send_mark(p_email text, p_purpose text, p_device text, p_now timestamptz)
+returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  delete from public.email_sends where email = p_email and sent_at < p_now - interval '1 day';
+  insert into public.email_sends (id, email, purpose, device_id, sent_at)
+  values (gen_random_uuid(), p_email, p_purpose, p_device, p_now);
+end
+$$;
+revoke all on function public.auth_email_send_mark(text, text, text, timestamptz) from public;
+grant execute on function public.auth_email_send_mark(text, text, text, timestamptz) to tonnage_app;
+
+-- The newest send for (email, purpose), or null: the 30 s window.
+drop function if exists public.auth_email_send_last(text, text);
+create function public.auth_email_send_last(p_email text, p_purpose text)
+returns timestamptz
+language sql stable security definer set search_path = public
+as $$
+  select max(sent_at) from public.email_sends where email = p_email and purpose = p_purpose
+$$;
+revoke all on function public.auth_email_send_last(text, text) from public;
+grant execute on function public.auth_email_send_last(text, text) to tonnage_app;
+
+-- Sends of a purpose since p_since, for this email and for this phone (hourly limits).
+drop function if exists public.auth_email_send_counts(text, text, text, timestamptz);
+create function public.auth_email_send_counts(p_purpose text, p_email text, p_device text, p_since timestamptz)
+returns table(by_email integer, by_device integer)
+language sql stable security definer set search_path = public
+as $$
+  select (count(*) filter (where email = p_email))::integer,
+         (count(*) filter (where device_id = p_device))::integer
+    from public.email_sends
+   where purpose = p_purpose and sent_at >= p_since and (email = p_email or device_id = p_device)
+$$;
+revoke all on function public.auth_email_send_counts(text, text, text, timestamptz) from public;
+grant execute on function public.auth_email_send_counts(text, text, text, timestamptz) to tonnage_app;
+
+-- Login throttle, per normalised email, kept for unknown emails too. `get` reports the live state (an
+-- ended lock reads as clear). `fail` is one atomic upsert, so ten parallel guesses count ten; it starts
+-- over when an earlier lock has ended, and sets the lock on the p_max-th failure. `clear` deletes.
+drop function if exists public.auth_login_throttle_get(text, timestamptz);
+create function public.auth_login_throttle_get(p_email text, p_now timestamptz)
+returns table(failures integer, locked_until timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select t.failures, t.locked_until from public.login_throttle t
+   where t.email = p_email and not (t.locked_until is not null and t.locked_until <= p_now)
+$$;
+revoke all on function public.auth_login_throttle_get(text, timestamptz) from public;
+grant execute on function public.auth_login_throttle_get(text, timestamptz) to tonnage_app;
+
+drop function if exists public.auth_login_throttle_fail(text, timestamptz, integer, integer);
+create function public.auth_login_throttle_fail(p_email text, p_now timestamptz, p_max integer, p_lock_seconds integer)
+returns table(failures integer, locked_until timestamptz)
+language sql volatile security definer set search_path = public
+as $$
+  insert into public.login_throttle as t (email, failures, locked_until, updated_at)
+  values (p_email, 1, case when p_max <= 1 then p_now + make_interval(secs => p_lock_seconds) end, p_now)
+  on conflict (email) do update set
+    failures = case when t.locked_until is not null and t.locked_until <= p_now then 1 else t.failures + 1 end,
+    locked_until = case
+      when t.locked_until is not null and t.locked_until > p_now then t.locked_until
+      when (case when t.locked_until is not null and t.locked_until <= p_now then 1 else t.failures + 1 end) >= p_max
+        then p_now + make_interval(secs => p_lock_seconds)
+      else null end,
+    updated_at = p_now
+  returning t.failures, t.locked_until
+$$;
+revoke all on function public.auth_login_throttle_fail(text, timestamptz, integer, integer) from public;
+grant execute on function public.auth_login_throttle_fail(text, timestamptz, integer, integer) to tonnage_app;
+
+drop function if exists public.auth_login_throttle_clear(text);
+create function public.auth_login_throttle_clear(p_email text)
+returns void
+language sql volatile security definer set search_path = public
+as $$
+  delete from public.login_throttle where email = p_email
+$$;
+revoke all on function public.auth_login_throttle_clear(text) from public;
+grant execute on function public.auth_login_throttle_clear(text) to tonnage_app;
+
+-- Linked sign-in providers (Google, PR 3).
+drop function if exists public.auth_person_by_identity(text, text);
+create function public.auth_person_by_identity(p_provider text, p_subject text)
+returns table(id uuid, mobile text, name text, email text, email_verified_at timestamptz,
+              password_hash text, password_changed_at timestamptz, mobile_unproven boolean)
+language sql stable security definer set search_path = public
+as $$
+  select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash, p.password_changed_at, p.mobile_unproven
+    from public.person_identities i join public.people p on p.id = i.person_id
+   where i.provider = p_provider and i.subject = p_subject
+$$;
+revoke all on function public.auth_person_by_identity(text, text) from public;
+grant execute on function public.auth_person_by_identity(text, text) to tonnage_app;
+
+drop function if exists public.auth_link_identity(text, text, uuid, text, timestamptz);
+create function public.auth_link_identity(p_provider text, p_subject text, p_person uuid, p_email text, p_now timestamptz)
+returns boolean
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  insert into public.person_identities (provider, subject, person_id, email, created_at)
+  values (p_provider, p_subject, p_person, p_email, p_now)
+  on conflict (provider, subject) do nothing;
+  return found;
+end
+$$;
+revoke all on function public.auth_link_identity(text, text, uuid, text, timestamptz) from public;
+grant execute on function public.auth_link_identity(text, text, uuid, text, timestamptz) to tonnage_app;

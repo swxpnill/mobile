@@ -3,7 +3,7 @@ import type { PartyType, Role } from '@tonnage/shared';
 import type { FastifyInstance } from 'fastify';
 import type { DestinationStream } from 'pino';
 import { v7 as uuidv7 } from 'uuid';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { inject } from 'vitest';
 import type { Clock } from '../src/clock.ts';
 import { createDb, type Db } from '../src/db/client.ts';
@@ -137,7 +137,7 @@ export async function ownerEnsurePerson(ownerDb: Db, mobile: string, name: strin
   await ownerDb
     .insert(people)
     .values({ id: uuidv7(), mobile, name, ...stamps })
-    .onConflictDoNothing({ target: people.mobile });
+    .onConflictDoNothing({ target: people.mobile, where: sql`not mobile_unproven` });
   const [row] = await ownerDb.select({ id: people.id }).from(people).where(eq(people.mobile, mobile));
   if (!row) throw new Error(`no person for ${mobile}`);
   return row.id;

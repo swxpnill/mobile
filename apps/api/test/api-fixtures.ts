@@ -1,6 +1,6 @@
 import type { ContractFixtures } from '@tonnage/contract-tests';
 import { DEFAULT_TENANT_SETTINGS } from '@tonnage/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { Clock } from '../src/clock.ts';
 import type { Db } from '../src/db/client.ts';
@@ -60,7 +60,7 @@ export function apiFixtures(ownerDb: Db, clock: Clock): ContractFixtures {
         await tx
           .insert(people)
           .values({ id: uuidv7(), mobile: ownerMobile, name: `${name} Owner`, ...stamps })
-          .onConflictDoNothing({ target: people.mobile });
+          .onConflictDoNothing({ target: people.mobile, where: sql`not mobile_unproven` });
         const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.mobile, ownerMobile));
         await tx.insert(users).values({
           id: uuidv7(),

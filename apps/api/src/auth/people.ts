@@ -149,11 +149,14 @@ interface InvitationSql extends Record<string, unknown> {
   invited_at: Date;
 }
 
-/** Pending invitations to a number at `now` (not joined, not declined, active, under 7 days old). */
-export async function pendingInvitations(db: Runner, mobile: string, now: number): Promise<Invitation[]> {
+/**
+ * Pending invitations to a person at `now` (not joined, not declined, active, under 7 days old): by
+ * verified email, or for a phone-era invitation by a proven mobile (`invitation_is_for` in rls.sql).
+ */
+export async function pendingInvitations(db: Runner, personId: string, now: number): Promise<Invitation[]> {
   const res = await db.execute<InvitationSql>(
     sql`select user_id, tenant_id, tenant_name, role, plant_ids, plant_names, invited_by_name, invited_at
-          from person_invitations(${mobile}, ${new Date(now)})`,
+          from person_invitations_for(${personId}, ${new Date(now)})`,
   );
   return res.rows.map((r) => {
     const invitedAt = new Date(r.invited_at).toISOString();
@@ -187,7 +190,7 @@ export async function loadSession(db: Runner, person: PersonRow, now: number): P
       (a, b) =>
         (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.tenantName.localeCompare(b.tenantName),
     );
-  const invitations = (await pendingInvitations(db, person.mobile, now)).sort((a, b) =>
+  const invitations = (await pendingInvitations(db, person.id, now)).sort((a, b) =>
     b.invitedAt.localeCompare(a.invitedAt),
   );
   return { person: { id: person.id, mobile: person.mobile, name: person.name }, tenants, invitations };
