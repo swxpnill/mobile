@@ -19,7 +19,8 @@ CREATE TABLE "email_sends" (
 	"email" text NOT NULL,
 	"purpose" text NOT NULL,
 	"device_id" text NOT NULL,
-	"sent_at" timestamp with time zone NOT NULL
+	"sent_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "email_sends_purpose_check" CHECK ("email_sends"."purpose" in ('verify', 'reset'))
 );
 --> statement-breakpoint
 CREATE TABLE "login_throttle" (
@@ -38,6 +39,7 @@ CREATE TABLE "person_identities" (
 	CONSTRAINT "person_identities_pkey" PRIMARY KEY("provider","subject")
 );
 --> statement-breakpoint
+ALTER TABLE "users" DROP CONSTRAINT "users_tenant_id_mobile_key";--> statement-breakpoint
 ALTER TABLE "people" DROP CONSTRAINT "people_mobile_key";--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "email" text;--> statement-breakpoint
 ALTER TABLE "people" ADD COLUMN "mobile_unproven" boolean DEFAULT false NOT NULL;--> statement-breakpoint
@@ -50,6 +52,7 @@ CREATE UNIQUE INDEX "email_codes_email_purpose_key" ON "email_codes" USING btree
 CREATE INDEX "email_sends_email_idx" ON "email_sends" USING btree ("email","purpose","sent_at");--> statement-breakpoint
 CREATE INDEX "email_sends_device_idx" ON "email_sends" USING btree ("device_id","purpose","sent_at");--> statement-breakpoint
 CREATE INDEX "person_identities_person_idx" ON "person_identities" USING btree ("person_id");--> statement-breakpoint
+CREATE INDEX "users_tenant_mobile_idx" ON "users" USING btree ("tenant_id","mobile");--> statement-breakpoint
 CREATE UNIQUE INDEX "users_tenant_email_lower_key" ON "users" USING btree ("tenant_id",lower("email")) WHERE "users"."email" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "people_email_lower_key" ON "people" USING btree (lower("email")) WHERE "people"."email" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "people_mobile_proven_key" ON "people" USING btree ("mobile") WHERE not "people"."mobile_unproven";

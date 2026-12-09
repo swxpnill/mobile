@@ -166,11 +166,12 @@ describe('email auth data (migration 0013)', () => {
     await expect(add('DUP@acme.example', '9000000061')).rejects.toMatchObject({ code: '23505' });
   });
 
+  const issue = (purpose: string, codeDevice: string, hash: string, sendDevice = 'phone-1', email = 'x@acme.example', id = uuidv7()) =>
+    app.query(`select auth_email_code_issue($1, $2, $3, $4, $5, $6, $7, $8)`, [
+      id, email, purpose, hash, codeDevice, sendDevice, NOW, new Date(TEST_NOW + 600_000),
+    ]);
+
   it('email codes carry the phone that caused them, one live code per (email, purpose)', async () => {
-    const issue = (purpose: string, device: string, hash: string) =>
-      app.query(`select auth_email_code_issue($1, 'x@acme.example', $2, $3, $4, $5, $6)`, [
-        uuidv7(), purpose, hash, device, NOW, new Date(TEST_NOW + 600_000),
-      ]);
     await issue('verify', 'device-1', 'h1');
     let live = await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', true)`);
     expect(live.rows).toHaveLength(1);
@@ -182,18 +183,70 @@ describe('email auth data (migration 0013)', () => {
     const rowsInTable = await owner.query(`select purpose, device_id from email_codes order by purpose`);
     expect(rowsInTable.rows).toEqual([{ purpose: 'reset', device_id: '' }, { purpose: 'verify', device_id: 'device-2' }]);
     expect((await app.query(`select auth_email_code_bump($1) as n`, [live.rows[0].id])).rows[0].n).toBe(1);
-    await app.query(`select auth_email_code_consume($1, $2)`, [live.rows[0].id, NOW]);
+    expect((await app.query(`select auth_email_code_consume($1, $2) as ok`, [live.rows[0].id, NOW])).rows[0].ok).toBe(true);
+    expect((await app.query(`select auth_email_code_consume($1, $2) as ok`, [live.rows[0].id, NOW])).rows[0].ok).toBe(false);
     expect((await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', false)`)).rows).toEqual([]);
+  });
+
+  it('a second issue for the same pair is one upsert: one row, the second, attempts reset', async () => {
+    const first = uuidv7();
+    const second = uuidv7();
+    await issue('verify', 'd1', 'h1', 'p', 'x@acme.example', first);
+    await app.query(`select auth_email_code_bump($1)`, [first]);
+    await issue('verify', 'd2', 'h2', 'p', 'x@acme.example', second);
+    const rows = await owner.query(`select id, code_hash, device_id, attempts, used_at from email_codes`);
+    expect(rows.rows).toEqual([{ id: second, code_hash: 'h2', device_id: 'd2', attempts: 0, used_at: null }]);
+  });
+
+  it('two sends at once for one (email, purpose) both succeed and leave one live row', async () => {
+    const results = await Promise.allSettled(
+      Array.from({ length: 6 }, (_, i) => issue('verify', `d${i}`, `h${i}`, `p${i}`)),
+    );
+    expect(results.map((r) => r.status)).toEqual(Array(6).fill('fulfilled'));
+    const rows = await owner.query(`select 1 from email_codes where email = 'x@acme.example'`);
+    expect(rows.rows).toHaveLength(1);
+    const sends = await owner.query(`select 1 from email_sends where email = 'x@acme.example'`);
+    expect(sends.rows).toHaveLength(6);
+  });
+
+  it('a reset send is logged under the real phone and counted for it; emails are lowered', async () => {
+    await issue('reset', '', 'h', 'phone-real', 'X@Acme.Example');
+    const log = await owner.query(`select email, device_id from email_sends`);
+    expect(log.rows).toEqual([{ email: 'x@acme.example', device_id: 'phone-real' }]);
+    const c = await app.query(`select * from auth_email_send_counts('reset', 'X@acme.example', 'phone-real', $1)`, [NOW]);
+    expect(c.rows).toEqual([{ by_email: 1, by_device: 1 }]);
+    expect((await app.query(`select * from auth_email_code_live('X@ACME.example', 'reset', false)`)).rows).toHaveLength(1);
+  });
+
+  it('issuing prunes that email\'s sends older than a day', async () => {
+    await owner.query(
+      `insert into email_sends (id, email, purpose, device_id, sent_at) values ($1, 'x@acme.example', 'verify', 'p', $2)`,
+      [uuidv7(), new Date(TEST_NOW - 2 * 24 * 3600 * 1000)],
+    );
+    await issue('verify', 'd', 'h');
+    expect((await owner.query(`select 1 from email_sends`)).rows).toHaveLength(1);
+  });
+
+  it('auth_email_codes_drop removes every code of the email and no other', async () => {
+    await issue('verify', 'd', 'h1');
+    await issue('reset', '', 'h2');
+    await issue('verify', 'd', 'h3', 'p', 'other@acme.example');
+    await app.query(`select auth_email_codes_drop('X@ACME.example')`);
+    const left = await owner.query(`select email from email_codes`);
+    expect(left.rows).toEqual([{ email: 'other@acme.example' }]);
+  });
+
+  it('purpose is checked on codes and sends', async () => {
+    await expect(issue('other', 'd', 'h')).rejects.toMatchObject({ code: '23514' });
     await expect(
-      owner.query(`insert into email_codes (id, email, purpose, code_hash, expires_at, device_id, sent_at)
-                   values ($1, 'y@acme.example', 'other', 'h', $2, '', $2)`, [uuidv7(), NOW]),
+      app.query(`select auth_email_send_mark('a@acme.example', 'forgot', 'd', $1)`, [NOW]),
     ).rejects.toMatchObject({ code: '23514' });
   });
 
   it('send windows exist for unknown emails and count per email and phone', async () => {
-    await app.query(`select auth_email_send_mark('ghost@acme.example', 'forgot', 'dev-a', $1)`, [NOW]);
-    expect((await app.query(`select auth_email_send_last('ghost@acme.example', 'forgot') as at`)).rows[0].at).toEqual(NOW);
-    const c = await app.query(`select * from auth_email_send_counts('forgot', 'ghost@acme.example', 'dev-a', $1)`, [NOW]);
+    await app.query(`select auth_email_send_mark('ghost@acme.example', 'reset', 'dev-a', $1)`, [NOW]);
+    expect((await app.query(`select auth_email_send_last('Ghost@acme.example', 'reset') as at`)).rows[0].at).toEqual(NOW);
+    const c = await app.query(`select * from auth_email_send_counts('reset', 'ghost@acme.example', 'dev-a', $1)`, [NOW]);
     expect(c.rows).toEqual([{ by_email: 1, by_device: 1 }]);
   });
 
@@ -207,6 +260,10 @@ describe('email auth data (migration 0013)', () => {
     const get = (at: Date) => app.query(`select * from auth_login_throttle_get('nobody@acme.example', $1)`, [at]);
     expect((await get(NOW)).rows).toHaveLength(1);
     expect((await get(new Date(TEST_NOW + 900_000))).rows).toEqual([]); // half-open: ended at exactly 15:00
+    // A failure while locked counts but does not extend the lock.
+    const during = (await fail(new Date(TEST_NOW + 60_000))).rows[0];
+    expect(during.failures).toBe(11);
+    expect(during.locked_until).toEqual(new Date(TEST_NOW + 900_000));
     // The first failure after an ended lock starts a new count.
     expect((await fail(new Date(TEST_NOW + 900_000))).rows[0]).toEqual({ failures: 1, locked_until: null });
     await app.query(`select auth_login_throttle_clear('nobody@acme.example')`);
@@ -224,7 +281,115 @@ describe('email auth data (migration 0013)', () => {
     await app.query(`select auth_mark_verified($1, $2)`, [id, LATER]);
     expect((await app.query(`select auth_update_unverified_person($1, 'X', '9000000073', 'h', $2) as ok`, [id, LATER])).rows[0].ok).toBe(false);
     const p = (await app.query(`select * from auth_person($1, false)`, [id])).rows[0];
-    expect(p).toMatchObject({ name: 'Renamed', mobile: '9000000072', mobile_unproven: true, password_hash: 'hash3' });
+    expect(p).toMatchObject({ name: 'Renamed', mobile: '9000000072', mobile_unproven: true });
+    expect(p).not.toHaveProperty('password_hash');
+    expect((await app.query(`select auth_person_password($1) as h`, [id])).rows[0].h).toBe('hash3');
     expect(p.email_verified_at).toEqual(LATER);
+  });
+
+  it('two memberships of one business may share a mobile', async () => {
+    const add = (email: string) =>
+      owner.query(
+        `insert into users (id, tenant_id, name, mobile, email, role, invited_at, created_at, updated_at)
+         values ($1, $2, 'X', '9000000080', $3, 'city_staff', $4, $4, $4)`,
+        [uuidv7(), SAMPLE_WORLD.tenant.id, email, NOW],
+      );
+    await add('one@acme.example');
+    await add('two@acme.example');
+    expect((await owner.query(`select 1 from users where mobile = '9000000080'`)).rows).toHaveLength(2);
+  });
+
+  it('auth_set_person_mobile copies across tenants and marks the mobile unproven', async () => {
+    const person = await addPerson('m@acme.example', '9000000090', false, true);
+    const other = (await owner.query<{ id: string }>(`insert into tenants (id, name, settings, created_at, updated_at) values ($1, 'Other', '{}', $2, $2) returning id`, [uuidv7(), NOW])).rows[0]!.id;
+    const member = (tenant: string) => {
+      const id = uuidv7();
+      return owner
+        .query(
+          `insert into users (id, tenant_id, name, mobile, role, invited_at, person_id, joined_at, created_at, updated_at)
+           values ($1, $2, 'M', '9000000090', 'owner', $3, $4, $3, $3, $3)`,
+          [id, tenant, NOW, person],
+        )
+        .then(() => id);
+    };
+    const a = await member(SAMPLE_WORLD.tenant.id);
+    const b = await member(other);
+    const bystander = await addPerson('by@acme.example', '9000000091', false, true);
+    await app.query(`select auth_set_person_mobile($1, '9000000099', $2)`, [person, LATER]);
+    const ps = (await owner.query(`select mobile, mobile_unproven from people where id = $1`, [person])).rows[0];
+    expect(ps).toEqual({ mobile: '9000000099', mobile_unproven: true });
+    const us = await owner.query(`select id, mobile, version from users where id = any($1) order by id`, [[a, b]]);
+    expect(us.rows.map((r) => r.mobile)).toEqual(['9000000099', '9000000099']);
+    expect(us.rows.every((r) => r.version === 2)).toBe(true);
+    expect((await owner.query(`select mobile from people where id = $1`, [bystander])).rows[0].mobile).toBe('9000000091');
+  });
+
+  it('auth_set_password sets and clears the hash', async () => {
+    const id = await addPerson('pw@acme.example', '9000000100', true, true);
+    await app.query(`select auth_set_password($1, 'new-hash', $2)`, [id, LATER]);
+    let row = (await owner.query(`select password_hash, password_changed_at from people where id = $1`, [id])).rows[0];
+    expect(row).toEqual({ password_hash: 'new-hash', password_changed_at: LATER });
+    await app.query(`select auth_set_password($1, null, $2)`, [id, new Date(TEST_NOW + 5000)]);
+    row = (await owner.query(`select password_hash, password_changed_at from people where id = $1`, [id])).rows[0];
+    expect(row).toEqual({ password_hash: null, password_changed_at: new Date(TEST_NOW + 5000) });
+  });
+
+  it('auth_link_identity links once; auth_person_by_identity finds the person without a password hash', async () => {
+    const id = await addPerson('g@acme.example', '9000000110', true, true);
+    const link = (subject: string, person: string) =>
+      app.query(`select auth_link_identity('google', $1, $2, 'g@acme.example', $3) as ok`, [subject, person, NOW]);
+    expect((await link('sub-1', id)).rows[0].ok).toBe(true);
+    expect((await link('sub-1', id)).rows[0].ok).toBe(false);
+    const found = await app.query(`select * from auth_person_by_identity('google', 'sub-1')`);
+    expect(found.rows).toHaveLength(1);
+    expect(found.rows[0]).toMatchObject({ id, email: 'g@acme.example' });
+    expect(found.rows[0]).not.toHaveProperty('password_hash');
+    expect((await app.query(`select * from auth_person_by_identity('google', 'nope')`)).rows).toEqual([]);
+    // Only the by-email lookup carries the hash.
+    expect((await app.query(`select * from auth_person_by_email('g@acme.example', false)`)).rows[0]).toHaveProperty('password_hash');
+  });
+
+  it('auth_revoke_other_devices revokes and returns only the live other devices', async () => {
+    const person = await addPerson('d@acme.example', '9000000120', true, true);
+    const [keep, live, dead, expired] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
+    for (const d of [keep, live, dead, expired]) {
+      await owner.query(`insert into person_devices (id, person_id, created_at, last_seen_at) values ($1, $2, $3, $3)`, [d, person, NOW]);
+    }
+    const token = (device: string, revoked: Date | null, expires: Date) =>
+      owner.query(
+        `insert into refresh_tokens (id, person_id, device_id, token_hash, expires_at, revoked_at, created_at, updated_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $7)`,
+        [uuidv7(), person, device, uuidv7(), expires, revoked, NOW],
+      );
+    const future = new Date(TEST_NOW + 86_400_000);
+    await token(keep, null, future);
+    await token(live, null, future);
+    await token(dead, NOW, future); // already revoked
+    await token(expired, null, new Date(TEST_NOW - 1000)); // lapsed
+    const other = await addPerson('o@acme.example', '9000000121', true, true);
+    const otherDevice = uuidv7();
+    await owner.query(`insert into person_devices (id, person_id, created_at, last_seen_at) values ($1, $2, $3, $3)`, [otherDevice, other, NOW]);
+    await owner.query(
+      `insert into refresh_tokens (id, person_id, device_id, token_hash, expires_at, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $6)`,
+      [uuidv7(), other, otherDevice, uuidv7(), future, NOW],
+    );
+    await app.query(`select * from auth_person($1, true)`, [person]); // the person lock the caller holds first
+    const res = await app.query(`select * from auth_revoke_other_devices($1, $2, $3)`, [person, keep, LATER]);
+    expect(res.rows).toEqual([{ device_id: live }]);
+    const devices = await owner.query(`select id, revoked_at from person_devices where person_id = $1`, [person]);
+    const revoked = new Map(devices.rows.map((r) => [r.id, r.revoked_at]));
+    expect(revoked.get(live)).toEqual(LATER);
+    expect(revoked.get(keep)).toBeNull();
+    expect(revoked.get(dead)).toBeNull();
+    expect(revoked.get(expired)).toBeNull();
+    const tokens = await owner.query(`select device_id, revoked_at from refresh_tokens where person_id = $1`, [person]);
+    const tk = new Map(tokens.rows.map((r) => [r.device_id, r.revoked_at]));
+    expect(tk.get(live)).toEqual(LATER);
+    expect(tk.get(keep)).toBeNull();
+    // Another person's device is never touched.
+    expect((await owner.query(`select revoked_at from refresh_tokens where person_id = $1`, [other])).rows[0].revoked_at).toBeNull();
+    // A null keep (no phone to spare) revokes every live device of the person.
+    const all = await app.query(`select * from auth_revoke_other_devices($1, null, $2)`, [person, LATER]);
+    expect(all.rows).toEqual([{ device_id: keep }]);
   });
 });

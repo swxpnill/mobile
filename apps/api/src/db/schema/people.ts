@@ -92,6 +92,7 @@ export const emailSends = pgTable(
   (t) => [
     index('email_sends_email_idx').on(t.email, t.purpose, t.sentAt),
     index('email_sends_device_idx').on(t.deviceId, t.purpose, t.sentAt),
+    check('email_sends_purpose_check', sql`${t.purpose} in ('verify', 'reset')`),
   ],
 );
 

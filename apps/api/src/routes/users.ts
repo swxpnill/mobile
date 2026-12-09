@@ -1,5 +1,5 @@
 import { inviteUserBodySchema, updateUserBodySchema, userSchema } from '@tonnage/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -18,7 +18,6 @@ import {
   plantIdsByUser,
   plantIdsOf,
   setUserPlants,
-  withMobileUniqueness,
 } from '../services/users.ts';
 import { toUser, userStatus } from '../views/users.ts';
 
@@ -50,6 +49,9 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       handler: async ({ tx, user, body, now }) => {
         const plantIds = await checkPlants(tx, user.tenantId, body.role, body.plantIds);
         const at = new Date(now);
+        // (tenant, mobile) is no longer unique in the database (two memberships may share a mobile), so
+        // two invites of one number are ordered here: the second waits, then finds the first.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`invite:${user.tenantId}:${body.mobile}`}, 0))`);
         const [existing] = await tx
           .select()
           .from(users)
@@ -77,8 +79,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
           await logActivity(tx, user, now, { entityType: 'user', entityId: again.id, action: 'user.invited' });
           return { status: 200, body: toUser(again, plantIds, now) };
         }
-        // The existence check above cannot see an invite still in flight; the unique index decides.
-        const row = await withMobileUniqueness(async () => {
+        const row = await (async () => {
           const [inserted] = await tx
             .insert(users)
             .values({
@@ -95,7 +96,7 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
             .returning();
           if (!inserted) throw new Error('user insert returned no row');
           return inserted;
-        });
+        })();
         await setUserPlants(tx, user.tenantId, row.id, plantIds, now);
         await logActivity(tx, user, now, { entityType: 'user', entityId: row.id, action: 'user.invited' });
         return { status: 201, body: toUser(row, plantIds, now) };

@@ -1,5 +1,5 @@
 {
-  "id": "e0f2656c-56ba-4b0f-b83f-bb00a5c7d245",
+  "id": "68098840-4550-4002-b4db-53f053a83cac",
   "prevId": "36902ac0-011c-41e9-a7aa-70c826b0cac0",
   "version": "7",
   "dialect": "postgresql",
@@ -525,6 +525,27 @@
         }
       },
       "indexes": {
+        "users_tenant_mobile_idx": {
+          "name": "users_tenant_mobile_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "mobile",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "users_tenant_email_lower_key": {
           "name": "users_tenant_email_lower_key",
           "columns": [
@@ -608,14 +629,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "users_tenant_id_mobile_key": {
-          "name": "users_tenant_id_mobile_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "mobile"
-          ]
-        },
         "users_tenant_id_id_key": {
           "name": "users_tenant_id_id_key",
           "nullsNotDistinct": false,
@@ -824,7 +837,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "email_sends_purpose_check": {
+          "name": "email_sends_purpose_check",
+          "value": "\"email_sends\".\"purpose\" in ('verify', 'reset')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.login_throttle": {

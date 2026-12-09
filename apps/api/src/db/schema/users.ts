@@ -46,7 +46,8 @@ export const users = pgTable(
     ...timestamps,
   },
   (t) => [
-    unique('users_tenant_id_mobile_key').on(t.tenantId, t.mobile),
+    // Not unique (TON-65): two memberships of a business may share a mobile; invites check it in code.
+    index('users_tenant_mobile_idx').on(t.tenantId, t.mobile),
     unique('users_tenant_id_id_key').on(t.tenantId, t.id),
     uniqueIndex('users_tenant_email_lower_key').on(t.tenantId, sql`lower(${t.email})`).where(sql`${t.email} is not null`),
     index('users_mobile_idx').on(t.mobile),

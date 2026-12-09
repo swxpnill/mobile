@@ -150,28 +150,16 @@ describe('invite', () => {
   });
 
   it('invite with a mobile already in the tenant under concurrency → one 201, one 409 MOBILE_EXISTS', async () => {
-    // An uncommitted row with the mobile is held open on its own connection, so neither request can
-    // see it in its existence check; both then wait on the unique index. Rolling it back lets one
-    // insert win, and the other gets the unique violation, which must surface as MOBILE_EXISTS.
-    await withLockHolder(t.ownerDb, async (holder, track) => {
-      await holder.query(
-        `insert into users (id, tenant_id, name, mobile, role, invited_at, created_at, updated_at)
-         values ($1, $2, 'Holder', '+919100000077', 'city_staff', now(), now(), now())`,
-        [uuidv7(), w.tenantId],
-      );
-      const body = { name: 'Race', mobile: '9100000077', role: 'city_staff', plantIds: [] };
-      const inFlight = [track(invite(w.owner, body)), track(invite(w.owner, body))];
-      await waitForLockWaiters(t.ownerDb, 2);
-      await holder.query('rollback');
-      const results = await Promise.all(inFlight);
-      expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
-      expect(results.find((r) => r.statusCode === 409)?.json().code).toBe('MOBILE_EXISTS');
-      const rows = await t.ownerDb
-        .select()
-        .from(users)
-        .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919100000077')));
-      expect(rows).toHaveLength(1);
-    });
+    // (tenant, mobile) is not unique in the database any more; the invite orders the two requests itself.
+    const body = { name: 'Race', mobile: '9100000077', role: 'city_staff', plantIds: [] };
+    const results = await Promise.all([invite(w.owner, body), invite(w.owner, body)]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.statusCode === 409)?.json().code).toBe('MOBILE_EXISTS');
+    const rows = await t.ownerDb
+      .select()
+      .from(users)
+      .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919100000077')));
+    expect(rows).toHaveLength(1);
   });
 });
 
