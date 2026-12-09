@@ -47,15 +47,28 @@ export interface AppDeps {
 const REDACT = [
   'req.headers.authorization',
   'headers.authorization',
+  'req.body.password',
+  'body.password',
+  'req.body.newPassword',
+  'body.newPassword',
+  'req.body.current',
+  'body.current',
+  'req.body.new',
+  'body.new',
   'req.body.code',
-  'req.body.refreshToken',
   'body.code',
+  'req.body.idToken',
+  'body.idToken',
+  'req.body.refreshToken',
   'body.refreshToken',
+  'req.body.accessToken',
+  'body.accessToken',
 ];
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { env } = deps;
   const app = Fastify({
+    trustProxy: env.TRUST_PROXY === 'on',
     logger: {
       level: env.LOG_LEVEL,
       redact: REDACT,

@@ -33,3 +33,4 @@ export * from './notifications/index.ts';
 export * from './unlock/index.ts';
 export * from './rules/setup.ts';
 export * from './schemas/setup.ts';
+export type { PasswordHasher } from './password.ts';

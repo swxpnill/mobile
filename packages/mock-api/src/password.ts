@@ -1,4 +1,5 @@
 import { scrypt, scryptAsync } from '@noble/hashes/scrypt.js';
+import type { PasswordHasher } from '@tonnage/shared';
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils.js';
 
 /**
@@ -6,10 +7,7 @@ import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils.js';
  * (Hermes), so it uses scrypt from `@noble/hashes` at a low cost behind the same interface. Only
  * the API's hasher is security-relevant.
  */
-export interface PasswordHasher {
-  hash(password: string): Promise<string>;
-  verify(hash: string, password: string): Promise<boolean>;
-}
+export type { PasswordHasher };
 
 const PARAMS = { N: 2 ** 12, r: 8, p: 1, dkLen: 32 } as const;
 const SALT_BYTES = 16;
