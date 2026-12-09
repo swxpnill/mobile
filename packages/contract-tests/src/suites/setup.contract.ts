@@ -14,7 +14,7 @@ import {
   expectError,
   expectOk,
   newKey,
-  personSignIn,
+  personSignInByPhone,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -31,7 +31,7 @@ const state = (s: SetupStatus, key: string) => s.steps.find((x) => x.key === key
 
 /** A business made by sign-up (TON-62): the guide is offered to its owner. */
 async function newBusiness(t: ContractTarget): Promise<string> {
-  const v = await personSignIn(t, MEERA);
+  const v = await personSignInByPhone(t, MEERA);
   const created = expectOk(
     await call(t, 'POST', '/v1/tenants', {
       token: v.accessToken,
@@ -183,7 +183,7 @@ export function register(factory: TargetFactory): void {
         state: 'done',
         summary: '1 person',
       });
-      const vijay = await personSignIn(t, VIJAY);
+      const vijay = await personSignInByPhone(t, VIJAY);
       expect(
         (await call(t, 'POST', `/v1/invitations/${inv.id}/decline`, { token: vijay.accessToken }))
           .status,

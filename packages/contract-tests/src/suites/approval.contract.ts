@@ -253,7 +253,7 @@ export function register(factory: TargetFactory): void {
       if (!t.capabilities.notifications) ctx.skip(); // the API writes notifications from B4 (B3 Ruling 6)
       const { aLine, truck } = await canvasWithTruck(t);
       await weighOnPhone(t, truck.id, aLine.id);
-      const kinds = async (who: { mobile: string }) =>
+      const kinds = async (who: { email: string }) =>
         expectOk(await call(t, 'GET', '/v1/notifications', { token: await tokenFor(t, who) }), notificationPageSchema).items
           .filter((n) => (n.kind === 'truck.weighed' || n.kind === 'truck.dispatched') && n.data.truckId === truck.id)
           .map((n) => n.kind);

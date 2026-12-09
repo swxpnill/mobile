@@ -20,6 +20,7 @@ import { register as vehicleRequests } from './suites/vehicle-requests.contract.
 import { register as identity } from './suites/identity.contract.ts';
 import { register as devices } from './suites/devices.contract.ts';
 import { register as setup } from './suites/setup.contract.ts';
+import { register as emailAuth } from './suites/email-auth.contract.ts';
 
 export type { ContractFixtures, ContractTarget, TargetFactory } from './harness.ts';
 
@@ -46,6 +47,7 @@ export const CONTRACT_SUITES: readonly ((factory: TargetFactory) => void)[] = [
   identity,
   devices,
   setup,
+  emailAuth,
 ];
 
 /** The M1 suites (B1): sign-in, the request pipeline, companies and plants, users, /me, settings. */
@@ -82,6 +84,9 @@ export const M6_SUITES: readonly ((factory: TargetFactory) => void)[] = [devices
 
 /** The M7 suites (TON-62 PR 3a): the owner's setup guide status. */
 export const M7_SUITES: readonly ((factory: TargetFactory) => void)[] = [setup];
+
+/** The M8 suites (TON-65): email and password sign-in, codes, reset and invitations by email. */
+export const M8_SUITES: readonly ((factory: TargetFactory) => void)[] = [emailAuth];
 
 /** Declares the given suites against the target the factory builds. */
 export function registerSuites(

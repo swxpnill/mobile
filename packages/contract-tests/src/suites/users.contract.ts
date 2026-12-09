@@ -12,9 +12,12 @@ import {
   expectError,
   expectOk,
   newKey,
-  personSignIn,
+  personSignInByPhone,
+  signInByPhone,
   signIn,
+  ownerEmailOf,
   tokenFor,
+  tokenForByPhone,
   useTarget,
 } from '../harness.ts';
 
@@ -136,7 +139,7 @@ export function register(factory: TargetFactory): void {
       it('Review Focus 2: every typed shape of a number signs in as the same user; bad numbers rejected', async () => {
         const t = target();
         for (const mobile of ['+91 91000 00012', '9100000012', '09100000012', '919100000012']) {
-          const pair = await signIn(t, mobile);
+          const pair = await signInByPhone(t, mobile);
           const me = expectOk(
             await call(t, 'GET', '/v1/me', { token: pair.accessToken }),
             meSchema,
@@ -274,7 +277,7 @@ export function register(factory: TargetFactory): void {
         expect(demoted).toMatchObject({ role: 'city_staff', plantIds: [] });
 
         // Sunita is now the only owner, and is protected in turn.
-        const sunita = await tokenFor(t, second);
+        const sunita = await tokenForByPhone(t, second);
         expectError(
           await call(t, 'POST', `/v1/users/${second.id}/deactivate`, { token: sunita }),
           409,
@@ -371,7 +374,7 @@ export function register(factory: TargetFactory): void {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
         expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('invited');
-        const dinesh = await personSignIn(t, PEOPLE.dinesh.mobile);
+        const dinesh = await personSignInByPhone(t, PEOPLE.dinesh.mobile);
         expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('invited');
         expect(dinesh.session.invitations.map((i) => i.id)).toEqual([PEOPLE.dinesh.id]);
         await call(t, 'POST', `/v1/invitations/${PEOPLE.dinesh.id}/accept`, { token: dinesh.accessToken });
@@ -381,7 +384,7 @@ export function register(factory: TargetFactory): void {
       it('deactivate → inactive and refresh revoked; reactivate → active and can sign in again', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
-        const pooja = await signIn(t, PEOPLE.pooja.mobile);
+        const pooja = await signIn(t, PEOPLE.pooja.email);
         const off = expectOk(
           await call(t, 'POST', `/v1/users/${PEOPLE.pooja.id}/deactivate`, { token: owner }),
           userSchema,
@@ -401,7 +404,7 @@ export function register(factory: TargetFactory): void {
         expect(on).toMatchObject({ active: true, status: 'active' });
         expectOk(
           await call(t, 'GET', '/v1/me', {
-            token: (await signIn(t, PEOPLE.pooja.mobile)).accessToken,
+            token: (await signIn(t, PEOPLE.pooja.email)).accessToken,
           }),
           meSchema,
         );
@@ -418,7 +421,7 @@ export function register(factory: TargetFactory): void {
         );
         const theirOwner = expectOk(
           await call(t, 'GET', '/v1/me', {
-            token: await tokenFor(t, { mobile: other.ownerMobile }),
+            token: await tokenFor(t, { email: ownerEmailOf(other) }),
           }),
           meSchema,
         );

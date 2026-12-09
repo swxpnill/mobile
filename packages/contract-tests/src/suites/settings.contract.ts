@@ -6,6 +6,7 @@ import {
   call,
   expectError,
   expectOk,
+  ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -17,7 +18,7 @@ export function register(factory: TargetFactory): void {
     it('new tenant settings equal DEFAULT_TENANT_SETTINGS', async () => {
       const t = target();
       const other = await t.fixtures.createTenant('Fresh Metals');
-      const owner = await tokenFor(t, { mobile: other.ownerMobile });
+      const owner = await tokenFor(t, { email: ownerEmailOf(other) });
       expect(
         expectOk(await call(t, 'GET', '/v1/settings', { token: owner }), tenantSettingsSchema),
       ).toEqual(DEFAULT_TENANT_SETTINGS);
@@ -52,7 +53,7 @@ export function register(factory: TargetFactory): void {
       });
       const theirs = expectOk(
         await call(t, 'GET', '/v1/settings', {
-          token: await tokenFor(t, { mobile: other.ownerMobile }),
+          token: await tokenFor(t, { email: ownerEmailOf(other) }),
         }),
         tenantSettingsSchema,
       );

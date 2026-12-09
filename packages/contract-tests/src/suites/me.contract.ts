@@ -49,7 +49,7 @@ export function register(factory: TargetFactory): void {
       expect(patched.preferences).toEqual({ unitBasis: 'kg' });
 
       t.clock.advance(30 * SECOND);
-      const again = await signIn(t, PEOPLE.rohit.mobile, DEVICE_B); // a different phone
+      const again = await signIn(t, PEOPLE.rohit.email, DEVICE_B); // a different phone
       const me = expectOk(await call(t, 'GET', '/v1/me', { token: again.accessToken }), meSchema);
       expect(me.preferences).toEqual({ unitBasis: 'kg' });
 

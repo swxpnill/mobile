@@ -45,7 +45,7 @@ describe('notifications, flow by flow (every person, rows and pushes)', () => {
   async function signInAll() {
     for (const who of CAST) {
       const deviceId = `019a4c00-00ff-7000-8000-${(CAST.indexOf(who) + 1).toString().padStart(12, '0')}`;
-      tokens[who] = (await signIn(t, PEOPLE[who].mobile, deviceId)).accessToken;
+      tokens[who] = (await signIn(t, PEOPLE[who].email, deviceId)).accessToken;
       const reg = await call(t, 'POST', '/v1/notifications/push-token', { token: tokens[who], body: { deviceId, token: `push:${who}` } });
       expect(reg.status).toBe(200);
     }
