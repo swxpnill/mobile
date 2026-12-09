@@ -214,7 +214,7 @@ export function register(factory: TargetFactory): void {
         expectError(await verifyEmail(target(), 'nobody.here@x.example'), 401, 'CODE_INVALID');
       });
 
-      it('resend inside 30 s is 429 RESEND_TOO_SOON; after 30 s 202; unknown email 202', async () => {
+      it('resend inside 30 s is 429 RESEND_TOO_SOON; after 30 s 202', async () => {
         const t = target();
         const w = who('hari.das@x.example');
         await registerReq(t, w);
@@ -223,9 +223,29 @@ export function register(factory: TargetFactory): void {
         expectError(await resend(t, w.email), 429, 'RESEND_TOO_SOON');
         t.clock.advance(SECOND);
         expectAccepted(await resend(t, w.email));
-        // an email nobody registered gets the same answer, with no window to trip
-        expectAccepted(await resend(t, 'nobody.here@x.example'));
-        expectAccepted(await resend(t, 'nobody.here@x.example'));
+      });
+
+      it('resend answers a pending registration and an unknown email alike, window included', async () => {
+        const t = target();
+        const w = who('hari.das@x.example');
+        const unknown = 'nobody.here@x.example';
+        await registerReq(t, w);
+        t.clock.advance(30 * SECOND); // the registration's own window is over; both start fresh
+        const sequence = async (email: string) => {
+          const out = [seen(await resend(t, email))];
+          out.push(seen(await resend(t, email)));
+          t.clock.advance(29 * SECOND);
+          out.push(seen(await resend(t, email)));
+          t.clock.advance(SECOND);
+          out.push(seen(await resend(t, email)));
+          return out;
+        };
+        const known = await sequence(w.email);
+        const none = await sequence(unknown);
+        expect(known.map((r) => r.status)).toEqual([202, 429, 429, 202]);
+        expect(none).toEqual(known);
+        // the unknown email's window is keyed by the email alone
+        expectError(await resend(t, unknown), 429, 'RESEND_TOO_SOON');
       });
     });
 
@@ -359,6 +379,22 @@ export function register(factory: TargetFactory): void {
         expectAccepted(await forgot(t, PEOPLE.rahul.email));
         expect(validationPaths(await reset(t, PEOPLE.rahul.email, DEV_PASSWORD))).toContain('newPassword');
         // the refusal did not burn the code
+        expectOk(await reset(t, PEOPLE.rahul.email, NEW_PASSWORD), resetResponseSchema);
+      });
+
+      it('reset checks the code before the password: wrong or missing code is 401 CODE_INVALID, never 422', async () => {
+        const t = target();
+        const ask = (email: string, code: string) => reset(t, email, DEV_PASSWORD, code);
+        // (a) no forgot ever asked, newPassword = the current password
+        const noCode = await ask(PEOPLE.rahul.email, '000000');
+        expectError(noCode, 401, 'CODE_INVALID');
+        // (c) an unknown email answers identically
+        const unknown = await ask('no.such.person@x.example', '000000');
+        expectSameResponse(unknown, noCode);
+        // (b) after forgot, a wrong code with newPassword = current password
+        expectAccepted(await forgot(t, PEOPLE.rahul.email));
+        expectError(await ask(PEOPLE.rahul.email, '000001'), 401, 'CODE_INVALID');
+        // the right code still works afterwards (two wrong tries so far)
         expectOk(await reset(t, PEOPLE.rahul.email, NEW_PASSWORD), resetResponseSchema);
       });
 
