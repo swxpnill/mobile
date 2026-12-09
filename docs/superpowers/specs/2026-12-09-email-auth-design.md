@@ -97,6 +97,18 @@ All are `public: true` except change password (`person: true`). Every sign-in an
 | `POST /v1/auth/google {idToken,nonce,deviceId,deviceName?}` | 200 `VerifyResponse` or 200 `{ needsMobile: true, signupToken }` | Only when `AUTH_GOOGLE=1`, else 404. `google-auth-library` `verifyIdToken` (signature, `aud` = our **web** client id, `iss`, `exp`) + nonce (SHA-256 of the app's raw nonce, single use, 10 min) + `email_verified`. Find by `sub`; else link to the person with that **verified** email; if that person is unverified, link and **clear its password** (pre-hijack); else a new person, who still owes a mobile: the answer is `needsMobile` with a 10-minute signup token, and `POST /v1/auth/google/complete {signupToken,mobile,deviceId}` creates the person and signs in. |
 | `POST /v1/auth/request-code`, `/verify` (phone) | removed | Kept through PR 1 so the app keeps working; deleted in PR 2 with the phone screens (no flag, no 410 period). |
 
+**Verify codes are bound to a phone (added 2026-12-09 after the Task 3 review).** A verify code belongs to the
+`deviceId` of the request that caused it: a register (which also sets the pending name, mobile and password), or a
+login with the right password on an unverified account. `verify-email` from any other device answers 401
+`CODE_INVALID`, and `resend` from any other device answers exactly as for an unknown email (202 or the same 429 window,
+no send). Why: without it, an attacker who re-registers a victim's pending email sets their own password, and the code
+then mailed to the victim would sign the victim into an account the attacker knows the password of. Honest cost: a
+person who registers on one phone must verify on that phone (or register again on the other).
+
+**A mobile is never identity (PR 1, until phone OTP is removed).** Register and `PATCH /v1/me/person` set a mobile
+nobody has proven, so mobile matching applies only among phone-era people (email null): phone OTP finds or creates
+only a person without an email, and a phone-era invitation (no email) is offered only to a person without an email.
+
 Rate limits (429 `RATE_LIMITED` + `Retry-After`): register and forgot per email 3/h, per device 10/h, per IP 20/h;
 login per IP 50/h; code checks 5 per code. Per-IP limits are API-only (`trustProxy` on; the mock has no IP), so
 their contract tests run against the API target only.
