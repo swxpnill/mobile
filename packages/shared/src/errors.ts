@@ -10,6 +10,8 @@ export const ERROR_CODES = [
   'PLANT_SCOPE', 'TARE_CONFLICT', 'INVALID_WEIGHT', 'ALLOC_MISMATCH', 'LINE_REMOVED', 'TARE_REQUIRED',
   'ALREADY_DISPATCHED', 'INVALID_STATE', 'NOT_REVERSIBLE', 'ALREADY_REVERSED',
   'ALREADY_WEIGHED', 'NOT_AWAITING_APPROVAL', 'RATE_LIMITED', 'ORDER_NUMBER_TAKEN', 'BUSY', 'SCOPE',
+  'INVALID_CREDENTIALS', 'LOGIN_LOCKED', 'EMAIL_UNVERIFIED', 'CODE_INVALID', 'CODE_EXPIRED', 'CODE_LOCKED',
+  'RESEND_TOO_SOON', 'EMAIL_EXISTS', 'GONE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -74,6 +76,15 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
     'This order number is already used. Add the year (YYMM) to the order number format in Settings',
   BUSY: 'The server is busy. Try again in a moment',
   SCOPE: 'This sign-in can only sync weighments',
+  INVALID_CREDENTIALS: 'Email or password is incorrect',
+  LOGIN_LOCKED: 'Too many tries. Try again later, or reset your password',
+  EMAIL_UNVERIFIED: 'Confirm your email first. We sent you a code',
+  CODE_INVALID: 'That code is not right',
+  CODE_EXPIRED: 'That code has expired',
+  CODE_LOCKED: 'Too many wrong codes. Ask for a new one',
+  RESEND_TOO_SOON: 'Please wait before asking for a new code',
+  EMAIL_EXISTS: 'A user with this email already exists',
+  GONE: 'This is no longer available',
 };
 
 export interface ApiErrorBody {

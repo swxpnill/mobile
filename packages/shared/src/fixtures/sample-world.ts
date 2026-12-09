@@ -46,6 +46,8 @@ export interface SamplePlant {
 export interface SampleUser {
   id: string;
   name: string;
+  /** The sign-in email, `<first>.<last>@acme.example`. */
+  email: string;
   mobile: string;
   role: Role;
   plantIds: string[];
@@ -107,6 +109,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.rahul,
       name: 'Rahul Mehta',
+      email: 'rahul.mehta@acme.example',
       mobile: '+919100000012',
       role: 'owner',
       plantIds: [],
@@ -115,6 +118,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.pooja,
       name: 'Pooja Kapoor',
+      email: 'pooja.kapoor@acme.example',
       mobile: '+919100000013',
       role: 'city_staff',
       plantIds: [],
@@ -123,6 +127,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.anil,
       name: 'Anil Singh',
+      email: 'anil.singh@acme.example',
       mobile: '+919100067890',
       role: 'city_staff',
       plantIds: [],
@@ -131,6 +136,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.rohit,
       name: 'Rohit Singh',
+      email: 'rohit.singh@acme.example',
       mobile: '+919100000014',
       role: 'supervisor',
       plantIds: [p.birchwood],
@@ -139,6 +145,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.sameer,
       name: 'Sameer Pandey',
+      email: 'sameer.pandey@acme.example',
       mobile: '+919100000015',
       role: 'supervisor',
       plantIds: [p.ashwood],
@@ -147,6 +154,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.manav,
       name: 'Manav Iyer',
+      email: 'manav.iyer@acme.example',
       mobile: '+919100000016',
       role: 'supervisor',
       plantIds: [p.driftwood],
@@ -155,6 +163,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.dinesh,
       name: 'Dinesh Nair',
+      email: 'dinesh.nair@acme.example',
       mobile: '+919100000017',
       role: 'supervisor',
       plantIds: [p.cedarwood],
@@ -163,6 +172,7 @@ export const SAMPLE_WORLD: SampleWorld = {
     {
       id: u.kavya,
       name: 'Kavya Menon',
+      email: 'kavya.menon@acme.example',
       mobile: '+919100000018',
       role: 'plant_head',
       plantIds: [p.birchwood],
@@ -170,3 +180,6 @@ export const SAMPLE_WORLD: SampleWorld = {
     },
   ],
 };
+
+/** The password every sample person has in the mock and the local API seed (development only). */
+export const DEV_PASSWORD = 'tonnage-dev-123';
