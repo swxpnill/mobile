@@ -32,6 +32,7 @@ export function renderEmail(kind: EmailKind, data: EmailData): RenderedEmail {
     case 'verify':
     case 'reset': {
       const code = data.code ?? '';
+      if (!/^\d{6}$/.test(code)) throw new Error('verify and reset emails need a six-digit code');
       const lead = kind === 'verify' ? 'Use this code to verify your email for Tonnage.' : 'Use this code to reset your Tonnage password.';
       const expiry = 'The code expires in 10 minutes.';
       return {

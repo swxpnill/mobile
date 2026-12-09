@@ -76,4 +76,35 @@ describe('createEmailSender', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(JSON.stringify(logger.info.mock.calls)).not.toContain('482913');
   });
+
+  it('a Resend fetch that never answers fails with EmailSendError after the timeout', async () => {
+    vi.stubGlobal('fetch', vi.fn((_u: string, init: RequestInit) => new Promise((_res, rej) => {
+      init.signal?.addEventListener('abort', () => rej(init.signal?.reason));
+    })));
+    const env = loadEnv({ ...base, EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'x@example.com', RESEND_API_KEY: 're_test_key' });
+    const err = await createEmailSender(env, silent, { timeoutMs: 20 }).send({ to: 'a@acme.example', kind: 'verify', code: '482913' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EmailSendError);
+    expect((err as Error).message).not.toMatch(/re_test_key|482913/);
+  });
+
+  it('rejects CR or LF in the recipient or the From address before any provider is called', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const env = loadEnv({ ...base, EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'x@example.com', RESEND_API_KEY: 'k' });
+    for (const to of ['a@acme.example\r\nBcc: evil@example.com', 'a@acme.example\nx']) {
+      await expect(createEmailSender(env, silent).send({ to, kind: 'verify', code: '482913' })).rejects.toBeInstanceOf(EmailSendError);
+    }
+    const bad = { ...env, EMAIL_FROM: 'x@example.com\r\nBcc: e@example.com' };
+    await expect(createEmailSender(bad, silent).send({ to: 'a@acme.example', kind: 'verify', code: '482913' })).rejects.toBeInstanceOf(EmailSendError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a verify or reset code that is not six digits, so the subject never holds CR or LF', async () => {
+    const env = loadEnv({ ...base, EMAIL_PROVIDER: 'log' });
+    for (const code of [undefined, '', '12345', '1234567', '12345\n', 'abcdef']) {
+      await expect(createEmailSender(env, silent).send({ to: 'a@acme.example', kind: 'reset', code })).rejects.toBeInstanceOf(EmailSendError);
+      expect(() => renderEmail('verify', { code })).toThrow();
+    }
+    expect(renderEmail('verify', { code: '482913' }).subject).not.toMatch(/[\r\n]/);
+  });
 });

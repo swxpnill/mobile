@@ -4,11 +4,16 @@ import { EmailSendError, type EmailSender } from './sender.ts';
 import { renderEmail } from './templates.ts';
 
 /** Works with any SMTP server, e.g. Gmail (smtp.gmail.com, 465 or 587, with an app password). */
-export function createSmtpSender(env: Env): EmailSender {
+export function createSmtpSender(env: Env, timeoutMs = 10_000): EmailSender {
   const transport = nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_PORT === 465,
+    // Any other port (587) must upgrade with STARTTLS before credentials are sent.
+    ...(env.SMTP_PORT === 465 ? {} : { requireTLS: true }),
+    connectionTimeout: timeoutMs,
+    greetingTimeout: timeoutMs,
+    socketTimeout: timeoutMs,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
   });
   return {
