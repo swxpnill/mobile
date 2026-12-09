@@ -105,6 +105,16 @@ no send). Why: without it, an attacker who re-registers a victim's pending email
 then mailed to the victim would sign the victim into an account the attacker knows the password of. Honest cost: a
 person who registers on one phone must verify on that phone (or register again on the other).
 
+**Decoy codes (added 2026-12-09 after the Task 6 review).** Wherever a request would issue a code but none is mailed
+(forgot for an unknown email; register for an email that is already verified), the server stores a decoy code row
+exactly like a real one (random code, hashed, bound to the requesting phone for verify, 10 min, 5 attempts) and sends
+nothing. Wrong-code answers (`CODE_INVALID`, then `CODE_LOCKED` on the 5th, `CODE_EXPIRED` after 10 min) are then the
+same for every email. A decoy can never succeed: its code is never revealed, and a match on a decoy for an unknown
+email or a verified account must still be refused (no person to verify or reset).
+
+**Per-IP limits behind a proxy.** `TRUST_PROXY` is `off` (default) or a hop count (`1`, `2`); never "trust all", so a
+client cannot choose its own address with `X-Forwarded-For`.
+
 **A mobile is never identity (PR 1, until phone OTP is removed).** Register and `PATCH /v1/me/person` set a mobile
 nobody has proven, so such a person is marked `mobile_unproven`; phone OTP and the mobile branch of invitation
 matching (offer and accept) skip marked people (phone OTP then creates a separate phone-only person). Seeded people's
