@@ -6,6 +6,36 @@ export const PASSWORD_MAX_LENGTH = 128;
 /** Why a password is refused: too short or long, on the common list, built from the person's own details, or unchanged. */
 export type PasswordProblem = 'length' | 'common' | 'personal' | 'same';
 
+/**
+ * The message a server puts in a 422 `VALIDATION` issue for each problem (mock and API). Apps map
+ * them back with `passwordProblemsIn` (rules only a server can check: `same`, and `personal` for a
+ * name the phone does not know); the contract suite pins them.
+ */
+export const PASSWORD_PROBLEM_MESSAGES: Readonly<Record<PasswordProblem, string>> = {
+  length: 'Use 8 to 128 characters',
+  common: 'That password is too common',
+  personal: 'Leave your name and email out of the password',
+  same: 'Choose a password you have not used before',
+};
+
+const PROBLEM_ORDER: readonly PasswordProblem[] = ['length', 'common', 'personal', 'same'];
+
+/**
+ * The password problems a refusal's `details` (a list of `{ path, message }`) lists at `field`, in
+ * rule order, once each. Anything else (other fields, other messages, malformed details) is ignored.
+ */
+export function passwordProblemsIn(details: unknown, field: string): PasswordProblem[] {
+  if (!Array.isArray(details)) return [];
+  const found = new Set<PasswordProblem>();
+  for (const issue of details as unknown[]) {
+    if (typeof issue !== 'object' || issue === null) continue;
+    const { path, message } = issue as { path?: unknown; message?: unknown };
+    if (!Array.isArray(path) || path[0] !== field || typeof message !== 'string') continue;
+    for (const p of PROBLEM_ORDER) if (PASSWORD_PROBLEM_MESSAGES[p] === message) found.add(p);
+  }
+  return PROBLEM_ORDER.filter((p) => found.has(p));
+}
+
 let common: Set<string> | undefined;
 
 /** True when the password is on the list of common passwords (compared lowercased). */

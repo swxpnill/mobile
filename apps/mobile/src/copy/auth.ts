@@ -87,6 +87,38 @@ export const AUTH_COPY = {
     codeExpired: 'That code has expired. Send a new one.',
     codeLocked: 'Too many wrong codes. Send a new one.',
   },
+  /** Board E4. */
+  forgot: {
+    back: 'Back to sign in',
+    title: 'Forgot your password?',
+    lead: 'Enter your email. We’ll send a code to set a new password.',
+    email: 'Email',
+    note: 'If an account uses this email, the code arrives within a minute. Your PIN and fingerprint on this phone stay as they are.',
+    submit: 'Send code',
+    signIn: 'Back to sign in',
+  },
+  /** Board E5. */
+  reset: {
+    back: 'Back',
+    title: 'Set a new password',
+    sentTo: 'Code sent to',
+    expiresIn: (mmss: string) => `Expires in ${mmss}`,
+    expired: 'This code has expired.',
+    resendIn: (mmss: string) => `· Resend in ${mmss}`,
+    resend: 'Resend',
+    resent: 'New code sent. Check your email.',
+    password: 'New password',
+    confirm: 'Confirm new password',
+    match: 'Passwords match',
+    noMatch: 'Passwords don’t match',
+    /** The count is unknowable signed out (asking would tell anyone with the email how many phones there are). */
+    warning: 'For safety, you’ll be signed out on your other phones. This phone stays signed in.',
+    submit: 'Save new password',
+    done: (signedOut: number) =>
+      signedOut === 0
+        ? 'Password changed.'
+        : `Password changed. Signed out on ${plural(signedOut, 'other phone', 'other phones')}.`,
+  },
   google: 'Continue with Google',
   terms: 'By continuing you agree to the Terms and Privacy Policy.',
   password: {

@@ -10,8 +10,8 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { MIN_TOUCH } from '../../theme/tokens';
 import { Button, CodeInput, Header, Icon, Screen, Text, showToast } from '../../ui';
 import { completeVerify } from '../account/enter';
-import { messageFor } from '../messages';
-import { lockMinutes, mmss, secondsUntil, useNow } from './authTime';
+import { mmss, secondsUntil, useNow } from './authTime';
+import { codeRefusal } from './refusals';
 
 const C = AUTH_COPY.verify;
 
@@ -29,18 +29,6 @@ type Params = {
   /** `sign-in`: E1 sent us here (unverified login); Change it goes back there. */
   from?: string;
 };
-
-/** A refused code in the screen's words. */
-export function codeRefusal(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === 'CODE_INVALID') return C.codeInvalid;
-    if (e.code === 'CODE_EXPIRED') return C.codeExpired;
-    if (e.code === 'CODE_LOCKED') return C.codeLocked;
-    if (e.code === 'RATE_LIMITED')
-      return AUTH_COPY.create.tooMany(lockMinutes(e.retryAfterSeconds));
-  }
-  return messageFor(e);
-}
 
 /**
  * Board E3: the 6-digit code mailed to confirm the email. The sixth digit submits (also a paste);

@@ -176,6 +176,20 @@ describe('PasswordRules', () => {
     expect(screen.getByTestId('rule.same.met')).toBeTruthy();
   });
 
+  it('leaves a rule the server refused unticked, beside the ones the phone checks', async () => {
+    await wrap(
+      <PasswordRules
+        password="tonnage-dev-123"
+        rules={['length', 'common', 'same']}
+        refused={['same']}
+      />,
+    );
+    expect(screen.getByTestId('rule.length.met')).toBeTruthy();
+    expect(screen.getByTestId('rule.common.met')).toBeTruthy();
+    expect(screen.getByTestId('rule.same')).toBeTruthy();
+    expect(screen.getByLabelText('Different from your old password, not yet')).toBeTruthy();
+  });
+
   it('fills the strength bar from passwordStrength and announces the rules politely', async () => {
     await wrap(
       <PasswordRules

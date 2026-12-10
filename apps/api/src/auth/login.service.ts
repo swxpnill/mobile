@@ -4,6 +4,7 @@ import {
   type ChangePasswordResponse,
   type ForgotPasswordBody,
   type LoginBody,
+  PASSWORD_PROBLEM_MESSAGES,
   type PasswordProblem,
   type RegisterBody,
   type RegisterResponse,
@@ -61,12 +62,7 @@ export interface LoginService {
   change(person: PersonAuth, body: ChangePasswordBody, now: number, log: ServiceLog): Promise<ChangePasswordResponse>;
 }
 
-const PROBLEM_MESSAGES: Record<PasswordProblem, string> = {
-  length: 'Use 8 to 128 characters',
-  common: 'That password is too common',
-  personal: 'Leave your name and email out of the password',
-  same: 'Choose a password you have not used before',
-};
+const PROBLEM_MESSAGES = PASSWORD_PROBLEM_MESSAGES;
 
 /** 422 VALIDATION for a password the shared rules refuse, at `field` (the mock's details). */
 function passwordRefused(field: 'password' | 'newPassword' | 'new', problems: PasswordProblem[]): AppError | null {

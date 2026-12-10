@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PASSWORD_PROBLEM_MESSAGES,
   SAMPLE_WORLD,
   changePasswordResponseSchema,
   invalidCredentialsDetailsSchema,
+  passwordProblemsIn,
   personSchema,
   registerResponseSchema,
   resetResponseSchema,
@@ -380,7 +382,11 @@ export function register(factory: TargetFactory): void {
       it('reset refuses the old password as new (422 VALIDATION details.newPassword)', async () => {
         const t = target();
         expectAccepted(await forgot(t, PEOPLE.rahul.email));
-        expect(validationPaths(await reset(t, PEOPLE.rahul.email, DEV_PASSWORD))).toContain('newPassword');
+        const refused = await reset(t, PEOPLE.rahul.email, DEV_PASSWORD);
+        expect(validationPaths(refused)).toContain('newPassword');
+        // Apps read the rule back from the message (PASSWORD_PROBLEM_MESSAGES); it is part of the contract.
+        expect(passwordProblemsIn((refused.body as { details?: unknown }).details, 'newPassword')).toEqual(['same']);
+        expect(JSON.stringify(refused.body)).toContain(PASSWORD_PROBLEM_MESSAGES.same);
         // the refusal did not burn the code
         expectOk(await reset(t, PEOPLE.rahul.email, NEW_PASSWORD), resetResponseSchema);
       });

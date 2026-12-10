@@ -7,7 +7,6 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Pressable, StyleSheet, type TextInput, View } from 'react-native';
-import { ApiError } from '../../api/client';
 import { useRegister } from '../../api/hooks/auth';
 import { AUTH_COPY } from '../../copy/auth';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -22,19 +21,12 @@ import {
   Text,
   TextField,
 } from '../../ui';
-import { MSG, messageFor } from '../messages';
-import { lockMinutes } from './authTime';
+import { MSG } from '../messages';
+import { requestRefusal } from './refusals';
 
 const C = AUTH_COPY.create;
 
 type Touched = Partial<Record<'name' | 'email' | 'mobile' | 'confirm', true>>;
-
-/** Why a registration was refused, in the screen's words. */
-export function registerRefusal(e: unknown): string {
-  if (e instanceof ApiError && e.code === 'RATE_LIMITED')
-    return C.tooMany(lockMinutes(e.retryAfterSeconds));
-  return messageFor(e);
-}
 
 /**
  * Board E2: name, email, mobile (a contact number, never identity) and a password that passes the
@@ -114,7 +106,7 @@ export function CreateAccountScreen() {
         },
       });
     } catch (e) {
-      setError(registerRefusal(e));
+      setError(requestRefusal(e));
     } finally {
       inFlight.current = false;
       setBusy(false);

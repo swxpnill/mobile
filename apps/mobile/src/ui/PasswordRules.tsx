@@ -14,6 +14,8 @@ export interface PasswordRulesProps {
   oldPassword?: string;
   /** Which rules to show, in order: E2 shows length, common, personal; E5 length, common, same. */
   rules: readonly PasswordProblem[];
+  /** Problems a server found that the phone cannot check (`same`, `personal` by name): shown unticked. */
+  refused?: readonly PasswordProblem[];
 }
 
 const SEGMENTS = 4;
@@ -31,9 +33,19 @@ function strengthColour(t: Tokens, score: number): string {
  * ticked when `passwordProblems` finds no fault of that kind. Nothing is ticked before anything is
  * typed. Changes are announced politely.
  */
-export function PasswordRules({ password, name, email, oldPassword, rules }: PasswordRulesProps) {
+export function PasswordRules({
+  password,
+  name,
+  email,
+  oldPassword,
+  rules,
+  refused = [],
+}: PasswordRulesProps) {
   const { t } = useTheme();
-  const problems = new Set(passwordProblems(password, { name, email, oldPassword }));
+  const problems = new Set([
+    ...passwordProblems(password, { name, email, oldPassword }),
+    ...refused,
+  ]);
   const score = password ? passwordStrength(password) : 0;
   const fill = strengthColour(t, score);
   return (
