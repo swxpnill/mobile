@@ -11,6 +11,8 @@ const ICONS = {
   chevronRight: ['m9 18 6-6-6-6'],
   plus: ['M5 12h14M12 5v14'],
   check: ['M20 6 9 17l-5-5'],
+  /** An error alert (canvas E1 wrong password). */
+  alertCircle: [{ circle: [12, 12, 9] }, 'M12 8v5M12 16h.01'],
   /** Show password (canvas E2). */
   eye: ['M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z', { circle: [12, 12, 3] }],
   /** Hide password: the eye struck through. */

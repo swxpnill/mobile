@@ -20,6 +20,8 @@ export interface TextFieldProps extends Omit<
   /** Help text under the field; replaced by `error` when there is one. */
   hint?: string;
   error?: string;
+  /** Draws the box in the danger colour with no message of its own (the screen says why, e.g. E1's alert). */
+  invalid?: boolean;
   /** A control at the field's end, inside the box (the password eye). */
   trailing?: ReactNode;
 }
@@ -27,12 +29,13 @@ export interface TextFieldProps extends Omit<
 /** Canvas `.inp`: 48 high, radius 12, card fill, 1 px bd2 border; focus ring like the OTP boxes. */
 export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(
   function TextField(
-    { label, hideLabel, value, onChangeText, prefix, hint, error, trailing, onFocus, onBlur, ...input },
+    { label, hideLabel, value, onChangeText, prefix, hint, error, invalid, trailing, onFocus, onBlur, ...input },
     ref,
   ) {
     const { scheme, t, scale } = useTheme();
     const [focused, setFocused] = useState(false);
-    const border = error ? t.dgt : focused ? t.br : t.bd2;
+    const bad = Boolean(error) || Boolean(invalid);
+    const border = bad ? t.dgt : focused ? t.br : t.bd2;
     return (
       <View style={styles.wrap}>
         {hideLabel ? null : (
@@ -49,7 +52,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldPro
               {
                 backgroundColor: t.card,
                 borderColor: border,
-                borderWidth: focused || error ? 1.5 : 1,
+                borderWidth: focused || bad ? 1.5 : 1,
               },
               trailing ? styles.withTrailing : null,
             ]}

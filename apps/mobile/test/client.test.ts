@@ -289,3 +289,44 @@ describe('apiWithDate', () => {
     expect(of('/v1/me')[1]?.headers['x-device-time']).toBeUndefined();
   });
 });
+
+describe('Retry-After on a refusal (TON-65: the login lock says how long)', () => {
+  const refuse = (headers: Record<string, string>) =>
+    setTransport({
+      request: async () => ({ status: 423, headers, body: { code: 'LOGIN_LOCKED', message: 'Too many tries' } }),
+    });
+  const refusal = async () => {
+    try {
+      await api('/v1/auth/login', { method: 'POST', auth: false, body: {} });
+    } catch (e) {
+      return e as ApiError;
+    }
+    throw new Error('expected a refusal');
+  };
+
+  it('carries the seconds', async () => {
+    refuse({ 'retry-after': '900' });
+    const e = await refusal();
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e.code).toBe('LOGIN_LOCKED');
+    expect(e.retryAfterSeconds).toBe(900);
+  });
+
+  it('turns an HTTP date into seconds from now, never below 0', async () => {
+    const now = Date.UTC(2026, 11, 10, 5, 0, 0);
+    jest.spyOn(Date, 'now').mockReturnValue(now);
+    refuse({ 'retry-after': new Date(now + 90_500).toUTCString() });
+    expect((await refusal()).retryAfterSeconds).toBe(90);
+    refuse({ 'retry-after': new Date(now - 60_000).toUTCString() });
+    expect((await refusal()).retryAfterSeconds).toBe(0);
+    jest.restoreAllMocks();
+  });
+
+  it.each([[{}], [{ 'retry-after': 'soon' }], [{ 'retry-after': '-5' }], [{ 'retry-after': '1.5' }]])(
+    'is undefined when absent or not a delay (%j)',
+    async (headers) => {
+      refuse(headers);
+      expect((await refusal()).retryAfterSeconds).toBeUndefined();
+    },
+  );
+});
