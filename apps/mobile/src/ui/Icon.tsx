@@ -112,6 +112,8 @@ const ICONS = {
   /** Customer (board 39). */
   building: ['M3 21V9l9-6 9 6v12M9 21v-6h6v6'],
   mail: [{ rect: [3, 5, 18, 14, 2] }, 'm3 7 9 6 9-6'],
+  /** Opens another app (canvas E3 "Open email app"). */
+  externalLink: ['M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5'],
   refresh: ['M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5'],
   arrowRight: ['M5 12h14M12 5l7 7-7 7'],
   /** Broker (board 39). */

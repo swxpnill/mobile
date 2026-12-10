@@ -18,6 +18,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { MIN_TOUCH } from '../../theme/tokens';
 import { Button, Icon, PasswordField, Screen, Text, TextField } from '../../ui';
 import { completeVerify } from '../account/enter';
+import { lockMinutes } from './authTime';
 import { Brand } from '../Brand';
 import { messageFor } from '../messages';
 
@@ -28,13 +29,6 @@ type Refusal =
   | { kind: 'wrong'; triesLeft?: number }
   | { kind: 'locked'; minutes?: number }
   | { kind: 'other'; message: string };
-
-/** Whole minutes to wait, rounded up, never 0; undefined when the server gave no `Retry-After`. */
-export function lockMinutes(retryAfterSeconds: number | undefined): number | undefined {
-  return retryAfterSeconds === undefined
-    ? undefined
-    : Math.max(1, Math.ceil(retryAfterSeconds / 60));
-}
 
 /** A refused login in the words of the canvas. Unverified is not a refusal: it routes to E3. */
 export function refusalFor(e: unknown): Refusal {

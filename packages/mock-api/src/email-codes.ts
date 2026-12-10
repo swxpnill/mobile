@@ -2,7 +2,8 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { randomBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { MINUTE, SECOND, fromIso, toIso } from './clock.ts';
+import { EMAIL_CODE_TTL_MS } from '@tonnage/shared';
+import { SECOND, fromIso, toIso } from './clock.ts';
 import { ApiError } from './errors.ts';
 import { sendEmail } from './email-outbox.ts';
 import { timingSafeEqualStrings } from './password.ts';
@@ -13,7 +14,7 @@ export type CodePurpose = 'verify' | 'reset';
 /** Dev and test: every email code is this (the API's `DEV_EMAIL_CODE`). */
 export const DEV_EMAIL_CODE = '123456';
 export const RESEND_AFTER_SECONDS = 30;
-export const CODE_TTL_MS = 10 * MINUTE;
+export const CODE_TTL_MS = EMAIL_CODE_TTL_MS;
 export const MAX_CODE_ATTEMPTS = 5;
 
 /** One live code per (email, purpose); only its keyed hash is stored. */
