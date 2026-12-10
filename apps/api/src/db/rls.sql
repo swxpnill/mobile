@@ -424,6 +424,8 @@ returns void
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
+  -- The person first: its row lock queues this behind an accept in flight (which holds it), so the
+  -- memberships update below, a new statement with a new snapshot, also sees the just-joined membership.
   update public.people set mobile = p_mobile, mobile_unproven = true, updated_at = p_now where id = p_person;
   update public.users set mobile = p_mobile, version = version + 1, updated_at = p_now where person_id = p_person;
 end

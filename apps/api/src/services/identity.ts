@@ -166,6 +166,11 @@ async function openInvitation(tx: Tx, person: PersonAuth, id: string, now: numbe
 /** `POST /v1/invitations/:id/accept`: joins the business; the answer is a token for it. */
 export async function acceptInvitation(db: Db, tokens: Tokens, person: PersonAuth, id: string, now: number): Promise<TenantAccess> {
   return db.transaction(async (tx) => {
+    // The person's row lock first (the lock order of creating a business and of every token rotation):
+    // a profile change in flight commits before this reads the contact number, or waits for this join
+    // and then copies its number to this membership too. Either way the membership ends on the latest.
+    const locked: PersonRow | null = await personById(tx, person.id, true);
+    if (!locked) throw new AppError(401, 'UNAUTHENTICATED');
     const inv = await openInvitation(tx, person, id, now);
     const at = new Date(now);
     const [joined] = await withTenant(tx, inv.tenant_id, (ttx) =>
@@ -173,6 +178,7 @@ export async function acceptInvitation(db: Db, tokens: Tokens, person: PersonAut
         .update(users)
         .set({
           personId: person.id,
+          mobile: locked.mobile, // spec 5.1: the contact number comes from the person's profile
           joinedAt: at,
           lastSeenAt: at,
           version: sql`${users.version} + 1`,
@@ -183,7 +189,7 @@ export async function acceptInvitation(db: Db, tokens: Tokens, person: PersonAut
         .returning({ id: users.id, name: users.name }),
     );
     if (!joined) throw notFound();
-    if (person.name === null) await setPersonName(tx, person.id, joined.name, now);
+    if (locked.name === null) await setPersonName(tx, person.id, joined.name, now);
     return tenantAccess(tokens, { userId: joined.id, tenantId: inv.tenant_id }, person, now);
   });
 }

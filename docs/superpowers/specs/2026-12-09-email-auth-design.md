@@ -106,9 +106,11 @@ then mailed to the victim would sign the victim into an account the attacker kno
 person who registers on one phone must verify on that phone (or register again on the other).
 
 **Decoy codes (added 2026-12-09 after the Task 6 review).** Wherever a request would issue a code but none is mailed
-(forgot for an unknown email; register for an email that is already verified), the server stores a decoy code row
-exactly like a real one (random code, hashed, bound to the requesting phone for verify, 10 min, 5 attempts) and sends
-nothing. Wrong-code answers (`CODE_INVALID`, then `CODE_LOCKED` on the 5th, `CODE_EXPIRED` after 10 min) are then the
+(forgot for an unknown email; register for an email that is already verified; resend for an unknown or verified email,
+or from a phone that does not hold the pending code), the server stores a decoy code row exactly like a real one
+(random code, hashed, bound to the requesting phone for verify, 10 min, 5 attempts) and sends nothing. Code rows are
+kept per (email, purpose, phone): a real code replaces the real codes of other phones, a decoy only its own phone's
+row, so a stranger's request never touches the owner's code (amended 2026-12-10). Wrong-code answers (`CODE_INVALID`, then `CODE_LOCKED` on the 5th, `CODE_EXPIRED` after 10 min) are then the
 same for every email. A decoy can never succeed: its code is never revealed, and a match on a decoy for an unknown
 email or a verified account must still be refused (no person to verify or reset).
 

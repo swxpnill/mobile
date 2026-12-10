@@ -3,8 +3,10 @@ import {
   SAMPLE_WORLD,
   changePasswordResponseSchema,
   invalidCredentialsDetailsSchema,
+  personSchema,
   registerResponseSchema,
   resetResponseSchema,
+  sessionSchema,
   tenantAccessSchema,
   tokenPairSchema,
   userSchema,
@@ -487,6 +489,97 @@ export function register(factory: TargetFactory): void {
             'EMAIL_EXISTS',
           );
         }
+      });
+    });
+
+    describe("the person's own mobile (a profile field, spec 5.1)", () => {
+      const patchPerson = (t: ContractTarget, token: string | undefined, body: unknown) =>
+        call(t, 'PATCH', '/v1/me/person', { body, ...(token ? { token } : {}) });
+      /** The owner's view of one membership. */
+      const memberRow = async (t: ContractTarget, owner: string, id: string) => {
+        const list = expectOk(await call(t, 'GET', '/v1/users', { token: owner }), userSchema.array());
+        const row = list.find((u) => u.id === id);
+        if (!row) throw new Error(`user ${id} not in the list`);
+        return row;
+      };
+      /** An email person invited to the sample business, who then joins it. */
+      async function joinedMember(t: ContractTarget, owner: string, email: string, invitedMobile: string, ownMobile: string) {
+        const inv = expectOk(
+          await invite(t, owner, { name: 'Mira Das', email, mobile: invitedMobile, role: 'city_staff', plantIds: [] }),
+          userSchema,
+          201,
+        );
+        const v = await registerAndVerify(t, who(email, { name: 'Mira Das', mobile: ownMobile }));
+        const access = expectOk(
+          await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: v.accessToken }),
+          tenantAccessSchema,
+        );
+        return { inv, v, access };
+      }
+
+      it("accepting an invitation takes the contact mobile from the person's profile, not the invite", async () => {
+        const t = target();
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const own = nextMobile();
+        const { inv } = await joinedMember(t, owner, 'mira.das@x.example', '9100000091', own);
+        expect(inv.mobile).toBe('+919100000091');
+        expect((await memberRow(t, owner, inv.id)).mobile).toBe(`+91${own}`);
+      });
+
+      it("PATCH /v1/me/person sets the person's mobile and every membership's contact number", async () => {
+        const t = target();
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const { inv, v } = await joinedMember(t, owner, 'mira.das@x.example', '9100000092', nextMobile());
+        const before = await memberRow(t, owner, inv.id);
+        const next = nextMobile();
+        const res = expectOk(await patchPerson(t, v.accessToken, { mobile: ` ${next} ` }), personSchema);
+        expect(res).toEqual({ id: v.session.person.id, mobile: `+91${next}`, email: 'mira.das@x.example', name: 'Mira Das' });
+        const session = expectOk(await call(t, 'GET', '/v1/session', { token: v.accessToken }), sessionSchema);
+        expect(session.person.mobile).toBe(`+91${next}`);
+        const after = await memberRow(t, owner, inv.id);
+        expect(after.mobile).toBe(`+91${next}`);
+        expect(after.version).toBeGreaterThan(before.version);
+      });
+
+      it('PATCH /v1/me/person also takes the business token (a person route)', async () => {
+        const t = target();
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const { inv, access } = await joinedMember(t, owner, 'mira.das@x.example', '9100000093', nextMobile());
+        const next = nextMobile();
+        expectOk(await patchPerson(t, access.accessToken, { mobile: next }), personSchema);
+        expect((await memberRow(t, owner, inv.id)).mobile).toBe(`+91${next}`);
+      });
+
+      it('PATCH /v1/me/person refuses a bad number (422 VALIDATION on mobile) and an anonymous caller (401)', async () => {
+        const t = target();
+        const me = await registerAndVerify(t, who('nina.rao@x.example'));
+        for (const mobile of ['12345', '5100000000', '']) {
+          expect(validationPaths(await patchPerson(t, me.accessToken, { mobile }))).toContain('mobile');
+        }
+        expect(validationPaths(await patchPerson(t, me.accessToken, {}))).toContain('mobile');
+        expectError(await patchPerson(t, undefined, { mobile: nextMobile() }), 401, 'UNAUTHENTICATED');
+        const session = expectOk(await call(t, 'GET', '/v1/session', { token: me.accessToken }), sessionSchema);
+        expect(session.person.mobile).toBe(me.session.person.mobile);
+      });
+
+      it('a mobile typed on the profile is never identity: phone sign-in with it is another person, and phone-era invites to it are not offered', async () => {
+        const t = target();
+        const owner = await tokenFor(t, PEOPLE.rahul);
+        const M = nextMobile();
+        const phoneEra = expectOk(
+          await invite(t, owner, { name: 'Phone Era', mobile: M, role: 'city_staff', plantIds: [] }),
+          userSchema,
+          201,
+        );
+        // a seeded person (whose own mobile counts as proven) types someone else's number
+        const pooja = await personSignIn(t, PEOPLE.pooja.email);
+        expectOk(await patchPerson(t, pooja.accessToken, { mobile: M }), personSchema);
+        const again = await personSignIn(t, PEOPLE.pooja.email, DEVICE_B);
+        expect(again.session.invitations).toEqual([]);
+        expectError(await call(t, 'POST', `/v1/invitations/${phoneEra.id}/accept`, { token: again.accessToken }), 404, 'NOT_FOUND');
+        const byPhone = await personSignInByPhone(t, `+91${M}`, DEVICE_B);
+        expect(byPhone.session.person.id).not.toBe(pooja.session.person.id);
+        expect(byPhone.session.invitations.map((i) => i.id)).toEqual([phoneEra.id]);
       });
     });
 
