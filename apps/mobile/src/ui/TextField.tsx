@@ -1,4 +1,4 @@
-import { type ComponentRef, forwardRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, forwardRef, useState } from 'react';
 import { inputTheme } from './inputTheme';
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
@@ -20,12 +20,14 @@ export interface TextFieldProps extends Omit<
   /** Help text under the field; replaced by `error` when there is one. */
   hint?: string;
   error?: string;
+  /** A control at the field's end, inside the box (the password eye). */
+  trailing?: ReactNode;
 }
 
 /** Canvas `.inp`: 48 high, radius 12, card fill, 1 px bd2 border; focus ring like the OTP boxes. */
 export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(
   function TextField(
-    { label, hideLabel, value, onChangeText, prefix, hint, error, onFocus, onBlur, ...input },
+    { label, hideLabel, value, onChangeText, prefix, hint, error, trailing, onFocus, onBlur, ...input },
     ref,
   ) {
     const { scheme, t, scale } = useTheme();
@@ -49,6 +51,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldPro
                 borderColor: border,
                 borderWidth: focused || error ? 1.5 : 1,
               },
+              trailing ? styles.withTrailing : null,
             ]}
           >
             {prefix ? (
@@ -77,6 +80,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldPro
                 { color: t.tx, fontFamily: fontFamily.regular, fontSize: 15 * scale },
               ]}
             />
+            {trailing}
           </View>
         </View>
         {error ? (
@@ -104,6 +108,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  // Canvas `.inp` with an end control: 6 px at the end instead of 14.
+  withTrailing: { paddingRight: 4 },
   ring: { position: 'absolute', top: -4, bottom: -4, left: -4, right: -4, borderRadius: 16 },
   input: { flex: 1, paddingVertical: 12, minHeight: 46 },
   help: { paddingHorizontal: 4 },
