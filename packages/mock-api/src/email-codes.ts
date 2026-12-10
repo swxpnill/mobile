@@ -27,6 +27,8 @@ export interface EmailCodeRec {
   sentAt: string;
   /** Verify codes: the phone whose request caused the send (register, or a right-password login); only it may use the code. */
   deviceId: string | null;
+  /** A decoy (spec 5.2): never mailed, never succeeds. Absent in older snapshots (= false). */
+  decoy?: boolean;
 }
 
 const enc = new TextEncoder();
@@ -66,44 +68,25 @@ export function markSendWindow(state: MockState, email: string, purpose: CodePur
   state.emailSendAt[windowKey(email, purpose)] = toIso(now);
 }
 
-/** Issues a code for (email, purpose), replacing any live one, and "emails" it. */
-export function issueCode(
-  state: MockState,
-  email: string,
-  purpose: CodePurpose,
-  now: number,
-  deviceId: string | null = null,
-): void {
-  state.emailCodes = state.emailCodes.filter((c) => !(c.email === email && c.purpose === purpose));
-  state.emailCodes.push({
-    email,
-    purpose,
-    codeHash: hashCode(state, email, purpose, DEV_EMAIL_CODE),
-    expiresAt: toIso(now + CODE_TTL_MS),
-    attempts: 0,
-    usedAt: null,
-    sentAt: toIso(now),
-    deviceId,
-  });
-  markSendWindow(state, email, purpose, now);
-  sendEmail(state, email, purpose, now, DEV_EMAIL_CODE);
-}
-
 /**
- * A decoy code (spec 5.2 "Decoy codes"): stored exactly like a real one (a random code nobody is told,
- * hashed, bound like a real one, 10 min, 5 tries) and the window opened, but nothing is sent. Issued
- * wherever a real request would have mailed a code but none goes out (forgot for an unknown email,
- * register for a verified one), so wrong-code answers are the same for every email.
+ * Stores a code for (email, purpose, phone): a verify code belongs to the phone whose request caused it
+ * (a reset code to none). A real code replaces every other real code of the email and purpose (the
+ * pre-hijack defence: an older registration's code dies); a decoy replaces only this phone's row, so a
+ * stranger's request never touches the owner's real code.
  */
-export function issueDecoyCode(
+function storeCode(
   state: MockState,
   email: string,
   purpose: CodePurpose,
+  code: string,
   now: number,
-  deviceId: string | null = null,
+  deviceId: string | null,
+  decoy: boolean,
 ): void {
-  state.emailCodes = state.emailCodes.filter((c) => !(c.email === email && c.purpose === purpose));
-  const code = String(randomInt(1_000_000)).padStart(6, '0');
+  const samePair = (c: EmailCodeRec) => c.email === email && c.purpose === purpose;
+  state.emailCodes = state.emailCodes.filter(
+    (c) => !(samePair(c) && (c.deviceId === deviceId || (!decoy && c.decoy !== true))),
+  );
   state.emailCodes.push({
     email,
     purpose,
@@ -113,8 +96,42 @@ export function issueDecoyCode(
     usedAt: null,
     sentAt: toIso(now),
     deviceId,
+    decoy,
   });
   markSendWindow(state, email, purpose, now);
+}
+
+/** Issues a real code for (email, purpose) on this phone and "emails" it. */
+export function issueCode(
+  state: MockState,
+  email: string,
+  purpose: CodePurpose,
+  now: number,
+  deviceId: string | null = null,
+): void {
+  storeCode(state, email, purpose, DEV_EMAIL_CODE, now, deviceId, false);
+  sendEmail(state, email, purpose, now, DEV_EMAIL_CODE);
+}
+
+/** Six random digits from the platform CSPRNG; tests pass their own. */
+export const randomCode = (): string => String(randomInt(1_000_000)).padStart(6, '0');
+
+/**
+ * A decoy code (spec 5.2 "Decoy codes"): stored exactly like a real one (a random code nobody is told,
+ * hashed, bound like a real one, 10 min, 5 tries) and the window opened, but nothing is sent, and it is
+ * marked so it can never succeed. Issued wherever a real request would have mailed a code but none goes
+ * out (forgot or resend for an unknown email, register or resend for a verified one, a resend from a
+ * phone that does not hold the pending code), so wrong-code answers are the same for every email.
+ */
+export function issueDecoyCode(
+  state: MockState,
+  email: string,
+  purpose: CodePurpose,
+  now: number,
+  deviceId: string | null = null,
+  code: string = randomCode(),
+): void {
+  storeCode(state, email, purpose, code, now, deviceId, true);
 }
 
 /** A code that matched but must not succeed (a decoy: no person, or an account already verified) counts as a wrong try. */
@@ -123,9 +140,10 @@ export function refuseAsWrong(rec: EmailCodeRec): never {
   throw rec.attempts >= MAX_CODE_ATTEMPTS ? new ApiError(429, 'CODE_LOCKED') : new ApiError(401, 'CODE_INVALID');
 }
 
-/** The live verify code's phone, or undefined when there is none (an unused code, expired or not). */
+/** The phone holding the live real verify code, or undefined when there is none (an unused code, expired or not). */
 export function verifyCodeDevice(state: MockState, email: string): string | null | undefined {
-  return state.emailCodes.find((c) => c.email === email && c.purpose === 'verify' && c.usedAt === null)?.deviceId;
+  return state.emailCodes.find((c) => c.email === email && c.purpose === 'verify' && c.usedAt === null && c.decoy !== true)
+    ?.deviceId;
 }
 
 /** Drops every code for the email (after a reset: the email is proven and nothing old may work). */
@@ -134,11 +152,12 @@ export function dropCodes(state: MockState, email: string): void {
 }
 
 /**
- * Checks a submitted code without using it up. No live code is 401 `CODE_INVALID` (the same for an
- * email with no account); five wrong tries lock the code (429 `CODE_LOCKED`, the right one is then
- * refused too); a verify code used from another phone is 401 `CODE_INVALID` without counting (a stranger
- * cannot burn the owner's tries); expiry is half-open (expired at exactly 10:00). Call `consumeCode` once the
- * caller's other checks pass, so a refusal that is not the code's fault does not burn it.
+ * Checks a submitted code without using it up. The code is this phone's (verify) or the email's (reset);
+ * none is 401 `CODE_INVALID` without counting (also when another phone holds the code: a stranger cannot
+ * burn the owner's tries). Five wrong tries lock it (429 `CODE_LOCKED`, the right one is then refused
+ * too); expiry is half-open (expired at exactly 10:00); a decoy is a wrong try even when the code
+ * matches. Call `consumeCode` once the caller's other checks pass, so a refusal that is not the code's
+ * fault does not burn it.
  */
 export function checkCode(
   state: MockState,
@@ -148,11 +167,14 @@ export function checkCode(
   now: number,
   deviceId: string | null = null,
 ): EmailCodeRec {
-  const rec = state.emailCodes.find((c) => c.email === email && c.purpose === purpose && c.usedAt === null);
+  const holder = purpose === 'verify' ? deviceId : null;
+  const rec = state.emailCodes.find(
+    (c) => c.email === email && c.purpose === purpose && c.usedAt === null && c.deviceId === holder,
+  );
   if (!rec) throw new ApiError(401, 'CODE_INVALID');
-  if (purpose === 'verify' && rec.deviceId !== deviceId) throw new ApiError(401, 'CODE_INVALID');
   if (rec.attempts >= MAX_CODE_ATTEMPTS) throw new ApiError(429, 'CODE_LOCKED');
   if (now >= fromIso(rec.expiresAt)) throw new ApiError(401, 'CODE_EXPIRED');
+  if (rec.decoy === true) refuseAsWrong(rec);
   if (!timingSafeEqualStrings(hashCode(state, email, purpose, code), rec.codeHash)) refuseAsWrong(rec);
   return rec;
 }

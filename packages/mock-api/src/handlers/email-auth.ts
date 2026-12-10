@@ -23,7 +23,6 @@ import {
   inSendWindow,
   issueCode,
   issueDecoyCode,
-  markSendWindow,
   refuseAsWrong,
   verifyCodeDevice,
   windowLeftSeconds,
@@ -113,11 +112,13 @@ export const emailAuthRoutes: RouteDef[] = [
         });
       }
       const person = personByEmail(state, email);
-      // Only the phone that caused the pending code may ask for another; any other is answered as for an unknown email.
+      // A code is issued whenever a real request would be: a real one to the phone that holds the pending
+      // code (or when none is pending); a decoy for an unknown or verified email, or for a phone that does
+      // not hold the pending code (the owner's code is left alone). Every case looks the same from this phone.
       const owner = verifyCodeDevice(state, email);
-      if (person && person.emailVerifiedAt === null && (owner === undefined || owner === body.deviceId)) {
-        issueCode(state, email, 'verify', now, body.deviceId);
-      } else markSendWindow(state, email, 'verify', now);
+      const mayRenew = owner === undefined || owner === body.deviceId;
+      if (person && person.emailVerifiedAt === null && mayRenew) issueCode(state, email, 'verify', now, body.deviceId);
+      else issueDecoyCode(state, email, 'verify', now, body.deviceId);
       return accepted();
     },
   }),

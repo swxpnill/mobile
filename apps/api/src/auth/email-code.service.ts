@@ -34,6 +34,7 @@ interface LiveCode extends Record<string, unknown> {
   attempts: number;
   device_id: string;
   sent_at: Date;
+  decoy: boolean;
 }
 
 export interface EmailCodeService {
@@ -64,18 +65,17 @@ export interface EmailCodeService {
   ): Promise<void>;
   /** Counts a try that matched a code that must not succeed (a decoy) as a wrong one. */
   wrongTry(tx: Tx, id: string): Promise<Refusal>;
-  /** Logs a send that mailed no code (unknown email, a verified account on register): it opens the window and counts. */
-  markSend(tx: Tx, email: string, purpose: CodePurpose, sendDevice: string, now: number): Promise<void>;
   /** Seconds left of the 30 s window for (email, purpose); 0 when it is closed. Half-open. */
   windowLeft(tx: Tx, email: string, purpose: CodePurpose, now: number): Promise<number>;
   /** 429 RATE_LIMITED when the email or the phone has used up its hourly sends; null otherwise (and always with RATE_LIMIT=off). */
   sendLimit(tx: Tx, email: string, purpose: CodePurpose, sendDevice: string, now: number): Promise<Refusal | null>;
-  /** The phone the live (unused, expired or not) verify code is bound to, or undefined when there is none. */
+  /** The phone holding the live (unused, expired or not) real verify code, or undefined when there is none. */
   liveVerifyDevice(tx: Tx, email: string): Promise<string | undefined>;
   /**
-   * Checks a submitted code without using it up, holding its row lock. No live code is 401
-   * CODE_INVALID; a verify code from another phone is 401 CODE_INVALID without counting; five wrong
-   * tries lock it (429 CODE_LOCKED); expiry is half-open (401 CODE_EXPIRED); a wrong code counts.
+   * Checks a submitted code without using it up, holding its row lock. The code is this phone's
+   * (verify) or the email's (reset). None is 401 CODE_INVALID without counting (also when another
+   * phone holds the code); five wrong tries lock it (429 CODE_LOCKED); expiry is half-open (401
+   * CODE_EXPIRED); a wrong code counts, and so does any code on a decoy (it never succeeds).
    */
   check(
     tx: Tx,
@@ -93,41 +93,48 @@ export interface EmailCodeService {
 
 export function createEmailCodeService(deps: {
   env: Pick<Env, 'CODE_SECRET' | 'DEV_EMAIL_CODE' | 'RATE_LIMIT'>;
+  /** Six random digits; tests stub it. Defaults to `crypto.randomInt`. */
+  randomCode?: () => string;
 }): EmailCodeService {
   const { env } = deps;
 
   const hashCode = (email: string, purpose: CodePurpose, code: string) =>
     createHmac('sha256', env.CODE_SECRET).update(`${purpose}\n${email}\n${code}`, 'utf8').digest('hex');
 
-  const randomCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const randomCode = deps.randomCode ?? (() => String(randomInt(0, 1_000_000)).padStart(6, '0'));
   // Six digits; the fixed dev code only where `loadEnv` keeps it (never in production).
   const newCode = () => env.DEV_EMAIL_CODE ?? randomCode();
 
-  async function store(tx: Tx, email: string, purpose: CodePurpose, code: string, codeDevice: string | null, sendDevice: string, now: number) {
+  async function store(
+    tx: Tx,
+    email: string,
+    purpose: CodePurpose,
+    code: string,
+    codeDevice: string | null,
+    sendDevice: string,
+    now: number,
+    decoy: boolean,
+  ) {
     await tx.execute(
       sql`select auth_email_code_issue(${uuidv7()}, ${email}, ${purpose}, ${hashCode(email, purpose, code)},
-                                       ${codeDevice ?? ''}, ${sendDevice}, ${new Date(now)}, ${new Date(now + CODE_TTL_MS)})`,
+                                       ${codeDevice ?? ''}, ${sendDevice}, ${new Date(now)}, ${new Date(now + CODE_TTL_MS)}, ${decoy})`,
     );
   }
 
   const issue: EmailCodeService['issue'] = async (tx, email, purpose, codeDevice, sendDevice, now) => {
     const code = newCode();
-    await store(tx, email, purpose, code, codeDevice, sendDevice, now);
+    await store(tx, email, purpose, code, codeDevice, sendDevice, now, false);
     return { to: email, kind: purpose, code };
   };
 
   // Always random, also in dev and test: the fixed dev code must never open a decoy.
   const issueDecoy: EmailCodeService['issueDecoy'] = (tx, email, purpose, codeDevice, sendDevice, now) =>
-    store(tx, email, purpose, randomCode(), codeDevice, sendDevice, now);
+    store(tx, email, purpose, randomCode(), codeDevice, sendDevice, now, true);
 
   const wrongTry: EmailCodeService['wrongTry'] = async (tx, id) => {
     const res = await tx.execute<{ n: number }>(sql`select auth_email_code_bump(${id}) as n`);
     const attempts = res.rows[0]?.n ?? MAX_CODE_ATTEMPTS;
     return attempts >= MAX_CODE_ATTEMPTS ? new Refusal(429, 'CODE_LOCKED') : new Refusal(401, 'CODE_INVALID');
-  };
-
-  const markSend: EmailCodeService['markSend'] = async (tx, email, purpose, sendDevice, now) => {
-    await tx.execute(sql`select auth_email_send_mark(${email}, ${purpose}, ${sendDevice}, ${new Date(now)})`);
   };
 
   const windowLeft: EmailCodeService['windowLeft'] = async (tx, email, purpose, now) => {
@@ -152,23 +159,26 @@ export function createEmailCodeService(deps: {
     return new Refusal(429, 'RATE_LIMITED', HOUR / SECOND);
   };
 
-  const live = async (tx: Tx, email: string, purpose: CodePurpose, lock: boolean): Promise<LiveCode | undefined> => {
+  const live = async (tx: Tx, email: string, purpose: CodePurpose, device: string, lock: boolean): Promise<LiveCode | undefined> => {
     const res = await tx.execute<LiveCode>(
-      sql`select id, code_hash, expires_at, attempts, device_id, sent_at from auth_email_code_live(${email}, ${purpose}, ${lock})`,
+      sql`select id, code_hash, expires_at, attempts, device_id, sent_at, decoy
+            from auth_email_code_live(${email}, ${purpose}, ${device}, ${lock})`,
     );
     return res.rows[0];
   };
 
-  const liveVerifyDevice: EmailCodeService['liveVerifyDevice'] = async (tx, email) =>
-    (await live(tx, email, 'verify', false))?.device_id;
+  const liveVerifyDevice: EmailCodeService['liveVerifyDevice'] = async (tx, email) => {
+    const res = await tx.execute<{ d: string | null }>(sql`select auth_email_code_holder(${email}, 'verify') as d`);
+    return res.rows[0]?.d ?? undefined;
+  };
 
   const check: EmailCodeService['check'] = async (tx, email, purpose, code, deviceId, now) => {
-    const rec = await live(tx, email, purpose, true);
+    // A stranger's phone finds no code: it cannot use, or burn the tries of, the registering phone's.
+    const rec = await live(tx, email, purpose, purpose === 'verify' ? (deviceId ?? '') : '', true);
     if (!rec) return new Refusal(401, 'CODE_INVALID');
-    // A stranger's phone cannot use, or burn the tries of, a code bound to the registering phone.
-    if (purpose === 'verify' && rec.device_id !== (deviceId ?? '')) return new Refusal(401, 'CODE_INVALID');
     if (rec.attempts >= MAX_CODE_ATTEMPTS) return new Refusal(429, 'CODE_LOCKED');
     if (now >= new Date(rec.expires_at).getTime()) return new Refusal(401, 'CODE_EXPIRED');
+    if (rec.decoy) return wrongTry(tx, rec.id); // never succeeds, even on a matching code
     if (!hashesEqual(hashCode(email, purpose, code), rec.code_hash)) return wrongTry(tx, rec.id);
     return { id: rec.id };
   };
@@ -182,5 +192,5 @@ export function createEmailCodeService(deps: {
     await tx.execute(sql`select auth_email_codes_drop(${email})`);
   };
 
-  return { issue, issueDecoy, wrongTry, markSend, windowLeft, sendLimit, liveVerifyDevice, check, consume, dropAll };
+  return { issue, issueDecoy, wrongTry, windowLeft, sendLimit, liveVerifyDevice, check, consume, dropAll };
 }

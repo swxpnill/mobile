@@ -121,7 +121,7 @@ matching (offer and accept) skip marked people (phone OTP then creates a separat
 mobiles count as proven. The flag and the mobile branch are removed with phone OTP (Task 14).
 
 Rate limits (429 `RATE_LIMITED` + `Retry-After`): register and forgot per email 3/h, per device 10/h, per IP 20/h;
-login per IP 50/h; code checks 5 per code. Per-IP limits are API-only (`trustProxy` on; the mock has no IP), so
+login per IP 50/h; code checks 5 per code. Per-IP limits are API-only (`TRUST_PROXY` off or a hop count; the mock has no IP), so
 their contract tests run against the API target only.
 
 ### 5.3 Security

@@ -222,12 +222,16 @@ export function createLoginService(deps: {
       const limited = await codes.sendLimit(tx, email, 'verify', body.deviceId, now);
       if (limited) return limited;
       const person = await personByEmail(tx, email, true);
-      // Only the phone that caused the pending code may ask for another; any other is answered as for an unknown email.
-      const owner = await codes.liveVerifyDevice(tx, email);
-      if (person && !person.verified && (owner === undefined || owner === body.deviceId)) {
+      // A code is issued whenever a real request would be: a real one (mailed) to the phone holding the
+      // pending code, or when none is pending; a decoy (not mailed) for an unknown or verified email, or for
+      // a phone that does not hold the pending code (the owner's code is left alone). From this phone every
+      // case looks the same: the answer, the window and what its wrong codes do afterwards.
+      const holder = await codes.liveVerifyDevice(tx, email);
+      const mayRenew = holder === undefined || holder === body.deviceId;
+      if (person && !person.verified && mayRenew) {
         mail.push({ ...(await codes.issue(tx, email, 'verify', body.deviceId, body.deviceId, now)), name: person.name });
       } else {
-        await codes.markSend(tx, email, 'verify', body.deviceId, now);
+        await codes.issueDecoy(tx, email, 'verify', body.deviceId, body.deviceId, now);
       }
       return accepted();
     });

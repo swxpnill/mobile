@@ -167,26 +167,58 @@ describe('email auth data (migration 0013)', () => {
     await expect(add('DUP@acme.example', '9000000061')).rejects.toMatchObject({ code: '23505' });
   });
 
-  const issue = (purpose: string, codeDevice: string, hash: string, sendDevice = 'phone-1', email = 'x@acme.example', id = uuidv7()) =>
-    app.query(`select auth_email_code_issue($1, $2, $3, $4, $5, $6, $7, $8)`, [
-      id, email, purpose, hash, codeDevice, sendDevice, NOW, new Date(TEST_NOW + 600_000),
+  const issue = (
+    purpose: string,
+    codeDevice: string,
+    hash: string,
+    sendDevice = 'phone-1',
+    email = 'x@acme.example',
+    id = uuidv7(),
+    decoy = false,
+  ) =>
+    app.query(`select auth_email_code_issue($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [
+      id, email, purpose, hash, codeDevice, sendDevice, NOW, new Date(TEST_NOW + 600_000), decoy,
     ]);
 
-  it('email codes carry the phone that caused them, one live code per (email, purpose)', async () => {
+  it('email codes carry the phone that caused them; a real code replaces the real code of another phone', async () => {
     await issue('verify', 'device-1', 'h1');
-    let live = await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', true)`);
+    let live = await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', 'device-1', true)`);
     expect(live.rows).toHaveLength(1);
     expect(live.rows[0]).toMatchObject({ device_id: 'device-1', code_hash: 'h1', attempts: 0 });
     await issue('verify', 'device-2', 'h2'); // replaces
     await issue('reset', '', 'h3');
-    live = await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', false)`);
-    expect(live.rows).toMatchObject([{ device_id: 'device-2', code_hash: 'h2' }]);
+    expect((await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', 'device-1', false)`)).rows).toEqual([]);
+    live = await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', 'device-2', false)`);
+    expect(live.rows).toMatchObject([{ device_id: 'device-2', code_hash: 'h2', decoy: false }]);
     const rowsInTable = await owner.query(`select purpose, device_id from email_codes order by purpose`);
     expect(rowsInTable.rows).toEqual([{ purpose: 'reset', device_id: '' }, { purpose: 'verify', device_id: 'device-2' }]);
     expect((await app.query(`select auth_email_code_bump($1) as n`, [live.rows[0].id])).rows[0].n).toBe(1);
     expect((await app.query(`select auth_email_code_consume($1, $2) as ok`, [live.rows[0].id, NOW])).rows[0].ok).toBe(true);
     expect((await app.query(`select auth_email_code_consume($1, $2) as ok`, [live.rows[0].id, NOW])).rows[0].ok).toBe(false);
-    expect((await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', false)`)).rows).toEqual([]);
+    expect((await app.query(`select * from auth_email_code_live('x@acme.example', 'verify', 'device-2', false)`)).rows).toEqual([]);
+  });
+
+  it("a decoy replaces only its own phone's row; the holder is the phone of the live real code", async () => {
+    const holder = async () => (await app.query(`select auth_email_code_holder('X@acme.example', 'verify') as d`)).rows[0].d;
+    expect(await holder()).toBeNull();
+    await issue('verify', 'owner', 'real', 'owner');
+    await issue('verify', 'stranger', 'fake', 'stranger', 'x@acme.example', uuidv7(), true);
+    await issue('verify', 'stranger', 'fake2', 'stranger', 'x@acme.example', uuidv7(), true);
+    const rows = await owner.query(`select device_id, code_hash, decoy from email_codes order by device_id`);
+    expect(rows.rows).toEqual([
+      { device_id: 'owner', code_hash: 'real', decoy: false },
+      { device_id: 'stranger', code_hash: 'fake2', decoy: true },
+    ]);
+    expect(await holder()).toBe('owner');
+    // a real code elsewhere replaces the owner's real code and leaves the decoy
+    await issue('verify', 'other', 'real2', 'other');
+    const after = await owner.query(`select device_id, decoy from email_codes order by device_id`);
+    expect(after.rows).toEqual([
+      { device_id: 'other', decoy: false },
+      { device_id: 'stranger', decoy: true },
+    ]);
+    expect(await holder()).toBe('other');
+    expect((await owner.query(`select 1 from email_sends`)).rows).toHaveLength(4);
   });
 
   it('a second issue for the same pair is one upsert: one row, the second, attempts reset', async () => {
@@ -195,8 +227,8 @@ describe('email auth data (migration 0013)', () => {
     await issue('verify', 'd1', 'h1', 'p', 'x@acme.example', first);
     await app.query(`select auth_email_code_bump($1)`, [first]);
     await issue('verify', 'd2', 'h2', 'p', 'x@acme.example', second);
-    const rows = await owner.query(`select id, code_hash, device_id, attempts, used_at from email_codes`);
-    expect(rows.rows).toEqual([{ id: second, code_hash: 'h2', device_id: 'd2', attempts: 0, used_at: null }]);
+    const rows = await owner.query(`select id, code_hash, device_id, attempts, used_at, decoy from email_codes`);
+    expect(rows.rows).toEqual([{ id: second, code_hash: 'h2', device_id: 'd2', attempts: 0, used_at: null, decoy: false }]);
   });
 
   it('two sends at once for one (email, purpose) both succeed and leave one live row', async () => {
@@ -216,7 +248,7 @@ describe('email auth data (migration 0013)', () => {
     expect(log.rows).toEqual([{ email: 'x@acme.example', device_id: 'phone-real' }]);
     const c = await app.query(`select * from auth_email_send_counts('reset', 'X@acme.example', 'phone-real', $1)`, [NOW]);
     expect(c.rows).toEqual([{ by_email: 1, by_device: 1 }]);
-    expect((await app.query(`select * from auth_email_code_live('X@ACME.example', 'reset', false)`)).rows).toHaveLength(1);
+    expect((await app.query(`select * from auth_email_code_live('X@ACME.example', 'reset', '', false)`)).rows).toHaveLength(1);
   });
 
   it('issuing prunes that email\'s sends older than a day', async () => {

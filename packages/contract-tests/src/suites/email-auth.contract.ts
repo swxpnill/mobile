@@ -608,6 +608,61 @@ export function register(factory: TargetFactory): void {
         expectOk(await login(t, PEOPLE.rahul.email, DEV_PASSWORD), verifyResponseSchema);
       });
 
+      it('resend after 4 wrong codes renews the code for a verified email and a new one alike', async () => {
+        const t = target();
+        const fresh = who('uma.sethi@x.example');
+        const run = async (email: string, w: Who) => {
+          await registerReq(t, w);
+          for (let i = 0; i < 4; i += 1) await verifyEmail(t, email, `00000${i}`);
+          t.clock.advance(30 * SECOND);
+          const out = [seen(await resend(t, email))];
+          out.push(seen(await verifyEmail(t, email, '000009')));
+          t.clock.advance(-30 * SECOND);
+          return out;
+        };
+        const none = await run(fresh.email, fresh);
+        expect(none.map((r) => r.status)).toEqual([202, 401]);
+        expect(await run(PEOPLE.rahul.email, who(PEOPLE.rahul.email, { name: 'Someone Else' }))).toEqual(none);
+      });
+
+      it('resend at 9 minutes gives a verified email and a new one a fresh 10 minutes alike', async () => {
+        const t = target();
+        const fresh = who('vera.kaul@x.example');
+        const run = async (email: string, w: Who) => {
+          await registerReq(t, w);
+          t.clock.advance(9 * MINUTE);
+          const out = [seen(await resend(t, email))];
+          t.clock.advance(2 * MINUTE);
+          out.push(seen(await verifyEmail(t, email, '000009')));
+          t.clock.advance(-11 * MINUTE);
+          return out;
+        };
+        const none = await run(fresh.email, fresh);
+        expect(none.map((r) => [r.status, (r.body as { code?: string } | null)?.code ?? null])).toEqual([
+          [202, null],
+          [401, 'CODE_INVALID'],
+        ]);
+        expect(await run(PEOPLE.rahul.email, who(PEOPLE.rahul.email, { name: 'Someone Else' }))).toEqual(none);
+      });
+
+      it('another phone that asks for a resend of a pending email sees what it sees for an unknown email, wrong codes included', async () => {
+        const t = target();
+        const pending = who('wren.das@x.example');
+        const unknown = 'nobody.here@x.example';
+        await registerReq(t, pending, DEVICE_A);
+        t.clock.advance(30 * SECOND);
+        const run = async (email: string) => {
+          const out = [seen(await resend(t, email, DEVICE_B))];
+          for (let i = 0; i < 6; i += 1) out.push(seen(await verifyEmail(t, email, `00000${i}`, DEVICE_B)));
+          return out;
+        };
+        const other = await run(pending.email);
+        expect(await run(unknown)).toEqual(other);
+        expect(other.slice(1).map((r) => r.status)).toEqual([401, 401, 401, 401, 429, 429]);
+        // the registering phone's real code is untouched
+        expectOk(await verifyEmail(t, pending.email, DEV_EMAIL_CODE, DEVICE_A), verifyResponseSchema);
+      });
+
       it('verify-email: at 10:00 the code of a verified email and of a new one is CODE_EXPIRED alike', async () => {
         const t = target();
         const fresh = who('tara.ghosh@x.example');

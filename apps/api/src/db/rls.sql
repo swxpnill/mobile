@@ -460,54 +460,80 @@ $$;
 revoke all on function public.auth_revoke_other_devices(uuid, uuid, timestamptz) from public;
 grant execute on function public.auth_revoke_other_devices(uuid, uuid, timestamptz) to tonnage_app;
 
--- Email codes. One live code per (email, purpose): issuing replaces it (one upsert, so two sends at once
--- end with the second) and logs a send for the 30 s window and hourly limits. Only the keyed hash is
--- stored. p_code_device is the phone a verify code is bound to ('' for a reset code); p_send_device is
--- always the phone that asked, so the per-phone limits count reset sends too. Hashing and comparing
--- happen in the app (it holds CODE_SECRET). Sends older than a day for the email are pruned here.
+-- Email codes. One live code per (email, purpose, phone): a verify code belongs to the phone whose request
+-- caused it (p_code_device; '' for a reset code). A real code replaces every real code of the email and
+-- purpose (an older registration's code dies: the pre-hijack defence); a decoy (spec 5.2: stored like a
+-- real code, never mailed, never succeeds) replaces only this phone's row, so a stranger's request never
+-- touches the owner's real code. Issues of one (email, purpose) are serialised here. Every issue logs a
+-- send for the 30 s window and hourly limits (p_send_device: always the phone that asked). Only the keyed
+-- hash is stored; hashing and comparing happen in the app (it holds CODE_SECRET). Sends older than a day
+-- for the email are pruned here.
 drop function if exists public.auth_email_code_issue(uuid, text, text, text, text, timestamptz, timestamptz);
 drop function if exists public.auth_email_code_issue(uuid, text, text, text, text, text, timestamptz, timestamptz);
+drop function if exists public.auth_email_code_issue(uuid, text, text, text, text, text, timestamptz, timestamptz, boolean);
 create function public.auth_email_code_issue(p_id uuid, p_email text, p_purpose text, p_code_hash text,
                                              p_code_device text, p_send_device text,
-                                             p_now timestamptz, p_expires timestamptz)
+                                             p_now timestamptz, p_expires timestamptz, p_decoy boolean)
 returns void
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
-  insert into public.email_codes as c (id, email, purpose, code_hash, expires_at, attempts, used_at, device_id, sent_at)
-  values (p_id, lower(p_email), p_purpose, p_code_hash, p_expires, 0, null, p_code_device, p_now)
-  on conflict (email, purpose) do update set
+  perform pg_advisory_xact_lock(hashtextextended('email-code:' || lower(p_email) || ':' || p_purpose, 0));
+  if not p_decoy then
+    delete from public.email_codes c
+     where c.email = lower(p_email) and c.purpose = p_purpose and c.device_id <> p_code_device and not c.decoy;
+  end if;
+  insert into public.email_codes as c (id, email, purpose, code_hash, expires_at, attempts, used_at, device_id, sent_at, decoy)
+  values (p_id, lower(p_email), p_purpose, p_code_hash, p_expires, 0, null, p_code_device, p_now, p_decoy)
+  on conflict (email, purpose, device_id) do update set
     id = excluded.id, code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0,
-    used_at = null, device_id = excluded.device_id, sent_at = excluded.sent_at;
+    used_at = null, sent_at = excluded.sent_at, decoy = excluded.decoy;
   delete from public.email_sends where email = lower(p_email) and sent_at < p_now - interval '1 day';
   insert into public.email_sends (id, email, purpose, device_id, sent_at)
   values (gen_random_uuid(), lower(p_email), p_purpose, p_send_device, p_now);
 end
 $$;
-revoke all on function public.auth_email_code_issue(uuid, text, text, text, text, text, timestamptz, timestamptz) from public;
-grant execute on function public.auth_email_code_issue(uuid, text, text, text, text, text, timestamptz, timestamptz) to tonnage_app;
+revoke all on function public.auth_email_code_issue(uuid, text, text, text, text, text, timestamptz, timestamptz, boolean) from public;
+grant execute on function public.auth_email_code_issue(uuid, text, text, text, text, text, timestamptz, timestamptz, boolean) to tonnage_app;
 
--- The live (unused) code for (email, purpose), if any; with p_lock, row-locked for the transaction so
--- two submits of one code count their tries in turn.
+-- The live (unused) code of (email, purpose) held by this phone ('' for a reset code), if any; with
+-- p_lock, row-locked for the transaction so two submits of one code count their tries in turn.
 drop function if exists public.auth_email_code_live(text, text, boolean);
-create function public.auth_email_code_live(p_email text, p_purpose text, p_lock boolean)
-returns table(id uuid, code_hash text, expires_at timestamptz, attempts integer, device_id text, sent_at timestamptz)
+drop function if exists public.auth_email_code_live(text, text, text, boolean);
+create function public.auth_email_code_live(p_email text, p_purpose text, p_device text, p_lock boolean)
+returns table(id uuid, code_hash text, expires_at timestamptz, attempts integer, device_id text, sent_at timestamptz,
+              decoy boolean)
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
   if p_lock then
-    return query select c.id, c.code_hash, c.expires_at, c.attempts, c.device_id, c.sent_at
+    return query select c.id, c.code_hash, c.expires_at, c.attempts, c.device_id, c.sent_at, c.decoy
                    from public.email_codes c
-                  where c.email = lower(p_email) and c.purpose = p_purpose and c.used_at is null for update;
+                  where c.email = lower(p_email) and c.purpose = p_purpose and c.device_id = p_device
+                    and c.used_at is null for update;
   else
-    return query select c.id, c.code_hash, c.expires_at, c.attempts, c.device_id, c.sent_at
+    return query select c.id, c.code_hash, c.expires_at, c.attempts, c.device_id, c.sent_at, c.decoy
                    from public.email_codes c
-                  where c.email = lower(p_email) and c.purpose = p_purpose and c.used_at is null;
+                  where c.email = lower(p_email) and c.purpose = p_purpose and c.device_id = p_device
+                    and c.used_at is null;
   end if;
 end
 $$;
-revoke all on function public.auth_email_code_live(text, text, boolean) from public;
-grant execute on function public.auth_email_code_live(text, text, boolean) to tonnage_app;
+revoke all on function public.auth_email_code_live(text, text, text, boolean) from public;
+grant execute on function public.auth_email_code_live(text, text, text, boolean) to tonnage_app;
+
+-- The phone holding the live (unused, expired or not) real code of (email, purpose), or null: who may renew it.
+drop function if exists public.auth_email_code_holder(text, text);
+create function public.auth_email_code_holder(p_email text, p_purpose text)
+returns text
+language sql stable security definer set search_path = public
+as $$
+  select c.device_id from public.email_codes c
+   where c.email = lower(p_email) and c.purpose = p_purpose and c.used_at is null and not c.decoy
+   limit 1
+$$;
+revoke all on function public.auth_email_code_holder(text, text) from public;
+grant execute on function public.auth_email_code_holder(text, text) to tonnage_app;
 
 -- One more wrong try; returns the new count.
 drop function if exists public.auth_email_code_bump(uuid);

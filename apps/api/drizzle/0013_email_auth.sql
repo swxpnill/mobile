@@ -11,6 +11,7 @@ CREATE TABLE "email_codes" (
 	"used_at" timestamp with time zone,
 	"device_id" text NOT NULL,
 	"sent_at" timestamp with time zone NOT NULL,
+	"decoy" boolean DEFAULT false NOT NULL,
 	CONSTRAINT "email_codes_purpose_check" CHECK ("email_codes"."purpose" in ('verify', 'reset'))
 );
 --> statement-breakpoint
@@ -48,7 +49,7 @@ ALTER TABLE "people" ADD COLUMN "email_verified_at" timestamp with time zone;-->
 ALTER TABLE "people" ADD COLUMN "password_hash" text;--> statement-breakpoint
 ALTER TABLE "people" ADD COLUMN "password_changed_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "person_identities" ADD CONSTRAINT "person_identities_person_id_people_id_fk" FOREIGN KEY ("person_id") REFERENCES "public"."people"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "email_codes_email_purpose_key" ON "email_codes" USING btree ("email","purpose");--> statement-breakpoint
+CREATE UNIQUE INDEX "email_codes_email_purpose_device_key" ON "email_codes" USING btree ("email","purpose","device_id");--> statement-breakpoint
 CREATE INDEX "email_sends_email_idx" ON "email_sends" USING btree ("email","purpose","sent_at");--> statement-breakpoint
 CREATE INDEX "email_sends_device_idx" ON "email_sends" USING btree ("device_id","purpose","sent_at");--> statement-breakpoint
 CREATE INDEX "person_identities_person_idx" ON "person_identities" USING btree ("person_id");--> statement-breakpoint

@@ -75,7 +75,8 @@ const REDACT = [
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { env } = deps;
   // A hop count or off: never `true`, which would believe a client's own X-Forwarded-For. Trusting the
-  // first n hops is what Fastify's numeric `trustProxy` does (its types omit the number form).
+  // first n hops is what Fastify's numeric `trustProxy` does; its types (5.12) declare only boolean, string,
+  // string[] or a function, so the same rule is passed as a function.
   const hops = env.TRUST_PROXY;
   const trustProxy = hops === false ? false : (_address: string, hop: number) => hop < hops;
   const app = Fastify({

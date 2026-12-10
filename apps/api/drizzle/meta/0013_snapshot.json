@@ -705,11 +705,18 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "decoy": {
+          "name": "decoy",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
-        "email_codes_email_purpose_key": {
-          "name": "email_codes_email_purpose_key",
+        "email_codes_email_purpose_device_key": {
+          "name": "email_codes_email_purpose_device_key",
           "columns": [
             {
               "expression": "email",
@@ -719,6 +726,12 @@
             },
             {
               "expression": "purpose",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "device_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

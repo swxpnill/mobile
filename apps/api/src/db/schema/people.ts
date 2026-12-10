@@ -69,9 +69,12 @@ export const emailCodes = pgTable(
     usedAt: tstz('used_at'),
     deviceId: text('device_id').notNull(),
     sentAt: tstz('sent_at').notNull(),
+    /** A decoy (spec 5.2): stored like a real code, never mailed, never succeeds. */
+    decoy: boolean('decoy').notNull().default(false),
   },
   (t) => [
-    uniqueIndex('email_codes_email_purpose_key').on(t.email, t.purpose),
+    // One live code per (email, purpose, phone): a stranger's decoy never replaces the owner's real code.
+    uniqueIndex('email_codes_email_purpose_device_key').on(t.email, t.purpose, t.deviceId),
     check('email_codes_purpose_check', sql`${t.purpose} in ('verify', 'reset')`),
   ],
 );

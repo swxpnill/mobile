@@ -146,7 +146,7 @@ Expected: shared tests PASS; typecheck shows errors only where `personSchema.ema
 
 **Interfaces:**
 - Produces: `createPasswordHasher(): PasswordHasher` (same interface as the mock's) plus `needsRehash(hash): boolean`; `EmailSender { send(msg: { to: string; kind: EmailKind; code?: string; name?: string | null }): Promise<void> }`, `createEmailSender(env, log): EmailSender`; `renderEmail(kind, data): { subject; text; html }`.
-- Env: `EMAIL_PROVIDER: 'log' | 'smtp' | 'resend'` (default `log`), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `RESEND_API_KEY`, `CODE_SECRET` (≥ 32), `DEV_EMAIL_CODE` (default `123456`), `TRUST_PROXY` (`on|off`). `loadEnv` throws in production for `EMAIL_PROVIDER=log`, for a missing provider secret, and never uses `DEV_EMAIL_CODE` there.
+- Env: `EMAIL_PROVIDER: 'log' | 'smtp' | 'resend'` (default `log`), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `RESEND_API_KEY`, `CODE_SECRET` (≥ 32), `DEV_EMAIL_CODE` (default `123456`), `TRUST_PROXY` (`off` or a hop count, e.g. `1`; never trust all). `loadEnv` throws in production for `EMAIL_PROVIDER=log`, for a missing provider secret, and never uses `DEV_EMAIL_CODE` there.
 
 - [ ] **Step 1: Write the failing tests**: Argon2 round trip (`verify(hash('steel-raipur-26'), 'steel-raipur-26')` true, wrong false, hash starts `$argon2id$v=19$m=19456,t=2,p=1$`); `needsRehash` true for a `m=4096` hash; `loadEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: 'log', … })` throws; `resend` sender posts to `https://api.resend.com/emails` with bearer key (fetch stubbed); `renderEmail('verify', { code: '482913' })` text contains `482913` and "expires in 10 minutes"; a request to `/v1/auth/login` with password `steel-raipur-26` leaves no `steel-raipur-26` in the captured pino stream.
 - [ ] **Step 2: Run** `pnpm --filter @tonnage/api exec vitest run test/password.test.ts test/email-sender.test.ts test/env.test.ts` → FAIL.
@@ -158,7 +158,7 @@ Expected: shared tests PASS; typecheck shows errors only where `personSchema.ema
 
 **Files:**
 - Create: `apps/api/src/auth/email-code.service.ts`, `apps/api/src/auth/login.service.ts`, `apps/api/src/routes/emailAuth.ts`
-- Modify: `apps/api/src/server.ts` (register routes, `trustProxy` from `TRUST_PROXY`), `apps/api/src/auth/people.ts` (`ensurePerson` by email; `loadSession` invitations by email), `apps/api/src/auth/tokens.ts` (`revokeOtherDevices(tx, personId, keepDeviceId, now): Promise<number>`)
+- Modify: `apps/api/src/server.ts` (register routes, `trustProxy` from `TRUST_PROXY`: off or a hop count), `apps/api/src/auth/people.ts` (`ensurePerson` by email; `loadSession` invitations by email), `apps/api/src/auth/tokens.ts` (`revokeOtherDevices(tx, personId, keepDeviceId, now): Promise<number>`)
 
 **Interfaces:**
 - Produces: `createEmailCodeService({ db, env, email, hasher })` with `issue(email, purpose, deviceId, now)` and `check(email, purpose, code, now): Promise<'ok' | Refusal>`; `createLoginService(...)` with `register`, `verifyEmail`, `resend`, `login`, `forgot`, `reset`, `change`. Codes are sent via `ctx.afterCommit`; refusals commit their counters (the OTP service's `Refusal` pattern). Unknown-email login runs `hasher.verify(DUMMY_HASH, password)`.
