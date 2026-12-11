@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAMPLE_WORLD } from '@tonnage/shared';
+import { DEV_PASSWORD, SAMPLE_WORLD } from '@tonnage/shared';
 import { createFakeClock } from './clock.ts';
 import { createMemoryStorage, parseSnapshot, seedState } from './store.ts';
 import { createMockApi } from './index.ts';
@@ -61,7 +61,7 @@ describe('store', () => {
     ]);
   });
 
-  it('state changed by a request that fails (OTP lockout, refresh-reuse revocation) survives a restart', async () => {
+  it('state changed by a request that fails (login lockout, refresh-reuse revocation) survives a restart', async () => {
     vi.useFakeTimers();
     const storage = createMemoryStorage();
     const clock = createFakeClock(START);
@@ -69,11 +69,10 @@ describe('store', () => {
     const post = (api: typeof a, path: string, body: unknown) =>
       api.transport.request({ method: 'POST', path, headers: {}, body });
 
-    // Lock Pooja's number with five wrong codes (the 5th is a 429).
-    const pooja = '+919100000013';
-    await post(a, '/v1/auth/request-code', { mobile: pooja });
-    for (let i = 0; i < 5; i++) {
-      await post(a, '/v1/auth/verify', { mobile: pooja, code: '000000', deviceId: device });
+    // Lock Pooja's email with ten wrong passwords (the 10th is a 423).
+    const pooja = 'pooja.kapoor@acme.example';
+    for (let i = 0; i < 10; i++) {
+      await post(a, '/v1/auth/login', { email: pooja, password: 'not-her-password', deviceId: device });
     }
     // Reuse Rahul's rotated refresh token after the grace window: a 401 that revokes every token.
     const pair = await a.controls.signInAs(owner, device);
@@ -91,12 +90,12 @@ describe('store', () => {
     await vi.advanceTimersByTimeAsync(250);
 
     const b = await createMockApi({ storage, clock });
-    const locked = await post(b, '/v1/auth/verify', {
-      mobile: pooja,
-      code: '123456',
+    const locked = await post(b, '/v1/auth/login', {
+      email: pooja,
+      password: DEV_PASSWORD,
       deviceId: device,
     });
-    expect([locked.status, (locked.body as { code: string }).code]).toEqual([429, 'OTP_LOCKED']);
+    expect([locked.status, (locked.body as { code: string }).code]).toEqual([423, 'LOGIN_LOCKED']);
     const newer = (rotated.body as { refreshToken: string }).refreshToken;
     const revoked = await post(b, '/v1/auth/refresh', { refreshToken: newer, deviceId: device });
     expect(revoked.status).toBe(401);

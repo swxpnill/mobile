@@ -10,7 +10,7 @@ import {
   expectOk,
   newKey,
   tokenFor,
-  tokenForByPhone,
+  signUpAndJoin,
   useTarget,
 } from '../harness.ts';
 
@@ -95,12 +95,12 @@ export function register(factory: TargetFactory): void {
         await call(t, 'POST', '/v1/users', {
           token: rahul,
           idempotencyKey: newKey(),
-          body: { name: 'Second Owner', mobile: '9100000060', role: 'owner', plantIds: [] },
+          body: { name: 'Second Owner', email: 'second.owner@acme.example', mobile: '9100000060', role: 'owner', plantIds: [] },
         }),
         userSchema,
         201,
       );
-      const other = await tokenForByPhone(t, second);
+      const other = (await signUpAndJoin(t, { ...second, email: second.email! })).accessToken;
       const res = await call(t, 'POST', '/v1/plants', {
         token: other,
         idempotencyKey: key,

@@ -45,19 +45,20 @@ pnpm dev:api       # http://localhost:3000
 
 If `db:migrate` reports that a relation already exists, `apps/api/.pgdata` is left over from an older schema: stop `dev:db`, delete that folder and start again.
 
-Check it from a third terminal (the OTP code is always `123456` in dev, and `deviceId` is any UUID v7). Git Bash:
+Check it from a third terminal (the seeded people sign in with the dev password `tonnage-dev-123`; `deviceId` is any UUID v7). Login answers a person token; `POST /v1/session/tenant` turns it into a business token. Git Bash:
 
 ```sh
-curl -X POST localhost:3000/v1/auth/request-code -H "content-type: application/json" -d '{"mobile":"9100000012"}'
-curl -X POST localhost:3000/v1/auth/verify -H "content-type: application/json"   -d '{"mobile":"9100000012","code":"123456","deviceId":"<a uuid v7>"}'
-curl localhost:3000/v1/me -H "authorization: Bearer <accessToken from verify>"
+curl -X POST localhost:3000/v1/auth/login -H "content-type: application/json" -d '{"email":"rahul.mehta@acme.example","password":"tonnage-dev-123","deviceId":"<a uuid v7>"}'
+curl -X POST localhost:3000/v1/session/tenant -H "content-type: application/json" -H "authorization: Bearer <accessToken from login>" -d '{"tenantId":"<session.tenants[0].tenantId>"}'
+curl localhost:3000/v1/me -H "authorization: Bearer <accessToken from session/tenant>"
 ```
 
 PowerShell:
 
 ```powershell
-Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/request-code -ContentType application/json -Body '{"mobile":"9100000012"}'
-$pair = Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/verify -ContentType application/json -Body '{"mobile":"9100000012","code":"123456","deviceId":"<a uuid v7>"}'
+$login = Invoke-RestMethod -Method Post http://localhost:3000/v1/auth/login -ContentType application/json -Body '{"email":"rahul.mehta@acme.example","password":"tonnage-dev-123","deviceId":"<a uuid v7>"}'
+$body = @{ tenantId = $login.session.tenants[0].tenantId } | ConvertTo-Json
+$pair = Invoke-RestMethod -Method Post http://localhost:3000/v1/session/tenant -ContentType application/json -Headers @{ authorization = "Bearer $($login.accessToken)" } -Body $body
 Invoke-RestMethod http://localhost:3000/v1/me -Headers @{ authorization = "Bearer $($pair.accessToken)" }
 ```
 
@@ -93,12 +94,12 @@ adb shell am start -a android.intent.action.VIEW -d "exp://127.0.0.1:8081"
 
 ## Signing in
 
-The OTP code is always **123456**. Try:
+Sign in with an email and password. Sample people use the dev password **`tonnage-dev-123`**; emailed codes (verify email, reset password) are always **123456**, and **More → Demo tools → Emailed codes** shows the last one. Try:
 
-- **Rahul Mehta**, Owner: `91000 00012`
-- **Rohit Singh**, Supervisor at Birchwood: `91000 00014`
+- **Rahul Mehta**, Owner: `rahul.mehta@acme.example`
+- **Rohit Singh**, Supervisor at Birchwood: `rohit.singh@acme.example`
 
-Or tap **Sign in as a sample person** to choose anyone without a code. The full list is in `CLAUDE.md`.
+Or tap **Sign in as a sample person** to choose anyone without a password. The full list is in `CLAUDE.md`.
 
 Demo data is saved on the phone. **More → Demo tools** can reset it, switch person, simulate being offline or a slow server, and make the next request fail, so error and retry screens can be tried.
 

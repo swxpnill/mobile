@@ -14,6 +14,7 @@ import { auditA11y } from './a11y/audit';
 import { enterAfterVerify } from './enterAfterVerify';
 import { collectColors, palette } from './palette';
 import { type GuideCtx, coachTitle, guideSetup, guideWrap, newBusinessOwner } from './guide-helpers';
+import { mobileSignIn } from './emailAuth';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: () => true };
 const mockBlur: (() => void)[] = [];
@@ -121,8 +122,7 @@ describe('company guide', () => {
   it('ignores guide for city staff', async () => {
     const deviceId = await useSession.getState().ensureDeviceId();
     const mobile = '9100067890';
-    await ctx.mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-    const res = await ctx.mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } });
+    const res = await mobileSignIn(ctx.mock, mobile, deviceId);
     await enterAfterVerify(res.body);
     await guideWrap(ctx, <CompanyFormScreen id="new" guide="company" />);
     expect(await screen.findByLabelText('Code')).toBeOnTheScreen();

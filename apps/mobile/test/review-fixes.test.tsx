@@ -5,7 +5,7 @@ import { Text } from 'react-native';
 import { DEFAULT_DEVICE_PREFS, getDevicePrefs, setDevicePrefs } from '../src/prefs/device';
 import { ThemeProvider, useTheme, type ThemeValue } from '../src/theme/ThemeProvider';
 import { darkTokens, lightTokens } from '../src/theme/tokens';
-import { Badge, Button, OtpInput, Screen, SegmentedControl, UnitTag } from '../src/ui';
+import { Badge, Button, Screen, SegmentedControl, UnitTag } from '../src/ui';
 
 beforeEach(async () => {
   await AsyncStorage.clear();
@@ -132,16 +132,6 @@ describe('I3: small fixed-height elements do not clip at large system font sizes
     expect(flat(badge).height).toBeUndefined();
     expect(flat(badge).minHeight).toBe(22);
   });
-
-  it('OTP digits cap at 1.5×', async () => {
-    await render(
-      <ThemeProvider>
-        <OtpInput value="4" onChange={() => {}} />
-      </ThemeProvider>,
-    );
-    const digit = await screen.findByText('4', { includeHiddenElements: true });
-    expect(digit.props.maxFontSizeMultiplier).toBe(1.5);
-  });
 });
 
 describe('I4: Screen keeps the bottom action above the keyboard', () => {
@@ -157,20 +147,6 @@ describe('I4: Screen keeps the bottom action above the keyboard', () => {
     expect(screen.getByTestId('screen-scroll').props.contentContainerStyle).toEqual(
       expect.arrayContaining([expect.objectContaining({ flexGrow: 1 })]),
     );
-  });
-});
-
-describe('I5: OTP cursor always sits at the end', () => {
-  it('selection is pinned to value.length so a tap cannot insert mid-code', async () => {
-    await render(
-      <ThemeProvider>
-        <OtpInput value="472" onChange={() => {}} />
-      </ThemeProvider>,
-    );
-    expect((await screen.findByLabelText('One-time code')).props.selection).toEqual({
-      start: 3,
-      end: 3,
-    });
   });
 });
 

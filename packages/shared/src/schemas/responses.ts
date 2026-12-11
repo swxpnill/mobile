@@ -19,12 +19,6 @@ export const validationDetailsSchema = z
   .min(1);
 export type ValidationDetails = z.infer<typeof validationDetailsSchema>;
 
-/** `200` body of `POST /v1/auth/request-code` — identical for known and unknown numbers. */
-export const requestCodeResponseSchema = z.object({
-  resendAfterSeconds: z.number().int().positive(),
-});
-export type RequestCodeResponse = z.infer<typeof requestCodeResponseSchema>;
-
 /** `GET /v1/meta` — used by the app's force-update check. */
 export const metaSchema = z.object({
   minSupportedVersion: z.string().regex(/^\d+\.\d+\.\d+$/),

@@ -32,7 +32,6 @@ import {
   newKey,
   parseExact,
   personSignIn,
-  personSignInByPhone,
   registerAndVerify,
   tokenFor,
   useTarget,
@@ -568,12 +567,12 @@ export function register(factory: TargetFactory): void {
         expect(session.person.mobile).toBe(me.session.person.mobile);
       });
 
-      it('a mobile typed on the profile is never identity: phone sign-in with it is another person, and phone-era invites to it are not offered', async () => {
+      it('a mobile typed on the profile is never identity: an invitation to that mobile and another email is not offered', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
         const M = nextMobile();
         const phoneEra = expectOk(
-          await invite(t, owner, { name: 'Phone Era', mobile: M, role: 'city_staff', plantIds: [] }),
+          await invite(t, owner, { name: 'Other Person', email: 'other.person@x.example', mobile: M, role: 'city_staff', plantIds: [] }),
           userSchema,
           201,
         );
@@ -583,9 +582,6 @@ export function register(factory: TargetFactory): void {
         const again = await personSignIn(t, PEOPLE.pooja.email, DEVICE_B);
         expect(again.session.invitations).toEqual([]);
         expectError(await call(t, 'POST', `/v1/invitations/${phoneEra.id}/accept`, { token: again.accessToken }), 404, 'NOT_FOUND');
-        const byPhone = await personSignInByPhone(t, `+91${M}`, DEVICE_B);
-        expect(byPhone.session.person.id).not.toBe(pooja.session.person.id);
-        expect(byPhone.session.invitations.map((i) => i.id)).toEqual([phoneEra.id]);
       });
     });
 
@@ -776,29 +772,21 @@ export function register(factory: TargetFactory): void {
 
     describe('mobile is never identity', () => {
       const M = '9100000081';
-      const phoneInvite = (t: ContractTarget, owner: string) =>
-        invite(t, owner, { name: 'Phone Era', mobile: M, role: 'city_staff', plantIds: [] });
 
-      it('an email person registered with the invited mobile does not see or accept a phone-era invitation', async () => {
+      it('an email person registered with the invited mobile does not see or accept an invitation for another email', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
-        const inv = expectOk(await phoneInvite(t, owner), userSchema, 201);
+        const inv = expectOk(
+          await invite(t, owner, { name: 'Real Holder', email: 'real.holder@x.example', mobile: M, role: 'city_staff', plantIds: [] }),
+          userSchema,
+          201,
+        );
         const squatter = await registerAndVerify(t, who('quinn.roy@x.example', { mobile: M }));
         expect(squatter.session.invitations).toEqual([]);
         expectError(await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: squatter.accessToken }), 404, 'NOT_FOUND');
-        // the real holder of the number, signing in by phone, is offered it
-        const real = await personSignInByPhone(t, `+91${M}`, DEVICE_B);
+        // the invited email, once verified, is offered it
+        const real = await registerAndVerify(t, who('real.holder@x.example', { mobile: M }), DEVICE_B);
         expect(real.session.invitations.map((i) => i.id)).toEqual([inv.id]);
-      });
-
-      it('phone sign-in with a mobile an email person registered with makes a different, email-less person', async () => {
-        const t = target();
-        const mine = await registerAndVerify(t, who('rita.jain@x.example', { mobile: M }));
-        const phone = await personSignInByPhone(t, `+91${M}`, DEVICE_B);
-        expect(phone.session.person.id).not.toBe(mine.session.person.id);
-        expect(phone.session.person.email ?? null).toBeNull();
-        const again = expectOk(await login(t, 'rita.jain@x.example', PASSWORD), verifyResponseSchema);
-        expect(again.session.person).toMatchObject({ id: mine.session.person.id, email: 'rita.jain@x.example', name: 'Asha Verma' });
       });
     });
   });

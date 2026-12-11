@@ -15,6 +15,7 @@ import { resetOnboardingForTests, onboardingStore } from '../src/onboarding/stor
 import { targetsStore } from '../src/onboarding/targets';
 import { resetTourForTests } from '../src/onboarding/tourStore';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
+import { mobileSignIn } from './emailAuth';
 
 export const MOBILE = {
   owner: '9100000012',
@@ -52,13 +53,7 @@ export async function setup(opts: { seedOrders?: boolean } = {}): Promise<Ctx> {
 
 export async function signInAs(mock: MockApi, mobile: string): Promise<void> {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 

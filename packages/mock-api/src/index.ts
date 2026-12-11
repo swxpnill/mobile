@@ -61,7 +61,6 @@ export type { ArmedFailure, ControlState, DemoUser, MockControls } from './contr
 export type { MockFixtures } from './fixtures.ts';
 export type { AddTruckInput } from './trucks.ts';
 export { type StorageAdapter, createMemoryStorage } from './store.ts';
-export { DEV_OTP_CODE } from './handlers/auth.ts';
 export { DEV_EMAIL_CODE } from './email-codes.ts';
 export type { SentEmail, EmailKind } from './email-outbox.ts';
 

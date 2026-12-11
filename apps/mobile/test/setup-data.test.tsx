@@ -12,13 +12,13 @@ import { createAppQueryClient } from '../src/api/queryClient';
 import { setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
 import { stepHref } from '../src/screens/setup/stepRoutes';
+import { mobileSignIn } from './emailAuth';
 
 let mock: MockApi;
 
 async function signIn(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 

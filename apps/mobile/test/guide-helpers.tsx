@@ -30,6 +30,7 @@ import { TourProvider } from '../src/onboarding/TourProvider';
 import { resetTourForTests } from '../src/onboarding/tourStore';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { ToastHost, hideToast } from '../src/ui/Toast';
+import { mobileSignIn } from './emailAuth';
 
 export interface GuideCtx {
   mock: MockApi;
@@ -68,9 +69,8 @@ export async function guideSetup(): Promise<GuideCtx> {
 /** Signs up a new number and creates a business, as a new owner does; the intro is behind them. */
 export async function newBusinessOwner(ctx: GuideCtx, mobile = '9900000021'): Promise<void> {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await ctx.mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
   const v = verifyResponseSchema.parse(
-    (await ctx.mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } }))
+    (await mobileSignIn(ctx.mock, mobile, deviceId))
       .body,
   );
   await useSession.getState().signIn(v);

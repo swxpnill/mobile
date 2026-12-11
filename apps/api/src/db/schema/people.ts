@@ -3,23 +3,18 @@ import { boolean, check, index, integer, pgTable, primaryKey, text, uniqueIndex,
 import { timestamps, tstz } from './columns.ts';
 
 /**
- * One row per mobile number, across every business (TON-62). No tenant_id, so no RLS: only the
+ * One row per account (email), across every business (TON-62, TON-65). No tenant_id, so no RLS: only the
  * auth code (`src/auth`) and `services/identity.ts` read or write it, like `refresh_tokens`.
  */
 export const people = pgTable(
   'people',
   {
     id: uuid('id').primaryKey(),
-    /**
-     * A profile field for Call and WhatsApp. Proven mobiles (phone OTP, the seed) are unique; one
-     * typed at register or in the profile is `mobileUnproven` and may repeat. Never identity.
-     */
+    /** A profile field for Call and WhatsApp: not unique, never identity. */
     mobile: text('mobile').notNull(),
-    /** True once the mobile was typed by the person; nothing sets it back. Removed with phone OTP (TON-65 Task 14). */
-    mobileUnproven: boolean('mobile_unproven').notNull().default(false),
     name: text('name'),
-    /** Normalised (trim, lower case). Null only for a phone-OTP person, until TON-65 Task 14 deletes them. */
-    email: text('email'),
+    /** The sign-in email, normalised (trim, lower case); unique ignoring case. */
+    email: text('email').notNull(),
     emailVerifiedAt: tstz('email_verified_at'),
     /** Argon2id PHC string; null for a person who only uses Google. */
     passwordHash: text('password_hash'),
@@ -28,7 +23,6 @@ export const people = pgTable(
   },
   (t) => [
     uniqueIndex('people_email_lower_key').on(sql`lower(${t.email})`).where(sql`${t.email} is not null`),
-    uniqueIndex('people_mobile_proven_key').on(t.mobile).where(sql`not ${t.mobileUnproven}`),
   ],
 );
 

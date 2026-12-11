@@ -1,11 +1,9 @@
 import { createFakeClock } from '@tonnage/mock-api';
-import { ERROR_MESSAGES, tokenPairSchema, type TokenPair } from '@tonnage/shared';
+import { tokenPairSchema, type TokenPair } from '@tonnage/shared';
 import { eq } from 'drizzle-orm';
-import { createHash } from 'node:crypto';
 import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { OtpProvider } from '../src/auth/otp-provider.ts';
-import { otpChallenges, people, personDevices, refreshTokens, users } from '../src/db/schema/index.ts';
+import { people, personDevices, refreshTokens, users } from '../src/db/schema/index.ts';
 import {
   TEST_NOW,
   buildTestApp,
@@ -18,33 +16,29 @@ import {
 afterEach(closeTestApps);
 
 const RAHUL = '+919100000012';
+const EMAIL = 'rahul.mehta@acme.example';
+const PASSWORD = 'steel-raipur-26';
 const DEVICE = '019a4c00-0000-7000-8000-00000000d001';
 
 async function seed(t: TestApp) {
   await t.reset();
   const tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
-  const userId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAHUL, name: 'Rahul Mehta' });
+  const userId = await ownerInsertUser(t.ownerDb, tenantId, {
+    mobile: RAHUL,
+    name: 'Rahul Mehta',
+    email: EMAIL,
+    password: PASSWORD,
+  });
   return { tenantId, userId };
 }
 
 const post = (t: TestApp, path: string, payload: object) =>
   t.app.inject({ method: 'POST', url: `/v1/auth/${path}`, payload });
 
-async function signIn(t: TestApp, mobile = RAHUL, code = '123456'): Promise<TokenPair> {
-  expect((await post(t, 'request-code', { mobile })).statusCode).toBe(200);
-  const res = await post(t, 'verify', { mobile, code, deviceId: DEVICE });
+async function signIn(t: TestApp, password = PASSWORD): Promise<TokenPair> {
+  const res = await post(t, 'login', { email: EMAIL, password, deviceId: DEVICE });
   expect(res.statusCode).toBe(200);
   return tokenPairSchema.parse(res.json());
-}
-
-function spyProvider() {
-  const sent: { mobile: string; code: string }[] = [];
-  const otp: OtpProvider = {
-    async send(mobile, code) {
-      sent.push({ mobile, code });
-    },
-  };
-  return { otp, sent };
 }
 
 describe('auth: database behaviour', () => {
@@ -56,41 +50,23 @@ describe('auth: database behaviour', () => {
     ids = await seed(t);
   });
 
-  it('the code hash and refresh tokens are stored hashed, never in plaintext', async () => {
+  it('refresh tokens are stored hashed, never in plaintext', async () => {
     const p1 = await signIn(t);
     const refreshed = await post(t, 'refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE });
     expect(refreshed.statusCode).toBe(200);
     const p2 = tokenPairSchema.parse(refreshed.json());
 
-    const otpRows = await t.ownerDb.select().from(otpChallenges);
     const tokenRows = await t.ownerDb.select().from(refreshTokens);
-    expect(otpRows).toHaveLength(1);
     expect(tokenRows).toHaveLength(2);
-    const dump = JSON.stringify([otpRows, tokenRows]);
+    const dump = JSON.stringify(tokenRows);
     // The sealed successor is bytes; search those raw.
     const sealed = Buffer.concat(tokenRows.flatMap((r) => (r.successorEnc ? [r.successorEnc] : [])));
     expect(sealed.length).toBeGreaterThan(0);
-    for (const secret of ['123456', p1.refreshToken, p2.refreshToken, p2.accessToken]) {
+    for (const secret of [p1.refreshToken, p2.refreshToken, p2.accessToken]) {
       expect(dump).not.toContain(secret);
       expect(sealed.includes(Buffer.from(secret))).toBe(false);
     }
-    expect(otpRows[0]?.codeHash).toMatch(/^[0-9a-f]{64}$/);
-    // Keyed (HMAC), so a leaked row cannot be checked against the million possible codes.
-    const sha = (v: string) => createHash('sha256').update(v).digest('hex');
-    expect(otpRows[0]?.codeHash).not.toBe('123456');
-    expect(otpRows[0]?.codeHash).not.toBe(sha('123456'));
-    expect(otpRows[0]?.codeHash).not.toBe(sha(`${RAHUL}:123456`));
     for (const r of tokenRows) expect(r.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it('a failure is recorded even though the response is 401', async () => {
-    await post(t, 'request-code', { mobile: RAHUL });
-    const res = await post(t, 'verify', { mobile: RAHUL, code: '000000', deviceId: DEVICE });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toEqual({ code: 'OTP_INVALID', message: ERROR_MESSAGES.OTP_INVALID });
-    const [row] = await t.ownerDb.select().from(otpChallenges).where(eq(otpChallenges.mobile, RAHUL));
-    expect(row?.failures).toBe(1);
-    expect(row?.consumed).toBe(false);
   });
 
   it('a refresh reuse after the grace window commits its revocation even though the response is 401', async () => {
@@ -107,10 +83,10 @@ describe('auth: database behaviour', () => {
     expect(rows.every((r) => r.successorEnc === null)).toBe(true);
   });
 
-  it('verify creates one person per number and records the phone; a second verify reuses both; sign-out revokes', async () => {
+  it('login records the phone; a second login reuses it; sign-out revokes only that session', async () => {
     const p1 = await signIn(t);
     const [person] = await t.ownerDb.select().from(people);
-    expect(person).toMatchObject({ mobile: RAHUL });
+    expect(person).toMatchObject({ mobile: RAHUL, email: EMAIL });
     const [user] = await t.ownerDb.select().from(users).where(eq(users.id, ids.userId));
     expect(user?.personId).toBe(person?.id);
     expect(await t.ownerDb.select().from(personDevices)).toEqual([
@@ -142,30 +118,7 @@ describe('auth: database behaviour', () => {
     expect(res.statusCode).toBe(204);
   });
 
-  it('request-code texts every number: anyone may sign up', async () => {
-    const spy = spyProvider();
-    const t2 = await buildTestApp({ otp: spy.otp });
-    const { tenantId } = await seed(t2);
-    await ownerInsertUser(t2.ownerDb, tenantId, {
-      mobile: '+919100000099',
-      name: 'Gone',
-      active: false,
-    });
-    for (const mobile of [RAHUL, '9999999999', '9100000099']) {
-      const res = await post(t2, 'request-code', { mobile });
-      expect(res.statusCode).toBe(200);
-      expect(res.json()).toEqual({ resendAfterSeconds: 30 });
-    }
-    expect(spy.sent).toEqual([
-      { mobile: RAHUL, code: '123456' },
-      { mobile: '+919999999999', code: '123456' },
-      { mobile: '+919100000099', code: '123456' },
-    ]);
-    // A challenge is recorded for every number, so resend and lockout behave the same.
-    expect(await t2.ownerDb.select().from(otpChallenges)).toHaveLength(3);
-  });
-
-  it('no log line contains the code or a token', async () => {
+  it('no log line contains the password or a token', async () => {
     const lines: string[] = [];
     const logStream = new Writable({
       write(chunk, _enc, cb) {
@@ -173,47 +126,18 @@ describe('auth: database behaviour', () => {
         cb();
       },
     });
-    // A code no float or timestamp in a log line is likely to contain by chance.
-    const code = '864209';
-    const t2 = await buildTestApp({ env: { LOG_LEVEL: 'trace', DEV_OTP_CODE: code }, logStream });
+    const t2 = await buildTestApp({ env: { LOG_LEVEL: 'trace' }, logStream });
     await seed(t2);
-    const p1 = await signIn(t2, RAHUL, code);
+    const p1 = await signIn(t2);
     const res = await post(t2, 'refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE });
     const p2 = tokenPairSchema.parse(res.json());
     await post(t2, 'sign-out', { refreshToken: p2.refreshToken });
 
     const all = lines.join('\n');
     expect(lines.length).toBeGreaterThan(0);
-    expect(all).toContain(RAHUL); // the dev provider logs the number it would text
-    expect(all).not.toMatch(new RegExp(String.raw`(?<![\d.])${code}(?!\d)`));
-    for (const secret of [p1.accessToken, p1.refreshToken, p2.accessToken, p2.refreshToken]) {
+    expect(all).toContain('/v1/auth/login');
+    for (const secret of [PASSWORD, p1.accessToken, p1.refreshToken, p2.accessToken, p2.refreshToken]) {
       expect(all).not.toContain(secret);
     }
-  });
-});
-
-describe('auth: OTP send limits', () => {
-  it('a number gets 5 codes an hour; the 6th is 429 RATE_LIMITED with Retry-After; a phone gets 10 a day', async () => {
-    const clock = createFakeClock(TEST_NOW);
-    const t = await buildTestApp({ clock });
-    await t.reset();
-    const send = (mobile: string, deviceId?: string) =>
-      post(t, 'request-code', deviceId ? { mobile, deviceId } : { mobile });
-    for (let i = 0; i < 5; i++) {
-      expect((await send('9899900001')).statusCode).toBe(200);
-      clock.advance(31_000);
-    }
-    const sixth = await send('9899900001');
-    expect(sixth.statusCode).toBe(429);
-    expect(sixth.json()).toEqual({ code: 'RATE_LIMITED', message: ERROR_MESSAGES.RATE_LIMITED });
-    expect(Number(sixth.headers['retry-after'])).toBeGreaterThan(0);
-
-    // Per phone: 10 codes a day, across numbers.
-    const PHONE = '019a4c00-0000-7000-8000-00000000d0ff';
-    for (let i = 0; i < 10; i++) expect((await send(`98999001${String(i).padStart(2, '0')}`, PHONE)).statusCode).toBe(200);
-    expect((await send('9899900199', PHONE)).statusCode).toBe(429);
-    // A successful verify clears that number's and that phone's sends.
-    expect((await post(t, 'verify', { mobile: '9899900100', code: '123456', deviceId: PHONE })).statusCode).toBe(200);
-    expect((await send('9899900199', PHONE)).statusCode).toBe(200);
   });
 });

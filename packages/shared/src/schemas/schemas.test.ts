@@ -11,14 +11,13 @@ import {
   plantSchema,
   refreshBodySchema,
   registerBodySchema,
-  requestCodeBodySchema,
   tokenPairSchema,
   updateCompanyBodySchema,
   updatePlantBodySchema,
   updatePreferencesBodySchema,
   updateUserBodySchema,
   userSchema,
-  verifyCodeBodySchema,
+  verifyEmailBodySchema,
   createTenantBodySchema,
   sessionSchema,
   verifyResponseSchema,
@@ -28,23 +27,15 @@ const id = '3f2b8c1e-5d4a-4e7b-9a10-2c6d8e9f0a1b';
 const id2 = '7a1c9d2e-8b3f-4c5d-a6e7-1f2a3b4c5d6e';
 
 describe('auth schemas', () => {
-  it('normalises mobile on request-code', () => {
-    expect(requestCodeBodySchema.parse({ mobile: '98260 12345' })).toEqual({ mobile: '+919826012345' });
-    expect(requestCodeBodySchema.safeParse({ mobile: '123' }).success).toBe(false);
-  });
-  it('verify-code', () => {
-    const ok = verifyCodeBodySchema.parse({ mobile: '9826012345', code: '123456', deviceId: id });
-    expect(ok.mobile).toBe('+919826012345');
-    expect(verifyCodeBodySchema.safeParse({ mobile: '9826012345', code: '12345', deviceId: id }).success).toBe(false);
-    expect(verifyCodeBodySchema.safeParse({ mobile: '9826012345', code: '123456', deviceId: 'x' }).success).toBe(false);
+  it('verify-email', () => {
+    const ok = verifyEmailBodySchema.parse({ email: ' Rahul@Acme.example ', code: '123456', deviceId: id });
+    expect(ok.email).toBe('rahul@acme.example');
+    expect(verifyEmailBodySchema.safeParse({ email: 'rahul@acme.example', code: '12345', deviceId: id }).success).toBe(false);
+    expect(verifyEmailBodySchema.safeParse({ email: 'rahul@acme.example', code: '123456', deviceId: 'x' }).success).toBe(false);
     // The business is chosen after sign-in (POST /v1/session/tenant), never at verify.
-    expect(verifyCodeBodySchema.parse({ mobile: '9826012345', code: '123456', deviceId: id, tenantId: id2 })).not.toHaveProperty(
+    expect(verifyEmailBodySchema.parse({ email: 'rahul@acme.example', code: '123456', deviceId: id, tenantId: id2 })).not.toHaveProperty(
       'tenantId',
     );
-  });
-  it('request-code takes an optional device id', () => {
-    expect(requestCodeBodySchema.parse({ mobile: '9826012345', deviceId: id })).toEqual({ mobile: '+919826012345', deviceId: id });
-    expect(requestCodeBodySchema.safeParse({ mobile: '9826012345', deviceId: 'x' }).success).toBe(false);
   });
   it('token pair names its tenant, or null for a person token', () => {
     const pair = { accessToken: 'a', refreshToken: 'r', accessExpiresAt: '2026-11-04T10:00:00.000Z', tenantId: null };
@@ -72,7 +63,7 @@ describe('session schemas', () => {
   });
   it('a session lists the person, their businesses and invitations', () => {
     const session = {
-      person: { id, mobile: '+919826012345', name: null },
+      person: { id, mobile: '+919826012345', email: 'meera@kumarsteels.example', name: null },
       tenants: [{ tenantId: id2, tenantName: 'Acme Group', userId: id, role: 'owner', plantIds: [], lastUsedAt: null }],
       invitations: [],
     };
@@ -159,10 +150,10 @@ describe('user schemas', () => {
     expect(userSchema.safeParse(user).success).toBe(true);
     expect(userSchema.safeParse({ ...user, status: 'gone' }).success).toBe(false);
   });
-  it('invite normalises mobile', () => {
-    expect(
-      inviteUserBodySchema.parse({ name: 'Dinesh Nair', mobile: '9876543210', role: 'supervisor', plantIds: [id] }).mobile,
-    ).toBe('+919876543210');
+  it('invite normalises mobile and needs an email', () => {
+    const body = { name: 'Dinesh Nair', email: ' Dinesh@Acme.example ', mobile: '9876543210', role: 'supervisor', plantIds: [id] };
+    expect(inviteUserBodySchema.parse(body)).toMatchObject({ mobile: '+919876543210', email: 'dinesh@acme.example' });
+    expect(inviteUserBodySchema.safeParse({ ...body, email: undefined }).success).toBe(false);
     expect(
       inviteUserBodySchema.safeParse({ name: 'D', mobile: '12', role: 'supervisor', plantIds: [id] }).success,
     ).toBe(false);

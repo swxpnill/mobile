@@ -3,16 +3,12 @@ import {
   SAMPLE_WORLD,
   meSchema,
   metaSchema,
-  requestCodeResponseSchema,
   tenantAccessSchema,
   tokenPairSchema,
   userSchema,
-  validationDetailsSchema,
-  verifyResponseSchema,
 } from '@tonnage/shared';
 import {
   DAY,
-  DEV_CODE,
   DEVICE_A,
   DEVICE_B,
   MINUTE,
@@ -23,19 +19,14 @@ import {
   call,
   expectError,
   expectOk,
-  expectSameResponse,
   newKey,
   signIn,
-  signInByPhone,
+  personSignIn,
   ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
 
-const requestCode = (t: ContractTarget, mobile: string) =>
-  call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
-const verify = (t: ContractTarget, mobile: string, code = DEV_CODE, extra: object = {}) =>
-  call(t, 'POST', '/v1/auth/verify', { body: { mobile, code, deviceId: DEVICE_A, ...extra } });
 /** Refresh into the sample world's business (every case here signs in to it). */
 const refresh = (t: ContractTarget, refreshToken: string, deviceId = DEVICE_A) =>
   call(t, 'POST', '/v1/auth/refresh', { body: { refreshToken, deviceId, tenantId: SAMPLE_WORLD.tenant.id } });
@@ -52,94 +43,29 @@ export function register(factory: TargetFactory): void {
       });
     });
 
-    describe('request-code', () => {
-      it('same 200 { resendAfterSeconds: 30 } for known and unknown numbers', async () => {
+    describe('sign-in (email; phone OTP removed in TON-65)', () => {
+      it('the phone routes are gone: request-code and verify → 404', async () => {
         const t = target();
-        const known = await requestCode(t, PEOPLE.rahul.mobile);
-        const unknown = await requestCode(t, '9999999999');
-        expect(expectOk(known, requestCodeResponseSchema)).toEqual({ resendAfterSeconds: 30 });
-        expectSameResponse(unknown, known); // no way to tell them apart
+        const code = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile: PEOPLE.rahul.mobile } });
+        expect(code.status).toBe(404);
+        const verify = await call(t, 'POST', '/v1/auth/verify', {
+          body: { mobile: PEOPLE.rahul.mobile, code: '123456', deviceId: DEVICE_A },
+        });
+        expect(verify.status).toBe(404);
       });
 
-      it('a number that is not a valid Indian mobile → 422 VALIDATION on mobile', async () => {
-        const err = expectError(await requestCode(target(), '12345'), 422, 'VALIDATION');
-        expect(validationDetailsSchema.parse(err.details)[0]?.path).toEqual(['mobile']);
-      });
-
-      it('resend within 30 s → 429 OTP_RESEND_TOO_SOON; after 30 s → 200', async () => {
-        const t = target();
-        await requestCode(t, PEOPLE.rahul.mobile);
-        t.clock.advance(29 * SECOND);
-        expectError(await requestCode(t, PEOPLE.rahul.mobile), 429, 'OTP_RESEND_TOO_SOON');
-        t.clock.advance(1 * SECOND);
-        expectOk(await requestCode(t, PEOPLE.rahul.mobile), requestCodeResponseSchema);
-      });
-    });
-
-    describe('verify', () => {
-      it('verify 123456 → token pair; GET /v1/me with it → Rahul, role owner', async () => {
-        const t = target();
-        const pair = await signInByPhone(t, PEOPLE.rahul.mobile);
-        const me = expectOk(await call(t, 'GET', '/v1/me', { token: pair.accessToken }), meSchema);
-        expect(me).toMatchObject({ id: PEOPLE.rahul.id, name: 'Rahul Mehta', role: 'owner' });
-      });
-
-      it('wrong code → 401 OTP_INVALID; 5 wrong → 429 OTP_LOCKED even for 123456; after 15 min works', async () => {
-        const t = target();
-        const mobile = PEOPLE.rahul.mobile;
-        await requestCode(t, mobile);
-        for (let i = 1; i <= 4; i++)
-          expectError(await verify(t, mobile, '000000'), 401, 'OTP_INVALID');
-        expectError(await verify(t, mobile, '000000'), 429, 'OTP_LOCKED');
-        expectError(await verify(t, mobile), 429, 'OTP_LOCKED');
-        expectError(await requestCode(t, mobile), 429, 'OTP_LOCKED');
-        t.clock.advance(15 * MINUTE - SECOND);
-        expectError(await requestCode(t, mobile), 429, 'OTP_LOCKED');
-        t.clock.advance(SECOND);
-        await signInByPhone(t, mobile);
-      });
-
-      it('challenge older than 5 min → 401 OTP_EXPIRED', async () => {
-        const t = target();
-        await requestCode(t, PEOPLE.rahul.mobile);
-        t.clock.advance(5 * MINUTE);
-        expectError(await verify(t, PEOPLE.rahul.mobile), 401, 'OTP_EXPIRED');
-      });
-
-      it('code just inside 5 min still works', async () => {
-        const t = target();
-        await requestCode(t, PEOPLE.rahul.mobile);
-        t.clock.advance(5 * MINUTE - SECOND);
-        expectOk(await verify(t, PEOPLE.rahul.mobile), verifyResponseSchema);
-      });
-
-      it('consumed code reused → 401 OTP_INVALID', async () => {
-        const t = target();
-        await signInByPhone(t, PEOPLE.rahul.mobile);
-        expectError(await verify(t, PEOPLE.rahul.mobile), 401, 'OTP_INVALID');
-      });
-
-      it('verify for an unknown number → 200, a person with no businesses (sign-up)', async () => {
-        const t = target();
-        await requestCode(t, '9999999999');
-        const v = expectOk(await verify(t, '9999999999'), verifyResponseSchema);
-        expect(v.tenantId).toBeNull();
-        expect(v.session).toMatchObject({ person: { mobile: '+919999999999', name: null }, tenants: [], invitations: [] });
-      });
-
-      it('deactivated user → verify 200 but that business is no longer listed', async () => {
+      it('deactivated user → login 200 but that business is no longer listed', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
         expectOk(
           await call(t, 'POST', `/v1/users/${PEOPLE.anil.id}/deactivate`, { token: owner }),
           userSchema,
         );
-        await requestCode(t, PEOPLE.anil.mobile);
-        const v = expectOk(await verify(t, PEOPLE.anil.mobile), verifyResponseSchema);
+        const v = await personSignIn(t, PEOPLE.anil.email);
         expect(v.session.tenants).toEqual([]);
       });
 
-      it('verify answers a person token and the session; the business is entered separately', async () => {
+      it('login answers a person token and the session; the business is entered separately', async () => {
         const t = target();
         const other = await t.fixtures.createTenant('Bansal Metals');
         const otherOwner = await tokenFor(t, { email: ownerEmailOf(other) });
@@ -149,6 +75,7 @@ export function register(factory: TargetFactory): void {
             idempotencyKey: newKey(),
             body: {
               name: 'Rahul A',
+              email: PEOPLE.rahul.email,
               mobile: PEOPLE.rahul.mobile,
               role: 'city_staff',
               plantIds: [],
@@ -158,8 +85,8 @@ export function register(factory: TargetFactory): void {
           201,
         );
 
-        await requestCode(t, PEOPLE.rahul.mobile);
-        const v = expectOk(await verify(t, PEOPLE.rahul.mobile), verifyResponseSchema);
+        const v = await personSignIn(t, PEOPLE.rahul.email);
+        expect(v.tenantId).toBeNull();
         expect(v.session.tenants.map((m) => m.tenantName)).toEqual(['Acme Group']);
         expect(v.session.invitations.map((i) => i.tenantName)).toEqual(['Bansal Metals']);
         expectOk(await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: v.accessToken }), tenantAccessSchema);
@@ -171,7 +98,6 @@ export function register(factory: TargetFactory): void {
         const me = expectOk(await call(t, 'GET', '/v1/me', { token: access.accessToken }), meSchema);
         expect(me.tenant).toEqual({ id: other.tenantId, name: 'Bansal Metals' });
         expect(me.role).toBe('city_staff');
-        expect(SAMPLE_WORLD.tenant.name).toBe('Acme Group');
       });
     });
 

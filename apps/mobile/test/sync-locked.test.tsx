@@ -16,6 +16,7 @@ import { ME_CACHE_KEY } from '../src/api/hooks/me';
 import { setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
 import { clearSyncToken, syncApi } from '../src/offline/syncAuth';
+import { mobileSignIn } from './emailAuth';
 
 let mock: MockApi;
 let clock: ReturnType<typeof createFakeClock>;
@@ -34,13 +35,7 @@ function spy(inner: Transport): Transport {
 /** Signs in (unlocked), caches /v1/me like the app does, then the app is killed: a locked cold start. */
 async function lockedAs(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
   await AsyncStorage.setItem(ME_CACHE_KEY, JSON.stringify(await api('/v1/me', { schema: meSchema })));
   resetSessionForTests();
@@ -118,13 +113,7 @@ describe('sync while locked', () => {
     await lockedAs('9100000014');
     // The supervisor signs this phone out from another phone (after the 30 s resend wait).
     clock.advance(31_000);
-    await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile: '9100000014' } });
-    const other = (await mock.transport.request({
-      method: 'POST',
-      path: '/v1/auth/verify',
-      headers: {},
-      body: { mobile: '9100000014', code: '123456', deviceId: OTHER_PHONE },
-    })).body as { accessToken: string };
+    const other = (await mobileSignIn(mock, '9100000014', OTHER_PHONE)).body as { accessToken: string };
     await mock.transport.request({
       method: 'DELETE',
       path: `/v1/devices/${useSession.getState().deviceId}`,

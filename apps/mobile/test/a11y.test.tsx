@@ -32,7 +32,7 @@ import { ProductsScreen } from '../src/screens/products/ProductsScreen';
 import { ProfileScreen } from '../src/screens/ProfileScreen';
 import { ReportsScreen } from '../src/screens/reports/ReportsScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
-import { SignInScreen } from '../src/screens/SignInScreen';
+import { EmailSignInScreen } from '../src/screens/auth/EmailSignInScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { WeightReadout, showToast } from '../src/ui';
 import { Sheet } from '../src/ui/Sheet';
@@ -180,7 +180,7 @@ describe('supervisor and sign-in screens', () => {
   });
 
   it('Sign in', async () => {
-    await wrap(<SignInScreen />);
+    await wrap(<EmailSignInScreen />);
     await screen.findAllByRole('header');
     expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);
   });

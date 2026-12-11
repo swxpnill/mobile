@@ -2,7 +2,6 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
-  createHmac,
   hkdfSync,
   randomBytes,
   timingSafeEqual,
@@ -24,24 +23,6 @@ export function hashesEqual(a: string, b: string): boolean {
 /** A 32-byte key for one purpose, derived from JWT_SECRET (so no key is the JWT signing key). */
 function deriveKey(secret: string, info: string): Buffer {
   return Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), info, 32));
-}
-
-export interface OtpHasher {
-  /** HMAC-SHA256 over `mobile:code`, hex: a leaked row cannot be brute-forced without the key. */
-  hashCode(mobile: string, code: string): string;
-  /** Constant-time check of a code against the stored hash. */
-  codeMatches(storedHash: string, mobile: string, code: string): boolean;
-}
-
-/** Key = HKDF-SHA256(JWT_SECRET, info `otp-code`), separate from the successor key. */
-export function createOtpHasher(secret: string): OtpHasher {
-  const key = deriveKey(secret, 'otp-code');
-  const hashCode = (mobile: string, code: string) =>
-    createHmac('sha256', key).update(`${mobile}:${code}`, 'utf8').digest('hex');
-  return {
-    hashCode,
-    codeMatches: (storedHash, mobile, code) => hashesEqual(storedHash, hashCode(mobile, code)),
-  };
 }
 
 const IV_BYTES = 12;

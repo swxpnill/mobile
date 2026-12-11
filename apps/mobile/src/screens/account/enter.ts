@@ -27,13 +27,8 @@ export async function routeOnward(router: Router, session: Session): Promise<voi
   router.replace(next.href);
 }
 
-/** A number with no business and no pending invitation: the sign-up creates its first business. */
-export function isNewPerson(verified: VerifyResponse): boolean {
-  return verified.session.tenants.length === 0 && verified.session.invitations.length === 0;
-}
-
 /**
- * After a sign-in was accepted (email login or code, or sign-up for an account that already exists): one
+ * After a sign-in was accepted (email login, a verified email code, or a password reset): one
  * business → straight in; otherwise the account screens (invitations, Choose business, New here).
  */
 export async function completeVerify(router: Router, verified: VerifyResponse): Promise<void> {

@@ -24,6 +24,7 @@ import { UsersScreen } from '../src/screens/admin/UsersScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { ToastHost, hideToast } from '../src/ui/Toast';
+import { mobileSignIn } from './emailAuth';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
 jest.mock('expo-router', () => {
@@ -48,18 +49,7 @@ const release = () => releaseHeld();
 
 async function signInAs(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/request-code',
-    headers: {},
-    body: { mobile },
-  });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 

@@ -11,6 +11,7 @@ import {
   ownerInsertCompany,
   ownerInsertTenant,
   ownerInsertUser,
+  testEmail,
   testEnv,
   TEST_NOW,
   type TestApp,
@@ -91,7 +92,9 @@ const post = (url: string, headers: Auth, payload?: object, key = uuidv7()) =>
   t.app.inject({ method: 'POST', url, headers: { ...headers, 'idempotency-key': key }, ...(payload ? { payload } : {}) });
 const patch = (url: string, headers: Auth, payload: object) => t.app.inject({ method: 'PATCH', url, headers, payload });
 const get = (url: string, headers: Auth) => t.app.inject({ method: 'GET', url, headers });
-const invite = (headers: Auth, body: object) => post('/v1/users', headers, body);
+/** TON-65: an invitation always names the email; cases that do not care get one from name and mobile. */
+const invite = (headers: Auth, body: { name: string; mobile: string; email?: string; [k: string]: unknown }) =>
+  post('/v1/users', headers, { email: testEmail(body.name, body.mobile), ...body });
 const activity = (action: string) => t.ownerDb.select().from(activityLog).where(eq(activityLog.action, action));
 const plantsOf = async (userId: string) =>
   (await t.ownerDb.select().from(userPlants).where(eq(userPlants.userId, userId))).map((r) => r.plantId);
@@ -99,7 +102,7 @@ const plantsOf = async (userId: string) =>
 describe('invite', () => {
   it('201 with status invited, version 1, invited_at from the clock; logged; idempotent', async () => {
     const key = uuidv7();
-    const body = { name: 'Naveen', mobile: '91000 00050', role: 'supervisor', plantIds: [w.plantB] };
+    const body = { name: 'Naveen', email: 'naveen@x.example', mobile: '91000 00050', role: 'supervisor', plantIds: [w.plantB] };
     const res = await post('/v1/users', w.owner, body, key);
     expect(res.statusCode).toBe(201);
     const user = userSchema.parse(res.json());
@@ -134,32 +137,11 @@ describe('invite', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('a mobile already in the tenant (any typed shape) → 409 MOBILE_EXISTS', async () => {
-    for (const mobile of ['09100000013', '9100000013', '+91 91000 00013']) {
-      const res = await invite(w.owner, { name: 'P', mobile, role: 'city_staff', plantIds: [] });
-      expect(res.statusCode).toBe(409);
-      expect(res.json().code).toBe('MOBILE_EXISTS');
-    }
-  });
-
   it('only users.manage: city staff and supervisors → 403 on list and invite', async () => {
     for (const who of [w.staff, w.supervisor]) {
       expect((await get('/v1/users', who)).statusCode).toBe(403);
       expect((await invite(who, { name: 'X', mobile: '9100000056', role: 'city_staff', plantIds: [] })).statusCode).toBe(403);
     }
-  });
-
-  it('invite with a mobile already in the tenant under concurrency → one 201, one 409 MOBILE_EXISTS', async () => {
-    // (tenant, mobile) is not unique in the database any more; the invite orders the two requests itself.
-    const body = { name: 'Race', mobile: '9100000077', role: 'city_staff', plantIds: [] };
-    const results = await Promise.all([invite(w.owner, body), invite(w.owner, body)]);
-    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
-    expect(results.find((r) => r.statusCode === 409)?.json().code).toBe('MOBILE_EXISTS');
-    const rows = await t.ownerDb
-      .select()
-      .from(users)
-      .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919100000077')));
-    expect(rows).toHaveLength(1);
   });
 });
 

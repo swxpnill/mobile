@@ -1,4 +1,4 @@
-import type { ControlState, MockControls } from '@tonnage/mock-api';
+import type { ControlState, MockControls, SentEmail } from '@tonnage/mock-api';
 import { runBackgroundSync } from '../offline/backgroundSync';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -152,6 +152,8 @@ export function DemoToolsScreen() {
         }}
       />
 
+      <EmailedCode controls={c} />
+
       <SectionLabel>Welcome & tour</SectionLabel>
       <Group>
         <MenuRow
@@ -267,6 +269,7 @@ export function DemoToolsScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
+  codeText: { flex: 1, minWidth: 0, gap: 2 },
   note: {
     flexDirection: 'row',
     gap: 10,
@@ -276,3 +279,41 @@ const styles = StyleSheet.create({
   },
   hint: { paddingHorizontal: 4, marginTop: -8 },
 });
+
+const CODE_KIND: Partial<Record<SentEmail['kind'], string>> = { verify: 'Verify code', reset: 'Reset code' };
+
+/**
+ * The newest code the mock "emailed" (TON-65): nothing is mailed in mock mode, so this is where a
+ * tester reads the verify or reset code (always 123456 here, but shown as sent).
+ */
+function EmailedCode({ controls }: { controls: MockControls }) {
+  const [sent, setSent] = useState<SentEmail | null>(() => controls.latestCode());
+  return (
+    <>
+      <SectionLabel>Emailed codes</SectionLabel>
+      <Group>
+        <Row>
+          <View style={styles.codeText}>
+            {sent?.code ? (
+              <>
+                <Text variant="stat" numeric>
+                  {sent.code}
+                </Text>
+                <Text variant="caption">{`${CODE_KIND[sent.kind] ?? 'Code'} · to ${sent.to}`}</Text>
+              </>
+            ) : (
+              <Text color="tx2">No code emailed yet</Text>
+            )}
+          </View>
+          <Button
+            variant="secondary"
+            accessibilityLabel="Show the last emailed code"
+            onPress={() => setSent(controls.latestCode())}
+          >
+            Refresh
+          </Button>
+        </Row>
+      </Group>
+    </>
+  );
+}

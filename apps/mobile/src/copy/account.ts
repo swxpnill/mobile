@@ -1,4 +1,4 @@
-import { formatMobile, type Person, type Role } from '@tonnage/shared';
+import type { Person, Role } from '@tonnage/shared';
 
 /**
  * Copy for sign-up and choosing a business (TON-62, canvas 47–51). Exact strings from the plan;
@@ -158,10 +158,7 @@ export function invitationLine(inv: { invitedByName: string | null; invitedAt: s
   return ACCOUNT_COPY.invitations.invitedBy(inv.invitedByName ?? 'your owner', timeAgo(inv.invitedAt, now));
 }
 
-/**
- * How the account is named on screens 48–51: its sign-in email. A person from before email sign-in
- * (phone-era, until TON-65 PR 2 removes them) has none and is named by their mobile.
- */
-export function accountName(person: Pick<Person, 'email' | 'mobile'>): string {
-  return person.email ?? formatMobile(person.mobile);
+/** How the account is named on screens 48–51: its sign-in email. */
+export function accountName(person: Pick<Person, 'email'>): string {
+  return person.email;
 }

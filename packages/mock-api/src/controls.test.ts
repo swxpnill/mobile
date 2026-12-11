@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NetworkError, SAMPLE_WORLD, meSchema, tokenPairSchema } from '@tonnage/shared';
+import { DEV_PASSWORD, NetworkError, SAMPLE_WORLD, meSchema, tokenPairSchema } from '@tonnage/shared';
 import { createFakeClock } from './clock.ts';
 import { createMockApi } from './index.ts';
 
@@ -93,10 +93,9 @@ describe('controls', () => {
     expect(t.tenantId).not.toBe(SAMPLE_WORLD.tenant.id);
     const post = (path: string, body: unknown) =>
       api.transport.request({ method: 'POST', path, headers: {}, body });
-    expect((await post('/v1/auth/request-code', { mobile: t.ownerMobile })).status).toBe(200);
-    const v = await post('/v1/auth/verify', {
-      mobile: t.ownerMobile,
-      code: '123456',
+    const v = await post('/v1/auth/login', {
+      email: t.ownerEmail,
+      password: DEV_PASSWORD,
       deviceId: device,
     });
     expect(v.status).toBe(200);

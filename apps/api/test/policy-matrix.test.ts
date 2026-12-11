@@ -50,11 +50,11 @@ const send = async (role: Role, r: RouteTableEntry, path: string) => {
 const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 
 describe('policy matrix', () => {
-  it('covers the M1 + M2 routes, B3, B4, identity, devices and email auth: 11 public, 9 person, every other one with an action', () => {
+  it('covers the M1 + M2 routes, B3, B4, identity, devices and email auth: 9 public, 9 person, every other one with an action', () => {
     // + B4's twelve (six notification routes, five money routes, the reports) + identity's six
     // + TON-62 PR 2's two (signed-in phones) + PR 3a's five (the setup guide) + TON-65's eight (email
-    // sign-in and the person's own mobile).
-    expect(routes).toHaveLength(64 + 12 + 6 + 2 + 5 + 8);
+    // sign-in and the person's own mobile) − the two phone OTP routes TON-65 removed.
+    expect(routes).toHaveLength(64 + 12 + 6 + 2 + 5 + 8 - 2);
     expect(personRoutes.map(name).sort()).toEqual(
       [
         'GET /v1/session',
@@ -76,9 +76,7 @@ describe('policy matrix', () => {
       [
         'GET /v1/meta',
         'POST /v1/auth/refresh',
-        'POST /v1/auth/request-code',
         'POST /v1/auth/sign-out',
-        'POST /v1/auth/verify',
         'POST /v1/auth/register',
         'POST /v1/auth/verify-email',
         'POST /v1/auth/verify-email/resend',

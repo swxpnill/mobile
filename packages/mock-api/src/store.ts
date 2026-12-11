@@ -116,19 +116,14 @@ export interface UserRec {
 /** One per account, across every business (TON-62). Email + password since TON-65. */
 export interface PersonRec {
   id: string;
-  /** A profile field for Call and WhatsApp; not unique, not used to sign in (phone OTP, until Task 14, still reads it). */
+  /** A profile field for Call and WhatsApp; not unique, never used to sign in. */
   mobile: string;
   name: string | null;
-  /** Normalised; null for a person made by phone OTP (phone-era, removed in TON-65 Task 14). */
-  email: string | null;
+  /** Normalised sign-in email, unique. */
+  email: string;
   emailVerifiedAt: string | null;
   passwordHash: string | null;
   passwordChangedAt: string | null;
-  /**
-   * The mobile was typed by the person (register, profile) and never proven, so it is never identity:
-   * phone OTP and phone-era invitations skip this person (TON-65, removed with phone OTP in Task 14).
-   */
-  mobileUnproven?: boolean;
   createdAt: string;
 }
 /** A linked sign-in provider (Google, PR 3); unused until then. */
@@ -138,19 +133,6 @@ export interface PersonIdentityRec {
   personId: string;
   email: string;
   createdAt: string;
-}
-/** One OTP send, kept a day for the send limits. */
-export interface OtpSendRec {
-  mobile: string;
-  deviceId: string | null;
-  at: string;
-}
-/** Per-mobile OTP state (kept for unknown numbers too, so responses never reveal existence). */
-export interface OtpRec {
-  issuedAt: string | null;
-  consumed: boolean;
-  failures: number;
-  lockedUntil: string | null;
 }
 /** A person token has `userId: null`; a tenant token names the membership. */
 export interface AccessTokenRec {
@@ -470,8 +452,6 @@ export interface MockState {
   plants: PlantRec[];
   users: UserRec[];
   people: PersonRec[];
-  otpSends: OtpSendRec[];
-  otp: Record<string, OtpRec>;
   /** TON-65: one live code per (email, purpose), hashed with `codeSecret`. */
   emailCodes: EmailCodeRec[];
   /** Last send per `${purpose}:${email}`, for the 30 s window (kept for unknown emails too). */
@@ -516,8 +496,6 @@ export function emptyState(): MockState {
     plants: [],
     users: [],
     people: [],
-    otpSends: [],
-    otp: {},
     emailCodes: [],
     emailSendAt: {},
     loginThrottle: {},
@@ -580,19 +558,14 @@ export function seedState(clock: Clock, fixtures: SeedFixtures = { world: SAMPLE
   for (const u of w.users) {
     const joined = u.status !== 'invited';
     const personId = joined
-      ? ensurePerson(s, u.mobile, u.name, now, {
-          email: u.email,
-          verified: true,
-          passwordHash: hashOnce(DEV_PASSWORD),
-        }).id
+      ? ensurePerson(s, { email: u.email, mobile: u.mobile, name: u.name, passwordHash: hashOnce(DEV_PASSWORD) }, now).id
       : null;
     s.users.push({
       id: u.id,
       tenantId,
       name: u.name,
       mobile: u.mobile,
-      // The seeded invitation is phone-era (no email), so it still matches by mobile.
-      email: joined ? u.email : null,
+      email: u.email,
       role: u.role,
       plantIds: [...u.plantIds],
       active: true,
@@ -638,27 +611,25 @@ function seedMasters(s: MockState, tenantId: string, now: string, { world, maste
 }
 
 /**
- * The person for a mobile, created (with `name`) when there is none yet. Phone-era lookup (phone OTP,
- * invitations by mobile), removed in TON-65 Task 14. `account` gives a new person an email, a
- * verified mark and a password hash (seed, fixtures); a found person is returned as is.
+ * The person with this email, created (verified, with `name`, `mobile` and the password hash) when
+ * there is none yet: the seed, test fixtures and demo sign-in of an invitee. A found person is
+ * returned as is.
  */
 export function ensurePerson(
   s: MockState,
-  mobile: string,
-  name: string | null,
+  account: { email: string; mobile: string; name: string | null; passwordHash: string | null },
   now: string,
-  account?: { email: string; verified: boolean; passwordHash: string | null },
 ): PersonRec {
-  const found = s.people.find((p) => p.mobile === mobile && !p.mobileUnproven);
+  const found = personByEmail(s, account.email);
   if (found) return found;
   const rec: PersonRec = {
     id: v7(),
-    mobile,
-    name,
-    email: account?.email ?? null,
-    emailVerifiedAt: account?.verified ? now : null,
-    passwordHash: account?.passwordHash ?? null,
-    passwordChangedAt: account?.passwordHash ? now : null,
+    mobile: account.mobile,
+    name: account.name,
+    email: account.email,
+    emailVerifiedAt: now,
+    passwordHash: account.passwordHash,
+    passwordChangedAt: account.passwordHash ? now : null,
     createdAt: now,
   };
   s.people.push(rec);
@@ -727,7 +698,6 @@ export function parseSnapshot(raw: string | null): MockState | null {
     'plants',
     'users',
     'people',
-    'otpSends',
     'emailCodes',
     'personIdentities',
     'emailOutbox',
@@ -750,7 +720,7 @@ export function parseSnapshot(raw: string | null): MockState | null {
     'personDevices',
     'vehicleRequests',
   ] as const;
-  const maps = ['otp', 'emailSendAt', 'loginThrottle', 'accessTokens', 'refreshTokens', 'idempotency', 'appliedEvents'] as const;
+  const maps = ['emailSendAt', 'loginThrottle', 'accessTokens', 'refreshTokens', 'idempotency', 'appliedEvents'] as const;
   if (!arrays.every((k) => Array.isArray(v[k])) || !maps.every((k) => isObj(v[k]))) return null;
   if (typeof v.codeSecret !== 'string') return null;
   const users = v.users as unknown[];

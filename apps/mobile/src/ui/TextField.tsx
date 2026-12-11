@@ -26,7 +26,7 @@ export interface TextFieldProps extends Omit<
   trailing?: ReactNode;
 }
 
-/** Canvas `.inp`: 48 high, radius 12, card fill, 1 px bd2 border; focus ring like the OTP boxes. */
+/** Canvas `.inp`: 48 high, radius 12, card fill, 1 px bd2 border; focus ring in the accent colour. */
 export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(
   function TextField(
     { label, hideLabel, value, onChangeText, prefix, hint, error, invalid, trailing, onFocus, onBlur, ...input },

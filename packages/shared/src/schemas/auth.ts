@@ -4,21 +4,6 @@ import { deviceNameSchema } from './devices.ts';
 import { emailInputSchema } from '../email.ts';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../rules/password.ts';
 
-/** `deviceId` lets the server limit sends per phone; older apps may leave it out. */
-export const requestCodeBodySchema = z.object({ mobile: mobileInputSchema, deviceId: idSchema.optional() });
-export type RequestCodeBody = z.output<typeof requestCodeBodySchema>;
-export type RequestCodeBodyInput = z.input<typeof requestCodeBodySchema>;
-
-export const verifyCodeBodySchema = z.object({
-  mobile: mobileInputSchema,
-  code: z.string().regex(/^\d{6}$/),
-  deviceId: idSchema,
-  /** The phone's model, shown in Signed-in phones (TON-62 PR 2); older apps send none. */
-  deviceName: deviceNameSchema.optional(),
-});
-export type VerifyCodeBody = z.output<typeof verifyCodeBodySchema>;
-export type VerifyCodeBodyInput = z.input<typeof verifyCodeBodySchema>;
-
 export const tokenPairSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),

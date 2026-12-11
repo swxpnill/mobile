@@ -665,7 +665,7 @@ describe('Plant supervisors on the truck (TON-57 Ruling 11)', () => {
     await api('/v1/users', {
       method: 'POST',
       idempotent: true,
-      body: { name: 'Naveen Nair', mobile: '9100000050', role: 'supervisor', plantIds: [ids.plants.birchwood] },
+      body: { name: 'Naveen Nair', email: 'naveen.nair@acme.example', mobile: '9100000050', role: 'supervisor', plantIds: [ids.plants.birchwood] },
     });
     jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no app'));
     const mk = await boardTruck('CG 04 MK 2291');

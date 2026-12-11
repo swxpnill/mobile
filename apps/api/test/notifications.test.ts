@@ -1,5 +1,5 @@
 import { createFakeClock } from '@tonnage/mock-api';
-import { SAMPLE_WORLD, tokenPairSchema } from '@tonnage/shared';
+import { DEV_PASSWORD, SAMPLE_WORLD, tokenPairSchema } from '@tonnage/shared';
 import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -222,17 +222,20 @@ describe('push devices (B4 Task 2, Review Focus 5)', () => {
   });
 
   it('signing out the session removes that device only; a stale session does not touch the phone’s new owner', async () => {
-    const signIn = async (mobile: string) => {
-      await t.app.inject({ method: 'POST', url: '/v1/auth/request-code', payload: { mobile } });
-      const res = await t.app.inject({ method: 'POST', url: '/v1/auth/verify', payload: { mobile, code: '123456', deviceId: DEVICE_A } });
+    const signIn = async (email: string) => {
+      const res = await t.app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        payload: { email, password: DEV_PASSWORD, deviceId: DEVICE_A },
+      });
       expect(res.statusCode).toBe(200);
       return tokenPairSchema.parse(res.json());
     };
     const [rohit] = await t.ownerDb.select().from(users).where(eq(users.id, U.rohit));
     const [rahul] = await t.ownerDb.select().from(users).where(eq(users.id, U.rahul));
-    const p1 = await signIn(rohit!.mobile);
+    const p1 = await signIn(rohit!.email!);
     await register(U.rohit, DEVICE_A, 'ExponentPushToken[aaa]');
-    const p2 = await signIn(rahul!.mobile);
+    const p2 = await signIn(rahul!.email!);
     await register(U.rahul, DEVICE_A, 'ExponentPushToken[aaa]');
     // Rohit's old session signs out: the phone is Rahul's now.
     await t.app.inject({ method: 'POST', url: '/v1/auth/sign-out', payload: { refreshToken: p1.refreshToken } });

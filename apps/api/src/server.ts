@@ -2,8 +2,6 @@ import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import { serializerCompiler } from 'fastify-type-provider-zod';
 import type { DestinationStream } from 'pino';
 import { v7 as uuidv7 } from 'uuid';
-import { DevOtpProvider, type OtpProvider } from './auth/otp-provider.ts';
-import { createOtpService } from './auth/otp.service.ts';
 import { createEmailCodeService } from './auth/email-code.service.ts';
 import { createLoginService } from './auth/login.service.ts';
 import { createPasswordHasher, dummyHash, needsRehash } from './auth/password.ts';
@@ -44,7 +42,6 @@ export interface AppDeps {
   env: Env;
   db: Db;
   clock: Clock;
-  otp?: OtpProvider;
   /** Where sign-in emails go (tests capture them); defaults to `EMAIL_PROVIDER`'s sender. */
   email?: EmailSender;
   /** Where log lines go (tests capture them); defaults to stdout. */
@@ -117,13 +114,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   configureTimeouts(deps.db, { lockTimeoutMs: env.DB_LOCK_TIMEOUT_MS, statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS });
   const tokens = createTokens(env.JWT_SECRET);
   registerPipeline(app, { db: deps.db, clock: deps.clock, tokens });
-  const otp = createOtpService({
-    db: deps.db,
-    env,
-    otp: deps.otp ?? new DevOtpProvider(app.log),
-    tokens,
-  });
-
   const login = createLoginService({
     db: deps.db,
     tokens,
@@ -156,7 +146,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(notificationRoutes, { prefix: '/v1' });
   await app.register(brokerRoutes, { prefix: '/v1' });
   await app.register(reportRoutes, { prefix: '/v1' });
-  await app.register(authRoutes({ env, otp, tokens }), {
+  await app.register(authRoutes({ env, tokens }), {
     prefix: '/v1/auth',
   });
   await app.register(emailAuthRoutes({ env, login }), { prefix: '/v1/auth' });

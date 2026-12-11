@@ -14,6 +14,7 @@ import { onTenantChange, resetSessionForTests, useSession } from '../src/auth/se
 import { getLastTenant } from '../src/prefs/device';
 // Registers the push goodbye on sign-out and on a business switch (module side effect).
 import '../src/notifications/usePush';
+import { mobileSignIn } from './emailAuth';
 
 const MIN = 60_000;
 const T = SAMPLE_WORLD.tenant.id;
@@ -33,13 +34,7 @@ function spy(inner: Transport): Transport {
 /** The real sign-in: request a code, verify, `signIn` with the answer (a person, no business yet). */
 async function verifyAs(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   const v = verifyResponseSchema.parse(res.body);
   await useSession.getState().signIn(v);
   return v;

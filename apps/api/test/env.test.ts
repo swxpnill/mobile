@@ -5,7 +5,6 @@ const base = {
   DATABASE_URL: 'postgres://tonnage_app:x@127.0.0.1:5432/tonnage',
   MIGRATION_DATABASE_URL: 'postgres://postgres:x@127.0.0.1:5432/tonnage',
   JWT_SECRET: 'a-secret-that-is-at-least-thirty-two-chars',
-  OTP_PROVIDER: 'dev',
   NODE_ENV: 'development',
 };
 
@@ -20,19 +19,8 @@ const prodEmail = {
 };
 
 describe('loadEnv', () => {
-  it('refuses the dev OTP provider in production', () => {
-    expect(() => loadEnv({ ...base, ...prodEmail, NODE_ENV: 'production', OTP_PROVIDER: 'dev' })).toThrow(
-      'Dev OTP provider is not allowed in production',
-    );
-  });
-
   it('refuses a missing NODE_ENV, so a production deploy never falls back to development', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: undefined })).toThrow(/NODE_ENV/);
-  });
-
-  it('allows the dev OTP provider in development and test', () => {
-    expect(loadEnv({ ...base, NODE_ENV: 'development' }).OTP_PROVIDER).toBe('dev');
-    expect(loadEnv({ ...base, NODE_ENV: 'test' }).OTP_PROVIDER).toBe('dev');
   });
 
   it('refuses a short JWT secret', () => {
@@ -48,7 +36,6 @@ describe('loadEnv', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       RATE_LIMIT: 'on',
-      DEV_OTP_CODE: '123456',
       MIN_SUPPORTED_APP_VERSION: '1.0.0',
       LOG_LEVEL: 'info',
     });
@@ -78,9 +65,13 @@ describe('loadEnv: email auth settings', () => {
     expect(env.CODE_SECRET.length).toBeGreaterThanOrEqual(32);
   });
 
-  it('accepts a complete production config', () => {
-    // The phone-OTP dev provider (removed later in this plan) still blocks production boot; only email settings are judged here.
-    expect(() => loadEnv(prod)).not.toThrow(/EMAIL|SMTP|CODE_SECRET/);
+  it('accepts a complete production config (no phone OTP setting left to block it)', () => {
+    expect(loadEnv(prod)).toMatchObject({ NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp' });
+  });
+
+  it('ignores DEV_EMAIL_CODE in production', () => {
+    expect(loadEnv({ ...prod, DEV_EMAIL_CODE: '123456' }).DEV_EMAIL_CODE).toBeUndefined();
+    expect(loadEnv({ ...base, NODE_ENV: 'test', DEV_EMAIL_CODE: '123456' }).DEV_EMAIL_CODE).toBe('123456');
   });
 
   it('production refuses the log provider, a missing EMAIL_FROM, missing provider secrets', () => {

@@ -7,6 +7,7 @@ import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api'
 import { setTransport } from '../src/api/transport';
 import { REFRESH_KEY, resetSessionForTests, useSession } from '../src/auth/session';
 import { NEED_KEY, PIN_KEY, SESSION_PRESENT_KEY } from '../src/auth/unlock/storage';
+import { mobileSignIn } from './emailAuth';
 
 let mock: MockApi;
 let sent: TransportRequest[];
@@ -26,13 +27,7 @@ const store = SecureStore as unknown as { __reset(): void; getItemAsync: jest.Mo
 
 async function signIn(mobile = '9100000012', deviceName?: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId, ...(deviceName ? { deviceName } : {}) },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId, deviceName);
   await enterAfterVerify(res.body);
 }
 

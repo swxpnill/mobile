@@ -108,11 +108,13 @@ describe('migrate', () => {
     });
   });
 
-  it('keeps the sign-in lookup function closed to PUBLIC and open to tonnage_app', async () => {
+  it('keeps the email sign-in lookup function closed to PUBLIC and open to tonnage_app', async () => {
     await withOwner(async (client) => {
+      const fn = 'public.auth_person_by_email(text, boolean)';
       const r = await client.query<{ pub: boolean; app: boolean }>(
-        `select has_function_privilege('public', 'public.auth_lookup_mobile(text)', 'execute') as pub,
-                has_function_privilege('tonnage_app', 'public.auth_lookup_mobile(text)', 'execute') as app`,
+        `select has_function_privilege('public', $1, 'execute') as pub,
+                has_function_privilege('tonnage_app', $1, 'execute') as app`,
+        [fn],
       );
       expect(r.rows).toEqual([{ pub: false, app: true }]);
     });
@@ -248,6 +250,12 @@ async function databaseAt(name: string, lastIdx: number): Promise<{ owner: strin
     await c.query(`drop database if exists ${name} with (force)`);
     await c.query(`create database ${name}`);
   });
+  await migrateThrough(owner, lastIdx);
+  return { owner, app };
+}
+
+/** Applies the drizzle migrations up to and including `lastIdx` (no RLS file), as the owner. */
+async function migrateThrough(owner: string, lastIdx: number): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tonnage-migrations-'));
   try {
     cpSync(MIGRATIONS, dir, { recursive: true });
@@ -265,7 +273,6 @@ async function databaseAt(name: string, lastIdx: number): Promise<{ owner: strin
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  return { owner, app };
 }
 
 describe('migration 0008 (people) on a B4 database', () => {
@@ -313,7 +320,8 @@ describe('migration 0008 (people) on a B4 database', () => {
         [w.tenant.id, rahul.id, phone, later],
       );
 
-      await migrate(db.owner, db.app);
+      // Through 0013: 0014 (TON-65) then removes these phone-era people, which has its own case below.
+      await migrateThrough(db.owner, 13);
 
       const joinedMobiles = new Set(w.users.filter((u) => u.status !== 'invited').map((u) => u.mobile));
       const people = await c.query<{ id: string; mobile: string }>('select id, mobile from people');
@@ -345,6 +353,68 @@ describe('migration 0008 (people) on a B4 database', () => {
     } finally {
       await c.end();
       await withOwner((o) => o.query('drop database if exists tonnage_migrate_0008 with (force)'));
+    }
+  });
+});
+
+describe('migration 0014 (phone OTP removed) on a 0013 database', () => {
+  it('removes email-less people with their phones and tokens, keeps their memberships unlinked and inactive, makes email required', async () => {
+    const db = await databaseAt('tonnage_migrate_0014', 13);
+    const w = SAMPLE_WORLD;
+    const at = new Date('2026-12-01T00:00:00Z');
+    const phoneEra = '019a4b1e-0000-7000-8000-00000000c001';
+    const emailPerson = '019a4b1e-0000-7000-8000-00000000c002';
+    const phoneEraUser = '019a4b1e-0000-7000-8000-00000000c003';
+    const emailUser = '019a4b1e-0000-7000-8000-00000000c004';
+    const phone = '019a4b1e-0000-7000-8000-00000000d014';
+    const c = new pg.Client({ connectionString: db.owner });
+    await c.connect();
+    try {
+      await c.query(`insert into tenants (id, name, settings, created_by_person_id, created_at, updated_at)
+                     values ($1, $2, '{}', $3, $4, $4)`, [w.tenant.id, w.tenant.name, phoneEra, at]);
+      await c.query(
+        `insert into people (id, mobile, email, email_verified_at, mobile_unproven, created_at, updated_at)
+         values ($1, '+919899900011', null, null, false, $3, $3), ($2, '+919899900012', 'kept@acme.example', $3, true, $3, $3)`,
+        [phoneEra, emailPerson, at],
+      );
+      for (const [id, person, mobile] of [[phoneEraUser, phoneEra, '+919899900011'], [emailUser, emailPerson, '+919899900012']]) {
+        await c.query(
+          `insert into users (id, tenant_id, name, mobile, role, invited_at, person_id, joined_at, created_at, updated_at)
+           values ($1, $2, 'U', $3, 'owner', $4, $5, $4, $4, $4)`,
+          [id, w.tenant.id, mobile, at, person],
+        );
+      }
+      await c.query(`insert into person_devices (id, person_id, created_at, last_seen_at) values ($1, $2, $3, $3)`, [phone, phoneEra, at]);
+      await c.query(
+        `insert into refresh_tokens (id, person_id, device_id, token_hash, expires_at, created_at, updated_at)
+         values (gen_random_uuid(), $1, $2, 'h14', $3, $3, $3)`,
+        [phoneEra, phone, new Date('2027-01-01T00:00:00Z')],
+      );
+
+      await migrateThrough(db.owner, 14);
+
+      expect((await c.query('select id from people')).rows).toEqual([{ id: emailPerson }]);
+      expect((await c.query('select * from person_devices')).rows).toEqual([]);
+      expect((await c.query('select * from refresh_tokens')).rows).toEqual([]);
+      const users = await c.query<{ id: string; person_id: string | null; active: boolean }>(
+        'select id, person_id, active from users order by id',
+      );
+      expect(users.rows).toEqual([
+        { id: phoneEraUser, person_id: null, active: false },
+        { id: emailUser, person_id: emailPerson, active: true },
+      ]);
+      expect((await c.query('select created_by_person_id from tenants')).rows).toEqual([{ created_by_person_id: null }]);
+      await expect(
+        c.query(`insert into people (id, mobile, created_at, updated_at) values (gen_random_uuid(), '+919899900013', $1, $1)`, [at]),
+      ).rejects.toMatchObject({ code: '23502' });
+      const cols = await c.query(`select 1 from information_schema.columns where table_name = 'people' and column_name = 'mobile_unproven'`);
+      expect(cols.rows).toEqual([]);
+      expect((await c.query(`select to_regclass('public.otp_challenges') as a, to_regclass('public.otp_sends') as b`)).rows).toEqual([
+        { a: null, b: null },
+      ]);
+    } finally {
+      await c.end();
+      await withOwner((o) => o.query('drop database if exists tonnage_migrate_0014 with (force)'));
     }
   });
 });

@@ -13,6 +13,7 @@ import { ApiError, api, apiWithDate, needsForceUpdate } from '../src/api/client'
 import { useNetStatus } from '../src/api/netStatus';
 import { createHttpTransport, setTransport } from '../src/api/transport';
 import { REFRESH_KEY, DEVICE_KEY, resetSessionForTests, useSession } from '../src/auth/session';
+import { mobileSignIn } from './emailAuth';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -31,18 +32,7 @@ function spy(inner: Transport): Transport {
 
 async function signIn(mobile = '9100000012') {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/request-code',
-    headers: {},
-    body: { mobile },
-  });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 

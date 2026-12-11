@@ -1,4 +1,4 @@
-import { renameSampleWorld } from '@tonnage/shared';
+import { DEV_PASSWORD, renameSampleWorld } from '@tonnage/shared';
 import { describe, expect, it } from 'vitest';
 import { createFakeClock } from './clock.ts';
 import { createMockApi } from './index.ts';
@@ -9,17 +9,19 @@ const RENAMED = renameSampleWorld({
   'Acme Group': 'Test Group',
   'Rahul Mehta': 'Tara Owner',
   '+919100000012': '+919999900012',
+  'rahul.mehta@acme.example': 'tara.owner@test.example',
   ALP: 'TST',
 });
 
 type Api = Awaited<ReturnType<typeof createMockApi>>;
 
-async function signIn(api: Api, mobile: string) {
-  const post = (path: string, body: unknown) => api.transport.request({ method: 'POST', path, headers: {}, body });
-  expect((await post('/v1/auth/request-code', { mobile })).status).toBe(200);
-  const v = await post('/v1/auth/verify', { mobile, code: '123456', deviceId: DEVICE });
-  expect(v.status).toBe(200);
-  return v.body as { session: { tenants: { tenantName: string }[] } };
+function login(api: Api, email: string) {
+  return api.transport.request({
+    method: 'POST',
+    path: '/v1/auth/login',
+    headers: {},
+    body: { email, password: DEV_PASSWORD, deviceId: DEVICE },
+  });
 }
 
 describe('createMockApi({ fixtures }) (the app with local dev data)', () => {
@@ -28,13 +30,17 @@ describe('createMockApi({ fixtures }) (the app with local dev data)', () => {
     const names = (await api.controls.listUsers()).map((u) => u.name);
     expect(names).toContain('Tara Owner');
     expect(names).not.toContain('Rahul Mehta');
-    const body = await signIn(api, '9999900012');
+    const v = await login(api, 'tara.owner@test.example');
+    expect(v.status).toBe(200);
+    const body = v.body as { session: { person: { mobile: string }; tenants: { tenantName: string }[] } };
     expect(body.session.tenants.map((t) => t.tenantName)).toEqual(['Test Group']);
+    expect(body.session.person.mobile).toBe('+919999900012');
   });
 
-  it('the replaced sample numbers belong to nobody', async () => {
+  it('the replaced sample emails belong to nobody', async () => {
     const api = await createMockApi({ clock: createFakeClock(START), fixtures: RENAMED, seedOrders: true });
-    expect((await signIn(api, '9100000012')).session.tenants).toEqual([]);
+    const old = await login(api, 'rahul.mehta@acme.example');
+    expect([old.status, (old.body as { code: string }).code]).toEqual([401, 'INVALID_CREDENTIALS']);
   });
 
   it('reset goes back to the renamed world', async () => {

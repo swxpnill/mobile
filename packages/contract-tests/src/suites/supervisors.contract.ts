@@ -27,7 +27,7 @@ export function register(factory: TargetFactory): void {
         await call(t, 'POST', '/v1/users', {
           token: owner,
           idempotencyKey: newKey(),
-          body: { name: 'Naveen Nair', mobile: '9100000050', role: 'supervisor', plantIds: [PLANT.birchwood] },
+          body: { name: 'Naveen Nair', email: 'naveen.nair@acme.example', mobile: '9100000050', role: 'supervisor', plantIds: [PLANT.birchwood] },
         }),
         userSchema,
         201,

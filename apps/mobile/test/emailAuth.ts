@@ -1,4 +1,4 @@
-import { DEV_PASSWORD, SAMPLE_WORLD, type VerifyResponse, verifyResponseSchema } from '@tonnage/shared';
+import { DEV_PASSWORD, SAMPLE_WORLD, type VerifyResponse, normalizeIndianMobile, verifyResponseSchema } from '@tonnage/shared';
 import type { MockApi } from '@tonnage/mock-api';
 import { useSession } from '../src/auth/session';
 
@@ -54,4 +54,42 @@ export async function ownerInvites(
     body: { ...invitee, role: 'supervisor', plantIds: [SAMPLE_WORLD.ids.plants.birchwood] },
   });
   expect({ status: res.status, body: res.body }).toMatchObject({ status: 201 });
+}
+
+/**
+ * Signs in on a phone the account that goes with `mobile` (TON-65: email is the only sign-in): a
+ * sample person logs in with the dev password; the invited sample person (Dinesh) or a number no
+ * one has creates an account first (register + code) and later logs in with `TEST_PASSWORD`.
+ * Answers like the transport, so tests that read `.body` keep working.
+ */
+export async function mobileSignIn(
+  mock: MockApi,
+  mobile: string,
+  deviceId?: string,
+  deviceName?: string,
+): Promise<{ status: number; headers: Record<string, string>; body: VerifyResponse }> {
+  const device = deviceId ?? (await useSession.getState().ensureDeviceId());
+  const named = deviceName ? { deviceName } : {};
+  const normalized = normalizeIndianMobile(mobile);
+  if (!normalized) throw new Error(`mobileSignIn: not a mobile ${mobile}`);
+  const sample = SAMPLE_WORLD.users.find((u) => u.mobile === normalized);
+  const email = sample?.email ?? `p${normalized.slice(-10)}@example.test`;
+  const answer = (body: unknown) => ({ status: 200, headers: {}, body: verifyResponseSchema.parse(body) });
+  if (sample && sample.status !== 'invited') {
+    const res = await call(mock, { method: 'POST', path: '/v1/auth/login', body: { email, password: DEV_PASSWORD, deviceId: device, ...named } });
+    expect(res.status).toBe(200);
+    return answer(res.body);
+  }
+  const back = await call(mock, { method: 'POST', path: '/v1/auth/login', body: { email, password: TEST_PASSWORD, deviceId: device, ...named } });
+  if (back.status === 200) return answer(back.body);
+  const name = sample?.name ?? 'New Person';
+  const reg = await call(mock, {
+    method: 'POST',
+    path: '/v1/auth/register',
+    body: { name, email, mobile: normalized, password: TEST_PASSWORD, deviceId: device },
+  });
+  expect(reg.status).toBe(201);
+  const res = await call(mock, { method: 'POST', path: '/v1/auth/verify-email', body: { email, code: '123456', deviceId: device, ...named } });
+  expect(res.status).toBe(200);
+  return answer(res.body);
 }

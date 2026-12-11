@@ -99,6 +99,13 @@
       "when": 1796800801147,
       "tag": "0013_email_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796966745468,
+      "tag": "0014_drop_phone_otp",
+      "breakpoints": true
     }
   ]
 }

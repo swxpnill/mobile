@@ -49,19 +49,16 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
       handler: async ({ tx, user, body, now }) => {
         const plantIds = await checkPlants(tx, user.tenantId, body.role, body.plantIds);
         const at = new Date(now);
-        // TON-65 (the mock's rule): with an email, the business already holds that person when a row has
-        // the email or a member's account does; without one (phone-era, removed in Task 14) the mobile
-        // decides. Neither is unique in the database for every case (memberships may share a mobile, a
-        // member's account email lives on the person), so two invites of one address are ordered here:
-        // the second waits, then finds the first.
-        const lockKey = body.email ? `invite-email:${user.tenantId}:${body.email}` : `invite:${user.tenantId}:${body.mobile}`;
+        // TON-65 (the mock's rule): the business already holds that person when a row has the email or
+        // a member's account does. That is not one unique key (a member's account email lives on the
+        // person), so two invites of one address are ordered here: the second waits, then finds the
+        // first. The mobile is a contact number: two people may share one.
+        const lockKey = `invite-email:${user.tenantId}:${body.email}`;
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
-        const sameAddress = body.email
-          ? or(
-              sql`lower(${users.email}) = ${body.email}`,
-              sql`${users.personId} is not null and exists (select 1 from auth_person(${users.personId}, false) p where lower(p.email) = ${body.email})`,
-            )
-          : eq(users.mobile, body.mobile);
+        const sameAddress = or(
+          sql`lower(${users.email}) = ${body.email}`,
+          sql`${users.personId} is not null and exists (select 1 from auth_person(${users.personId}, false) p where lower(p.email) = ${body.email})`,
+        );
         const [existing] = await tx
           .select()
           .from(users)
@@ -73,14 +70,14 @@ export function userRoutes({ tokens }: { tokens: Tokens }): FastifyPluginAsync {
           // A declined or expired invitation is sent again; anything else is a person already here.
           const status = userStatus(existing, now);
           if (status !== 'declined' && status !== 'expired') {
-            throw new AppError(409, body.email ? 'EMAIL_EXISTS' : 'MOBILE_EXISTS');
+            throw new AppError(409, 'EMAIL_EXISTS');
           }
           const [again] = await tx
             .update(users)
             .set({
               name: body.name,
               mobile: body.mobile,
-              email: body.email ?? existing.email,
+              email: body.email,
               role: body.role,
               invitedAt: at,
               declinedAt: null,

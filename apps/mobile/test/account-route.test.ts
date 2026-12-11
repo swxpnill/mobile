@@ -1,7 +1,7 @@
 import type { Session } from '@tonnage/shared';
 import { nextAccountRoute } from '../src/nav/accountRoute';
 
-const person = { id: '019a4c00-0000-7000-8000-0000000000c1', mobile: '+919100000012', name: 'Rahul Mehta' };
+const person = { id: '019a4c00-0000-7000-8000-0000000000c1', mobile: '+919100000012', email: 'rahul.mehta@acme.example', name: 'Rahul Mehta' };
 const membership = (tenantId: string, tenantName: string) => ({
   tenantId,
   tenantName,

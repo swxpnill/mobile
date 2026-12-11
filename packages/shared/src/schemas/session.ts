@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { displayNameSchema, idSchema, normalizedMobileSchema, roleSchema } from './common.ts';
 import { tokenPairSchema } from './auth.ts';
 
-/** A person: one per mobile number, across every business. `name` is null until they give one. */
+/** A person: one per email, across every business. `mobile` is a contact number, never identity. */
 export const personSchema = z.object({
   id: idSchema,
   mobile: normalizedMobileSchema,
-  /** The sign-in email; null or absent until a later task makes it required. */
-  email: z.email().nullable().optional(),
+  /** The sign-in email (verified). */
+  email: z.email(),
   name: displayNameSchema.nullable(),
 });
 export type Person = z.infer<typeof personSchema>;

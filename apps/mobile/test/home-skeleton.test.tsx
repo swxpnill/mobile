@@ -35,8 +35,11 @@ describe('Home placeholders', () => {
 
   it('pulses gently, and not at all with Remove animations on', async () => {
     const loop = jest.spyOn(Animated, 'loop');
-    await wrap(ctx.client, <HomeScreen />);
+    const first = await wrap(ctx.client, <HomeScreen />);
     await waitFor(() => expect(loop).toHaveBeenCalled());
+    // The first Home goes before the second is drawn: still loading on a busy machine, it could
+    // start a pulse of its own inside the window this case watches.
+    await first.unmount();
     loop.mockClear();
     ctx.client.clear();
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
