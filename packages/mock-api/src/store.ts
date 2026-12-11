@@ -119,6 +119,8 @@ export interface PersonRec {
   /** A profile field for Call and WhatsApp; not unique, never used to sign in. */
   mobile: string;
   name: string | null;
+  /** Job title shown on the profile; person-level, free text, null when unset. */
+  designation: string | null;
   /** Normalised sign-in email, unique. */
   email: string;
   emailVerifiedAt: string | null;
@@ -626,6 +628,7 @@ export function ensurePerson(
     id: v7(),
     mobile: account.mobile,
     name: account.name,
+    designation: null,
     email: account.email,
     emailVerifiedAt: now,
     passwordHash: account.passwordHash,

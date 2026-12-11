@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TENANT_SETTINGS,
   DEV_PASSWORD,
@@ -15,7 +15,7 @@ import {
   type VerifyResponse,
 } from '@tonnage/shared';
 import { createFakeClock } from './clock.ts';
-import { createMockApi, type MockApi } from './index.ts';
+import { createMockApi, createMemoryStorage, type MockApi } from './index.ts';
 
 const { ids } = SAMPLE_WORLD;
 const DEV = '019a4c00-00ff-7000-8000-000000000001';
@@ -430,6 +430,30 @@ describe('me, meta, settings, redaction', () => {
     expect((await call('GET', '/v1/me', { token: again })).body.preferences).toEqual({
       unitBasis: 'kg',
     });
+  });
+
+  it('PATCH /v1/me writes profile_updated activity naming only the fields sent', async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = createMemoryStorage();
+      const own = await createMockApi({ storage, clock: createFakeClock(Date.UTC(2026, 10, 3, 4, 30)) });
+      const pair = await own.controls.signInAs(ids.users.rahul, DEV);
+      const res = await own.transport.request({
+        method: 'PATCH',
+        path: '/v1/me',
+        headers: { authorization: `Bearer ${pair.accessToken}` },
+        body: { name: 'Rahul M.', mobile: '9826100012' },
+      });
+      expect(res.status).toBe(200);
+      await vi.advanceTimersByTimeAsync(250);
+      const snapshot = JSON.parse((await storage.getItem('tonnage.mockState')) ?? '{}') as {
+        activity: { action: string; entityId: string; meta?: { fields: string[] } }[];
+      };
+      const entry = snapshot.activity.find((x) => x.action === 'user.profile_updated');
+      expect(entry).toMatchObject({ entityId: ids.users.rahul, meta: { fields: ['mobile', 'name'] } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('meta', async () => {
