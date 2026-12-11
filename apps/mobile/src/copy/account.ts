@@ -111,6 +111,21 @@ export const ACCOUNT_COPY = {
     allUnits: 'all units',
   },
   switchRow: 'Switch business',
+  /** Your account on Security and the supervisor's Profile (TON-65): email, mobile, password. */
+  account: {
+    section: 'Account',
+    email: 'Email',
+    emailHint: 'You sign in with it.',
+    mobile: 'Mobile number',
+    change: 'Change',
+    changeMobile: 'Change mobile number',
+    mobileTitle: 'Your mobile number',
+    mobileHint: 'Your team calls and WhatsApps you on it. You sign in with your email.',
+    save: 'Save',
+    mobileSaved: 'Mobile number saved',
+    invalidMobile: 'Enter a 10-digit mobile number',
+    changePassword: 'Change password',
+  },
 } as const;
 
 /** What a role can do, on an invitation card (plan copy). */

@@ -41,6 +41,7 @@ export const unlockCopy = {
     reversePayment: "Confirm it's you to reverse this payment",
     deactivate: (first: string) => `Confirm it's you to deactivate ${first}`,
     signOutPhone: "Confirm it's you to sign out that phone",
+    changePassword: "Confirm it's you to change your password",
     notConfirmed: 'Not confirmed. Nothing was changed.',
   },
   security: {

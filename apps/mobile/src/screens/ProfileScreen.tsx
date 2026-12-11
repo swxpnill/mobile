@@ -11,13 +11,14 @@ import { messageFor } from './messages';
 import { ProfileCard } from './ProfileCard';
 import { SignOutRow } from './SignOutRow';
 import { SwitchBusinessRow } from './account/SwitchBusinessRow';
+import { AccountGroup } from './security/AccountGroup';
 
 export const UNIT_OPTIONS = [
   { value: 'mt', label: 'MT / ₹ per MT' },
   { value: 'kg', label: 'kg / ₹ per kg' },
 ] as const;
 
-/** Supervisor's Profile tab: who and where, units, appearance, sign out. */
+/** Supervisor's Profile tab: who and where, the account (email, mobile, password), units, appearance, sign out. */
 export function ProfileScreen() {
   const router = useRouter();
   const { basis, setBasis } = useUnitBasis();
@@ -28,6 +29,7 @@ export function ProfileScreen() {
   return (
     <Screen title="Profile" edges={['top']}>
       <ProfileCard />
+      <AccountGroup />
 
       <SectionLabel>Units</SectionLabel>
       <SegmentedControl

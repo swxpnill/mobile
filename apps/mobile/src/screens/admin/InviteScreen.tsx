@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { formatMobile, type User } from '@tonnage/shared';
+import type { User } from '@tonnage/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Controller, type Resolver, useForm } from 'react-hook-form';
@@ -25,6 +25,7 @@ import { AccessFields, BackHeader, firstTryNote, FormMessage } from './parts';
 function sameInvite(u: User, v: InviteFormValues): boolean {
   return (
     u.name === v.name &&
+    (u.email ?? null) === v.email &&
     u.mobile === v.mobile &&
     u.role === v.role &&
     u.plantIds.length === v.plantIds.length &&
@@ -32,9 +33,12 @@ function sameInvite(u: User, v: InviteFormValues): boolean {
   );
 }
 
-const EMPTY: InviteFormInput = { name: '', mobile: '', role: undefined, plantIds: [] };
+const EMPTY: InviteFormInput = { name: '', email: '', mobile: '', role: undefined, plantIds: [] };
 
-/** Canvas "Invite user": name, mobile, role, plant access, live permission preview. */
+/**
+ * Canvas "Invite user": name, email (they sign in with it, TON-65), mobile (contact only), role,
+ * plant access, live permission preview.
+ */
 /** `guide`: the setup step in `?guide=` (TON-62 PR 3b); `team` puts the guide over this form. */
 export function InviteScreen({ guide }: { guide?: string } = {}) {
   const router = useRouter();
@@ -71,25 +75,28 @@ export function InviteScreen({ guide }: { guide?: string } = {}) {
       if (currentIdentity() !== identity) return; // signed out meanwhile: not this person's screen
       if (!sameInvite(u, v)) {
         // An earlier try whose answer was lost had already created someone: the key replayed it.
-        showToast(firstTryNote(`${u.name}, ${formatMobile(u.mobile)}`));
+        showToast(firstTryNote(`${u.name}, ${u.email ?? v.email}`));
         router.replace(`/users/${u.id}`);
         return;
       }
       await guided.saved(() => {
-        showToast(`${u.name} can now sign in with ${formatMobile(u.mobile)}`);
+        showToast(`${u.name} can join after signing in with ${u.email ?? v.email}`);
         router.back();
       });
     } catch (e) {
       submitKey.settle(e);
       if (currentIdentity() !== identity) return;
-      if (e instanceof ApiError && e.code === 'MOBILE_EXISTS') {
+      if (e instanceof ApiError && e.code === 'EMAIL_EXISTS') {
+        setError('email', { message: MSG.emailExists }, { shouldFocus: true });
+        guided.fieldErrors(['email']);
+      } else if (e instanceof ApiError && e.code === 'MOBILE_EXISTS') {
         setError('mobile', { message: MSG.mobileExists }, { shouldFocus: true });
         guided.fieldErrors(['mobile']);
       } else if (e instanceof ApiError && e.code === 'PLANT_RULE') {
         setError('plantIds', { message: MSG.plantRule });
         guided.fieldErrors(['plantIds']);
       } else {
-        const fields = fieldErrorsFrom(e, ['name', 'mobile', 'role', 'plantIds'] as const);
+        const fields = fieldErrorsFrom(e, ['name', 'email', 'mobile', 'role', 'plantIds'] as const);
         const entries = Object.entries(fields) as [keyof InviteFormInput, string][];
         if (entries.length > 0) entries.forEach(([f, m]) => setError(f, { message: m }));
         else setFormError(messageFor(e));
@@ -140,6 +147,31 @@ export function InviteScreen({ guide }: { guide?: string } = {}) {
           )}
         />
       </TourTarget>
+      <TourTarget id="invite.email">
+        <Controller
+          control={control}
+          name="email"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Email"
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={fieldState.error?.message}
+              hint="They create their Tonnage account with this email, then see your invite."
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="next"
+              maxLength={254}
+              placeholder="name@company.com"
+            />
+          )}
+        />
+      </TourTarget>
       <TourTarget id="invite.mobile">
         <Controller
           control={control}
@@ -153,7 +185,7 @@ export function InviteScreen({ guide }: { guide?: string } = {}) {
               onBlur={field.onBlur}
               ref={field.ref}
               error={fieldState.error?.message}
-              hint="They sign in with a one-time code sent to this number."
+              hint="For calls and WhatsApp. They don’t sign in with it."
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"

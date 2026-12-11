@@ -11,6 +11,7 @@ export const MSG = {
   generic: 'Something went wrong. Try again.',
   stale: 'Someone else changed this. Showing the latest.',
   mobileExists: 'This number already has an account',
+  emailExists: 'Someone in your business already uses this email',
   lastOwner: "You can't remove the last owner.",
   forbidden: "You don't have access to this.",
   notFound: 'This was removed or is no longer available.',
@@ -42,6 +43,8 @@ export function messageFor(e: unknown): string {
         return MSG.stale;
       case 'MOBILE_EXISTS':
         return MSG.mobileExists;
+      case 'EMAIL_EXISTS':
+        return MSG.emailExists;
       case 'LAST_OWNER':
         return MSG.lastOwner;
       case 'FORBIDDEN':

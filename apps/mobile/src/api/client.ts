@@ -133,7 +133,10 @@ export async function apiWithDate<T = unknown>(
   let res = await send();
   // Signed out or switched person while this was out: never resend it as someone else.
   const samePerson = useSession.getState().identity === identity;
-  if (res.status === 401 && auth && !token && samePerson && useSession.getState().refreshToken) {
+  // A wrong password on a signed-in route (change password) is a 401 too, but the token is fine:
+  // refreshing and resending would only count a second failure toward the lock.
+  const badPassword = (res.body as { code?: unknown } | null)?.code === 'INVALID_CREDENTIALS';
+  if (res.status === 401 && !badPassword && auth && !token && samePerson && useSession.getState().refreshToken) {
     const current = useSession.getState().accessToken;
     if (current && current !== sentWith) {
       // Another request already refreshed while this one was out: just retry with the new token.

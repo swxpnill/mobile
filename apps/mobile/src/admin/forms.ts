@@ -2,6 +2,7 @@ import {
   type Company,
   type CreateCompanyBody,
   describeRole,
+  emailInputSchema,
   gstinSchema,
   normalizeIndianMobile,
   type Plant,
@@ -136,6 +137,18 @@ const roleField = z.enum(ROLES, { error: 'Choose a role' });
 export const inviteFormSchema = z
   .object({
     name: required('Enter their full name'),
+    email: z.string().transform((value, ctx) => {
+      if (value.trim() === '') {
+        ctx.issues.push({ code: 'custom', message: 'Enter their email', input: value });
+        return z.NEVER;
+      }
+      const parsed = emailInputSchema.safeParse(value);
+      if (!parsed.success) {
+        ctx.issues.push({ code: 'custom', message: 'Enter a valid email address', input: value });
+        return z.NEVER;
+      }
+      return parsed.data;
+    }),
     mobile: z.string().transform((value, ctx) => {
       const n = normalizeIndianMobile(value);
       if (n === null) {
@@ -162,6 +175,7 @@ export const inviteFormSchema = z
   });
 export type InviteFormInput = {
   name: string;
+  email: string;
   mobile: string;
   role: Role | undefined;
   plantIds: string[];

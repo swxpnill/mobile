@@ -141,7 +141,9 @@ export function UserDetailScreen({ id }: { id: string }) {
         <Avatar name={user.name} tone={user.active ? ROLE_TONE[user.role] : 'nu'} size={48} />
         <View style={styles.fill}>
           <Text weight="medium">{ROLE_LABEL[user.role]}</Text>
-          <Text variant="caption">{formatMobile(user.mobile)}</Text>
+          <Text variant="caption">
+            {user.email ? `${user.email} · ${formatMobile(user.mobile)}` : formatMobile(user.mobile)}
+          </Text>
         </View>
         <Badge kind={status === 'Active' ? 'ok' : status === 'Invited' ? 'wn' : 'nu'} dot>
           {status}

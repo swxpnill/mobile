@@ -58,7 +58,8 @@ export function UsersScreen() {
 
   const row = (u: User) => {
     const scope = userScopeLine(u, companies, plants);
-    const line = `${scope} · ${NBSP_MOBILE(u.mobile)}`;
+    // The sign-in email names them (TON-65); an invitation from before email sign-in has only a mobile.
+    const line = `${scope} · ${u.email ?? NBSP_MOBILE(u.mobile)}`;
     const pending = USER_STATUS[u.status];
     return (
       <Row

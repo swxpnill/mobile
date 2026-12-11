@@ -119,6 +119,19 @@ export const AUTH_COPY = {
         ? 'Password changed.'
         : `Password changed. Signed out on ${plural(signedOut, 'other phone', 'other phones')}.`,
   },
+  /** Settings → Security → Change password (signed in; asked after Confirm it's you). */
+  change: {
+    title: 'Change password',
+    lead: 'Enter your current password, then choose a new one.',
+    current: 'Current password',
+    wrongCurrent: 'That’s not your current password.',
+    password: 'New password',
+    confirm: 'Confirm new password',
+    match: 'Passwords match',
+    noMatch: 'Passwords don’t match',
+    warning: 'For safety, you’ll be signed out on your other phones. This phone stays signed in.',
+    submit: 'Save new password',
+  },
   google: 'Continue with Google',
   terms: 'By continuing you agree to the Terms and Privacy Policy.',
   password: {

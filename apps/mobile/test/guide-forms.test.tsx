@@ -189,6 +189,7 @@ describe('team guide', () => {
     await guideWrap(ctx, <InviteScreen guide="team" />);
     expect(await screen.findByText('Setup guide · 6 of 7 · Invite your team')).toBeOnTheScreen();
     await fireEvent.changeText(field('Full name'), 'Dinesh Nair');
+    await fireEvent.changeText(field('Email'), 'dinesh.nair@example.com');
     await fireEvent.changeText(field('Mobile number'), '98260 12345');
     await fireEvent.press(screen.getByRole('radio', { name: /^Loading supervisor/ }));
     await fireEvent.press(await screen.findByRole('radio', { name: /Siltara/ }));
@@ -207,11 +208,24 @@ describe('team guide', () => {
     expect(await screen.findByText('Team skipped. Next: First order.')).toBeOnTheScreen();
   });
 
+  it('a missing email reopens the email card', async () => {
+    await doneBefore('team');
+    await guideWrap(ctx, <InviteScreen guide="team" />);
+    await screen.findByText('Setup guide · 6 of 7 · Invite your team');
+    await fireEvent.changeText(field('Full name'), 'Dinesh Nair');
+    await fireEvent.changeText(field('Mobile number'), '98260 12345');
+    await nextToLast('team');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send invite & continue' }));
+    await waitFor(() => expect(coachTitle()).toBe('Their email'));
+    expect(GUIDES.team.fieldTargets.email).toBe('invite.email');
+  });
+
   it('a missing mobile reopens the mobile card', async () => {
     await doneBefore('team');
     await guideWrap(ctx, <InviteScreen guide="team" />);
     await screen.findByText('Setup guide · 6 of 7 · Invite your team');
     await fireEvent.changeText(field('Full name'), 'Dinesh Nair');
+    await fireEvent.changeText(field('Email'), 'dinesh.nair@example.com');
     await nextToLast('team');
     await fireEvent.press(screen.getByRole('button', { name: 'Send invite & continue' }));
     await waitFor(() => expect(coachTitle()).toBe(GUIDES.team.cards.find((x) => x.target === 'invite.mobile')!.title));
