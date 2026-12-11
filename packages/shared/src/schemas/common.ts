@@ -9,6 +9,12 @@ export const roleSchema = z.enum(ROLES);
 export const nameSchema = z.string().trim().min(1).max(120);
 /** "Your name" and "Business group name": 2–60 characters after trimming. */
 export const displayNameSchema = z.string().trim().min(2).max(60);
+/** A job title, at most 60 characters; an empty one clears it (null). */
+export const designationSchema = z
+  .string()
+  .trim()
+  .max(60)
+  .transform((v): string | null => (v === '' ? null : v));
 
 const UNIT_BASES = ['mt', 'kg'] as const satisfies readonly UnitBasis[];
 export const unitBasisSchema = z.enum(UNIT_BASES);

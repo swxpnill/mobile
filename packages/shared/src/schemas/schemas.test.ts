@@ -14,6 +14,7 @@ import {
   tokenPairSchema,
   updateCompanyBodySchema,
   updatePlantBodySchema,
+  updateMeBodySchema,
   updatePreferencesBodySchema,
   updateUserBodySchema,
   userSchema,
@@ -80,6 +81,9 @@ describe('me schemas', () => {
     id,
     name: 'Alpha',
     mobile: '+919826012345',
+    email: 'alpha@acme.example',
+    designation: null,
+    joinedAt: null,
     role: 'owner',
     plantIds: [],
     preferences: { unitBasis: 'mt' },
@@ -90,9 +94,38 @@ describe('me schemas', () => {
     expect(meSchema.safeParse({ ...me, role: 'admin' }).success).toBe(false);
     expect(meSchema.safeParse({ ...me, mobile: '9826012345' }).success).toBe(false);
   });
+  it('me needs an email and holds designation and joinedAt', () => {
+    const noEmail: Record<string, unknown> = { ...me };
+    delete noEmail.email;
+    expect(meSchema.safeParse(noEmail).success).toBe(false);
+    expect(meSchema.safeParse({ ...me, designation: 'Director', joinedAt: '2026-11-04T10:00:00.000Z' }).success).toBe(true);
+  });
   it('update preferences', () => {
     expect(updatePreferencesBodySchema.safeParse({ unitBasis: 'kg' }).success).toBe(true);
     expect(updatePreferencesBodySchema.safeParse({ unitBasis: 'ton' }).success).toBe(false);
+  });
+});
+
+describe('updateMeBodySchema', () => {
+  it('trims the name and holds it to 2-60 characters', () => {
+    expect(updateMeBodySchema.parse({ name: '  Rahul Mehta  ' })).toEqual({ name: 'Rahul Mehta' });
+    expect(updateMeBodySchema.safeParse({ name: 'R' }).success).toBe(false);
+    expect(updateMeBodySchema.safeParse({ name: '   ' }).success).toBe(false);
+  });
+  it('normalises the mobile', () => {
+    expect(updateMeBodySchema.parse({ mobile: '098261 00012' })).toEqual({ mobile: '+919826100012' });
+    expect(updateMeBodySchema.safeParse({ mobile: '12345' }).success).toBe(false);
+  });
+  it('designation: empty clears, trims, at most 60', () => {
+    expect(updateMeBodySchema.parse({ designation: '' })).toEqual({ designation: null });
+    expect(updateMeBodySchema.parse({ designation: '  Director ' })).toEqual({ designation: 'Director' });
+    expect(updateMeBodySchema.safeParse({ designation: 'x'.repeat(61) }).success).toBe(false);
+    expect(updateMeBodySchema.safeParse({ designation: 'x'.repeat(60) }).success).toBe(true);
+  });
+  it('needs at least one key and refuses others', () => {
+    expect(updateMeBodySchema.safeParse({}).success).toBe(false);
+    expect(updateMeBodySchema.safeParse({ email: 'x@y.example' }).success).toBe(false);
+    expect(updateMeBodySchema.safeParse({ name: 'Rahul', email: 'x@y.example' }).success).toBe(false);
   });
 });
 
