@@ -74,7 +74,7 @@ export type PinCheck = 'ok' | { wrong: number } | 'wiped';
 
 /**
  * Checks a PIN. A wrong one counts (the count survives restarts); the fifth in a row signs this
- * phone out and deletes the PIN, so only an OTP gets back in.
+ * phone out and deletes the PIN, so only signing in again gets back in.
  */
 export async function checkPin(pin: string): Promise<PinCheck> {
   const rec = await readRecord();

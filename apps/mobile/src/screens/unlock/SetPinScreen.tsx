@@ -9,7 +9,7 @@ import { PinPad } from './PinPad';
 
 /**
  * Canvas 56 (TON-62 PR 2): a plant role whose phone has no screen lock sets a 4-digit Tonnage PIN,
- * right after the OTP (or from Security → Change PIN). Weak PINs are refused with the reason.
+ * right after signing in (or from Security → Change PIN). Weak PINs are refused with the reason.
  */
 export function SetPinScreen({
   mobile,

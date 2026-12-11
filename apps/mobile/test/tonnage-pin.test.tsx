@@ -129,13 +129,16 @@ describe('PIN screens', () => {
     expect(await checkPin('2580')).toBe('ok');
   });
 
-  it('forgot PIN signs out to OTP and keeps nothing', async () => {
+  it('forgot PIN signs out to email sign-in and keeps nothing', async () => {
     await SecureStore.setItemAsync(NEED_KEY, 'phone_or_pin');
     await lockedWithPin();
     await SecureStore.setItemAsync(NEED_KEY, 'phone_or_pin');
     await wrap(<LockScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Forgot PIN?' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with a code' }));
+    expect(
+      screen.getByText('Sign in again with your email and password, then set a new PIN. Your businesses stay as they are.'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with password' }));
     await waitFor(() => expect(useSession.getState().status).toBe('signedOut'));
     expect(await hasPin()).toBe(false);
   });

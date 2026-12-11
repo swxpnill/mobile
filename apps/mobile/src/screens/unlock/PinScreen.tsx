@@ -55,7 +55,7 @@ export function PinScreen({ greeting }: { greeting: string }) {
           <View style={styles.actions}>
             <Button
               onPress={async () => {
-                // The OTP is the proof of identity; a new PIN is set right after it.
+                // Signing in again is the proof of identity; a new PIN is set right after it.
                 await deletePin();
                 await useSession.getState().signOut();
               }}

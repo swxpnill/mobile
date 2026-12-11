@@ -1,4 +1,4 @@
-import { createTenantResponseSchema, displayNameSchema } from '@tonnage/shared';
+import { createTenantResponseSchema, displayNameSchema, formatMobile } from '@tonnage/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -8,14 +8,17 @@ import { SESSION_KEY, useSessionInfo } from '../../api/hooks/session';
 import { useSession } from '../../auth/session';
 import { ACCOUNT_COPY } from '../../copy/account';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Button, Header, Screen, Text, TextField } from '../../ui';
+import { Avatar, Button, Header, Screen, Text, TextField } from '../../ui';
 import { messageFor } from '../messages';
 import { BusinessLogo } from './BusinessRow';
 import { landIn } from './enter';
 
 const C = ACCOUNT_COPY.create;
 
-/** Canvas 49: two names and the person owns a new business (default settings, nothing else). */
+/**
+ * Canvas 49: the account card and the business group's name, and the person owns a new business
+ * (default settings, nothing else). "Your name" is asked only of an account without one.
+ */
 export function CreateBusinessScreen() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -27,7 +30,9 @@ export function CreateBusinessScreen() {
   const [error, setError] = useState<string | undefined>();
   const [touched, setTouched] = useState({ person: false, tenant: false });
 
-  const person = personName ?? info.data?.person.name ?? '';
+  const account = info.data?.person;
+  const askName = !!account && !displayNameSchema.safeParse(account.name ?? '').success;
+  const person = personName ?? account?.name ?? '';
   const personOk = displayNameSchema.safeParse(person).success;
   const tenantOk = displayNameSchema.safeParse(tenantName).success;
   const shownName = tenantName.trim();
@@ -58,9 +63,12 @@ export function CreateBusinessScreen() {
       header={<Header onBack={() => (router.canGoBack() ? router.back() : router.replace('/new-here'))} />}
       footer={
         <View style={styles.footer}>
-          <Button onPress={() => void create()} disabled={!personOk || !tenantOk} loading={busy}>
+          <Button onPress={() => void create()} disabled={!account || !personOk || !tenantOk} loading={busy}>
             {C.button}
           </Button>
+          <Text variant="caption" style={styles.note}>
+            {C.note}
+          </Text>
         </View>
       }
     >
@@ -70,16 +78,31 @@ export function CreateBusinessScreen() {
         </Text>
         <Text color="tx2">{C.lead}</Text>
       </View>
-      <TextField
-        label={C.yourName}
-        value={person}
-        onChangeText={setPersonName}
-        onBlur={() => setTouched((x) => ({ ...x, person: true }))}
-        autoComplete="name"
-        textContentType="name"
-        maxLength={60}
-        error={touched.person && !personOk ? C.nameRule : undefined}
-      />
+      {account ? (
+        <View style={[styles.account, { backgroundColor: t.card, borderColor: t.bd }]}>
+          <Avatar name={account.name ?? account.email ?? ''} tone="br" size={36} />
+          <View style={styles.fill}>
+            {account.name ? <Text weight="semibold">{account.name}</Text> : null}
+            <Text variant="caption" style={styles.accountLine}>
+              {account.email
+                ? C.accountLine(account.email, formatMobile(account.mobile))
+                : formatMobile(account.mobile)}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+      {askName ? (
+        <TextField
+          label={C.yourName}
+          value={person}
+          onChangeText={setPersonName}
+          onBlur={() => setTouched((x) => ({ ...x, person: true }))}
+          autoComplete="name"
+          textContentType="name"
+          maxLength={60}
+          error={touched.person && !personOk ? C.nameRule : undefined}
+        />
+      ) : null}
       <TextField
         label={C.businessName}
         value={tenantName}
@@ -95,7 +118,11 @@ export function CreateBusinessScreen() {
           <View style={styles.fill}>
             <Text weight="semibold">{shownName}</Text>
             <Text variant="caption" color="tx2">
-              {C.preview}
+              {C.preview[0]}
+              <Text variant="caption" weight="semibold" color="brt">
+                {C.preview[1]}
+              </Text>
+              {C.preview[2]}
             </Text>
           </View>
         </View>
@@ -114,5 +141,8 @@ const styles = StyleSheet.create({
   intro: { gap: 8 },
   preview: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 16 },
   fill: { flex: 1 },
-  footer: { paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8 },
+  footer: { paddingHorizontal: 20, paddingBottom: 16, paddingTop: 8, gap: 12 },
+  note: { textAlign: 'center' },
+  account: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },
+  accountLine: { fontSize: 13, lineHeight: 18 },
 });

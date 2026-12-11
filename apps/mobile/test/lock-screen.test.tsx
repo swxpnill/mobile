@@ -12,10 +12,11 @@ import { resetSessionForTests, useSession } from '../src/auth/session';
 import '../src/auth/unlock/lockInfo'; // the app's root imports it: the rule is remembered at sign-in
 import { openWhenUnlocked } from '../src/auth/unlock/pendingLink';
 import { NEED_KEY } from '../src/auth/unlock/storage';
-import { resetUnlockForTests } from '../src/auth/unlock/store';
+import { resetUnlockForTests, useUnlock } from '../src/auth/unlock/store';
 import { LockScreen } from '../src/screens/LockScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { auditA11y } from './a11y/audit';
+import { loginAs } from './emailAuth';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
@@ -29,16 +30,11 @@ const LA = LocalAuthentication as unknown as {
 let mock: MockApi;
 let appStateListener: ((s: string) => void) | undefined;
 
-async function lockedAs(mobile: string, need: 'phone_lock_required' | 'phone_or_pin') {
-  const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
-  await enterAfterVerify(res.body);
+const RAHUL = 'rahul.mehta@acme.example'; // owner
+const ROHIT = 'rohit.singh@acme.example'; // supervisor
+
+async function lockedAs(email: string, need: 'phone_lock_required' | 'phone_or_pin') {
+  await enterAfterVerify(await loginAs(mock, email));
   await SecureStore.setItemAsync(NEED_KEY, need);
   resetSessionForTests(); // the app was killed
   await useSession.getState().init();
@@ -68,14 +64,14 @@ beforeEach(async () => {
 
 describe('LockScreen (canvas 58)', () => {
   it('asks the phone on mount and unlocks on success', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     await mount();
     await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
     expect(LA.authenticateAsync).toHaveBeenCalledWith(expect.objectContaining({ disableDeviceFallback: false }));
   });
 
   it('cancel stays locked with Unlock to retry', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
     await mount();
     expect(await screen.findByRole('button', { name: 'Unlock' })).toBeOnTheScreen();
@@ -85,7 +81,7 @@ describe('LockScreen (canvas 58)', () => {
   });
 
   it('OS lockout shows the lockout line', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'lockout' });
     await mount();
     expect(await screen.findByText("Too many tries. Use your phone's PIN, or wait and try again.")).toBeOnTheScreen();
@@ -93,7 +89,7 @@ describe('LockScreen (canvas 58)', () => {
   });
 
   it('lock removed: money role → set_phone_lock', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     LA.getEnrolledLevelAsync.mockResolvedValue(0); // NONE
     await mount();
     expect(await screen.findByText('Set a screen lock to use Tonnage')).toBeOnTheScreen();
@@ -101,15 +97,28 @@ describe('LockScreen (canvas 58)', () => {
     expect(useSession.getState().status).toBe('locked');
   });
 
-  it('lock removed: plant role without a Tonnage PIN → signed out to OTP', async () => {
-    await lockedAs('9100000014', 'phone_or_pin');
+  it('lock removed: plant role without a Tonnage PIN → signed out to email sign-in, saying why', async () => {
+    await lockedAs(ROHIT, 'phone_or_pin');
     LA.getEnrolledLevelAsync.mockResolvedValue(0);
     await mount();
     await waitFor(() => expect(useSession.getState().status).toBe('signedOut'));
+    expect(useUnlock.getState().notice).toBe(
+      'Your phone no longer has a screen lock. Sign in again with your email and password.',
+    );
+  });
+
+  it('a failed unlock offers the password, not a code', async () => {
+    await lockedAs(RAHUL, 'phone_lock_required');
+    LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'authentication_failed' });
+    await mount();
+    expect(await screen.findByText('Not recognised. Try again, or sign in with your password.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sign in with password' })).toBeOnTheScreen();
+    expect(LA.authenticateAsync).toHaveBeenCalledWith(expect.objectContaining({ cancelLabel: 'Use password instead' }));
+    expect(screen.queryByText(/code/i)).toBeNull();
   });
 
   it('set screen lock: Open phone settings, and coming back with a lock prompts', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     LA.getEnrolledLevelAsync.mockResolvedValue(0);
     const intent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue(undefined);
     await mount();
@@ -121,7 +130,7 @@ describe('LockScreen (canvas 58)', () => {
   });
 
   it('the lock screen and the set-lock screen pass the a11y audit', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     LA.authenticateAsync.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
     const view = await mount();
     await screen.findByRole('button', { name: 'Unlock' });
@@ -137,7 +146,7 @@ describe('LockScreen (canvas 58)', () => {
 
 describe('nothing runs past the lock', () => {
   it('api refuses while locked, without a request', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     const request = jest.fn();
     setTransport({ request });
     await expect(api('/v1/me')).rejects.toBeInstanceOf(LockedError);
@@ -145,7 +154,7 @@ describe('nothing runs past the lock', () => {
   });
 
   it('a deep link waits behind the lock', async () => {
-    await lockedAs('9100000012', 'phone_lock_required');
+    await lockedAs(RAHUL, 'phone_lock_required');
     const open = jest.fn();
     openWhenUnlocked('/orders/1', open);
     expect(open).not.toHaveBeenCalled();
@@ -159,16 +168,11 @@ describe('nothing runs past the lock', () => {
 describe('the lock rule is remembered from the session', () => {
   it('signing in remembers the strictest rule and who it is', async () => {
     const { readNeed, readPerson } = jest.requireActual('../src/auth/unlock/storage');
-    const deviceId = await useSession.getState().ensureDeviceId();
-    const verify = async (mobile: string) => {
-      await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-      return (await mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } })).body;
-    };
-    await enterAfterVerify(await verify('9100000014')); // a supervisor
+    await enterAfterVerify(await loginAs(mock, ROHIT)); // a supervisor
     expect(await readNeed()).toBe('phone_or_pin');
     expect(await readPerson()).toEqual({ name: 'Rohit Singh', mobile: '+919100000014' });
     await useSession.getState().signOut();
-    await enterAfterVerify(await verify('9100000012')); // the owner
+    await enterAfterVerify(await loginAs(mock, RAHUL)); // the owner
     expect(await readNeed()).toBe('phone_lock_required');
   });
 
