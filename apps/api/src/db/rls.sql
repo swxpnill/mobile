@@ -64,24 +64,8 @@ begin
 end
 $$;
 
--- 4. Sign-in lookup across tenants (before the tenant is known). Runs as its owner, the migration
--- role, which owns the tables and so is not subject to RLS (no FORCE ROW LEVEL SECURITY).
-create or replace function public.auth_lookup_mobile(p_mobile text)
-returns table(tenant_id uuid, user_id uuid, active boolean, tenant_name text)
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select u.tenant_id, u.id, u.active, t.name
-  from public.users u
-  join public.tenants t on t.id = u.tenant_id
-  where u.mobile = p_mobile
-    -- a mobile typed by its person (never proven) is not identity: those memberships are not found by it
-    and not exists (select 1 from public.people pe where pe.id = u.person_id and pe.mobile_unproven)
-$$;
-revoke all on function public.auth_lookup_mobile(text) from public;
-grant execute on function public.auth_lookup_mobile(text) to tonnage_app;
+-- 4. (Phone sign-in's lookup by mobile, removed with phone OTP in TON-65.)
+drop function if exists public.auth_lookup_mobile(text);
 
 -- 5. The worker's cross-tenant lookups (B4 Ruling 2). The functions are created by migration 0007
 -- (owned by the migration role, security definer, closed to PUBLIC); the role only exists once this
@@ -118,9 +102,8 @@ revoke all on function public.person_memberships(uuid) from public;
 grant execute on function public.person_memberships(uuid) to tonnage_app;
 
 -- Whether invitation `p_user` (a users row with no person yet) is for person `p_person`, the one rule
--- the offer and accept both use (mirrors the mock's `invitationIsFor`). An invitation WITH an email is
--- for the person whose VERIFIED email equals it; one WITHOUT (phone era) matches by mobile, but never
--- a mobile the person typed and nobody proved. Removed with the phone-era branch in TON-65 Task 14.
+-- the offer and accept both use (mirrors the mock's `invitationIsFor`): the person whose VERIFIED email
+-- equals the invitation's. The mobile is never identity (TON-65).
 drop function if exists public.invitation_is_for(uuid, uuid);
 create function public.invitation_is_for(p_user uuid, p_person uuid)
 returns boolean
@@ -130,10 +113,7 @@ as $$
     select 1
       from public.users u, public.people p
      where u.id = p_user and p.id = p_person and u.person_id is null
-       and case
-             when u.email is not null then p.email_verified_at is not null and lower(p.email) = lower(u.email)
-             else u.mobile = p.mobile and not p.mobile_unproven
-           end
+       and u.email is not null and p.email_verified_at is not null and lower(p.email) = lower(u.email)
   )
 $$;
 revoke all on function public.invitation_is_for(uuid, uuid) from public;
@@ -192,20 +172,8 @@ grant execute on function public.create_tenant(uuid, text, jsonb, uuid, timestam
 -- 8. Sign-in's reads and writes of people and their phones (TON-62), for the auth code only. The
 -- runtime role has no direct access to these tables (step 6); these functions are the way in.
 
--- The (phone OTP) person for a number, created on first use; a person whose mobile is unproven is never it. `on conflict do update` returns the row in both
--- cases and takes its row lock, so two first sign-ins of one number make one person.
+-- (Phone OTP's person-by-number, removed in TON-65.)
 drop function if exists public.auth_ensure_person(uuid, text, timestamptz);
-create function public.auth_ensure_person(p_id uuid, p_mobile text, p_now timestamptz)
-returns table(id uuid, mobile text, name text)
-language sql volatile security definer set search_path = public
-as $$
-  insert into public.people as p (id, mobile, name, created_at, updated_at)
-  values (p_id, p_mobile, null, p_now, p_now)
-  on conflict (mobile) where not mobile_unproven do update set mobile = excluded.mobile
-  returning p.id, p.mobile, p.name
-$$;
-revoke all on function public.auth_ensure_person(uuid, text, timestamptz) from public;
-grant execute on function public.auth_ensure_person(uuid, text, timestamptz) to tonnage_app;
 
 -- A person by id; with p_lock, holds the person's row lock for the transaction. That lock orders
 -- every rotation and revoke of the person's refresh tokens (taken before any token row's).
@@ -214,17 +182,17 @@ drop function if exists public.auth_person(uuid, boolean);
 -- travel with every request's person lookup.
 create function public.auth_person(p_id uuid, p_lock boolean)
 returns table(id uuid, mobile text, name text, email text, email_verified_at timestamptz,
-              password_changed_at timestamptz, mobile_unproven boolean)
+              password_changed_at timestamptz)
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
   if p_lock then
     return query select p.id, p.mobile, p.name, p.email, p.email_verified_at,
-                        p.password_changed_at, p.mobile_unproven
+                        p.password_changed_at
                    from public.people p where p.id = p_id for no key update;
   else
     return query select p.id, p.mobile, p.name, p.email, p.email_verified_at,
-                        p.password_changed_at, p.mobile_unproven
+                        p.password_changed_at
                    from public.people p where p.id = p_id;
   end if;
 end
@@ -244,7 +212,7 @@ revoke all on function public.auth_set_person_name(uuid, text, timestamptz) from
 grant execute on function public.auth_set_person_name(uuid, text, timestamptz) to tonnage_app;
 
 -- A phone the person used: created, or seen again. A name replaces the stored one (null keeps it).
--- `p_revive` (a fresh OTP sign-in) lists a signed-out phone again; a refresh never does.
+-- `p_revive` (a fresh sign-in) lists a signed-out phone again; a refresh never does.
 drop function if exists public.auth_touch_device(uuid, uuid, timestamptz);
 drop function if exists public.auth_touch_device(uuid, uuid, timestamptz, text, boolean);
 create function public.auth_touch_device(
@@ -308,17 +276,17 @@ grant execute on function public.auth_revoke_device(uuid, uuid, timestamptz) to 
 drop function if exists public.auth_person_by_email(text, boolean);
 create function public.auth_person_by_email(p_email text, p_lock boolean)
 returns table(id uuid, mobile text, name text, email text, email_verified_at timestamptz,
-              password_hash text, password_changed_at timestamptz, mobile_unproven boolean)
+              password_hash text, password_changed_at timestamptz)
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
   if p_lock then
     return query select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash,
-                        p.password_changed_at, p.mobile_unproven
+                        p.password_changed_at
                    from public.people p where lower(p.email) = lower(p_email) for no key update;
   else
     return query select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_hash,
-                        p.password_changed_at, p.mobile_unproven
+                        p.password_changed_at
                    from public.people p where lower(p.email) = lower(p_email);
   end if;
 end
@@ -338,7 +306,7 @@ $$;
 revoke all on function public.auth_person_password(uuid) from public;
 grant execute on function public.auth_person_password(uuid) to tonnage_app;
 
--- Register: a new unverified person with a typed (so unproven) mobile. Returns the id, or no row when
+-- Register: a new unverified person. Returns the id, or no row when
 -- the email already has a person (two registers of one email make one person; the loser then takes the
 -- existing row through auth_person_by_email).
 drop function if exists public.auth_create_person(uuid, text, text, text, text, timestamptz);
@@ -347,16 +315,16 @@ create function public.auth_create_person(p_id uuid, p_email text, p_name text, 
 returns table(id uuid)
 language sql volatile security definer set search_path = public
 as $$
-  insert into public.people as p (id, mobile, mobile_unproven, name, email, password_hash,
+  insert into public.people as p (id, mobile, name, email, password_hash,
                                   password_changed_at, created_at, updated_at)
-  values (p_id, p_mobile, true, p_name, lower(p_email), p_hash, p_now, p_now, p_now)
+  values (p_id, p_mobile, p_name, lower(p_email), p_hash, p_now, p_now, p_now)
   on conflict ((lower(email))) where email is not null do nothing
   returning p.id
 $$;
 revoke all on function public.auth_create_person(uuid, text, text, text, text, timestamptz) from public;
 grant execute on function public.auth_create_person(uuid, text, text, text, text, timestamptz) to tonnage_app;
 
--- Register again on an email nobody has proven: the new registration replaces name, mobile (unproven)
+-- Register again on an email nobody has proven: the new registration replaces name, mobile
 -- and password (pre-hijack defence). True when a row was changed; a verified person is never touched.
 drop function if exists public.auth_update_unverified_person(uuid, text, text, text, timestamptz);
 create function public.auth_update_unverified_person(p_person uuid, p_name text, p_mobile text,
@@ -366,7 +334,7 @@ language plpgsql volatile security definer set search_path = public
 as $$
 begin
   update public.people
-     set name = p_name, mobile = p_mobile, mobile_unproven = true, password_hash = p_hash,
+     set name = p_name, mobile = p_mobile, password_hash = p_hash,
          password_changed_at = p_now, updated_at = p_now
    where id = p_person and email_verified_at is null;
   return found;
@@ -426,7 +394,7 @@ as $$
 begin
   -- The person first: its row lock queues this behind an accept in flight (which holds it), so the
   -- memberships update below, a new statement with a new snapshot, also sees the just-joined membership.
-  update public.people set mobile = p_mobile, mobile_unproven = true, updated_at = p_now where id = p_person;
+  update public.people set mobile = p_mobile, updated_at = p_now where id = p_person;
   update public.users set mobile = p_mobile, version = version + 1, updated_at = p_now where person_id = p_person;
 end
 $$;
@@ -664,10 +632,10 @@ grant execute on function public.auth_login_throttle_clear(text) to tonnage_app;
 drop function if exists public.auth_person_by_identity(text, text);
 create function public.auth_person_by_identity(p_provider text, p_subject text)
 returns table(id uuid, mobile text, name text, email text, email_verified_at timestamptz,
-              password_changed_at timestamptz, mobile_unproven boolean)
+              password_changed_at timestamptz)
 language sql stable security definer set search_path = public
 as $$
-  select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_changed_at, p.mobile_unproven
+  select p.id, p.mobile, p.name, p.email, p.email_verified_at, p.password_changed_at
     from public.person_identities i join public.people p on p.id = i.person_id
    where i.provider = p_provider and i.subject = p_subject
 $$;

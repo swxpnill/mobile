@@ -22,13 +22,13 @@ describe('email auth data (migration 0013)', () => {
     owner = t.ownerDb.$client;
   });
 
-  const addPerson = (email: string | null, mobile: string, unproven = false, verified = false) => {
+  const addPerson = (email: string | null, mobile: string, verified = false) => {
     const id = uuidv7();
     return owner
       .query(
-        `insert into people (id, email, email_verified_at, mobile, mobile_unproven, created_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $6)`,
-        [id, email, verified ? NOW : null, mobile, unproven, NOW],
+        `insert into people (id, email, email_verified_at, mobile, created_at, updated_at)
+         values ($1, $2, $3, $4, $5, $5)`,
+        [id, email, verified ? NOW : null, mobile, NOW],
       )
       .then(() => id);
   };
@@ -42,7 +42,7 @@ describe('email auth data (migration 0013)', () => {
   it('auth_person_by_email is case-insensitive and returns the seeded owner, verified, with a password hash', async () => {
     const { rows } = await app.query(`select * from auth_person_by_email('RAHUL.MEHTA@acme.example', false)`);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ name: 'Rahul Mehta', email: 'rahul.mehta@acme.example', mobile_unproven: false });
+    expect(rows[0]).toMatchObject({ name: 'Rahul Mehta', email: 'rahul.mehta@acme.example' });
     expect(rows[0].email_verified_at).toBeInstanceOf(Date);
     expect(await createPasswordHasher().verify(rows[0].password_hash, DEV_PASSWORD)).toBe(true);
   });
@@ -51,9 +51,9 @@ describe('email auth data (migration 0013)', () => {
     const { rows } = await owner.query<{ email: string }>(`select email from people order by email`);
     const joined = SAMPLE_WORLD.users.filter((u) => u.status !== 'invited').map((u) => u.email).sort();
     expect(rows.map((r) => r.email)).toEqual(joined);
-    // The seeded invitation (Dinesh) is phone-era, as in the mock: no email, matched by mobile.
+    // Every membership has its email, the seeded invitation (Dinesh) included (TON-65 Task 14).
     const u = await owner.query(`select count(*)::int as n from users where email is not null`);
-    expect(u.rows[0].n).toBe(joined.length);
+    expect(u.rows[0].n).toBe(SAMPLE_WORLD.users.length);
   });
 
   it('seeding twice keeps one person per email and refuses production', async () => {
@@ -72,40 +72,34 @@ describe('email auth data (migration 0013)', () => {
   it('refuses two people whose emails differ only in case', async () => {
     await addPerson('Case.Test@acme.example', '9000000001');
     await expect(addPerson('case.test@ACME.example', '9000000002')).rejects.toMatchObject({ code: '23505' });
-    // Two phone-only people (no email) are fine.
-    await addPerson(null, '9000000003');
-    await addPerson(null, '9000000004');
+    // Every person has an email (TON-65 Task 14: NOT NULL).
+    await expect(addPerson(null, '9000000003')).rejects.toMatchObject({ code: '23502' });
   });
 
-  it('allows a repeated mobile only while one side is unproven', async () => {
-    await addPerson('a@acme.example', '9000000010', true);
-    await addPerson('b@acme.example', '9000000010', true);
-    await addPerson('c@acme.example', '9000000010', false);
-    await expect(addPerson('d@acme.example', '9000000010', false)).rejects.toMatchObject({ code: '23505' });
+  it('allows any number of people to share a mobile (a contact number, never identity)', async () => {
+    await addPerson('a@acme.example', '9000000010');
+    await addPerson('b@acme.example', '9000000010');
+    await addPerson('c@acme.example', '9000000010');
+    const count = await owner.query(`select count(*)::int as n from people where mobile = '9000000010'`);
+    expect(count.rows[0].n).toBe(3);
   });
 
-  it('the phone lookup skips a person whose mobile is unproven', async () => {
-    const proven = await addPerson('p@acme.example', '9000000020', false);
-    await addPerson('q@acme.example', '9000000020', true);
-    const found = await app.query(`select id from auth_ensure_person($1, '9000000020', $2)`, [uuidv7(), NOW]);
-    expect(found.rows).toEqual([{ id: proven }]);
-    // With only an unproven holder, the phone makes its own, separate person.
-    await addPerson('r@acme.example', '9000000021', true);
-    const own = await app.query(`select id from auth_ensure_person($1, '9000000021', $2)`, [uuidv7(), NOW]);
-    expect(own.rows).toHaveLength(1);
-    const count = await owner.query(`select count(*)::int as n from people where mobile = '9000000021'`);
-    expect(count.rows[0].n).toBe(2);
-    // auth_lookup_mobile does not find memberships of an unproven person.
-    const unproven = await addPerson('s@acme.example', '9000000022', true);
-    await owner.query(
-      `insert into users (id, tenant_id, name, mobile, role, invited_at, person_id, joined_at, created_at, updated_at)
-       values ($1, $2, 'S', '9000000022', 'owner', $3, $4, $3, $3, $3)`,
-      [uuidv7(), SAMPLE_WORLD.tenant.id, NOW, unproven],
+  it('the phone sign-in functions and tables are gone', async () => {
+    for (const fn of ['auth_lookup_mobile(text)', 'auth_ensure_person(uuid, text, timestamptz)']) {
+      const r = await owner.query(`select to_regprocedure($1) as f`, [`public.${fn}`]);
+      expect(r.rows[0].f, fn).toBeNull();
+    }
+    for (const table of ['otp_challenges', 'otp_sends']) {
+      const r = await owner.query(`select to_regclass($1) as t`, [`public.${table}`]);
+      expect(r.rows[0].t, table).toBeNull();
+    }
+    const col = await owner.query(
+      `select 1 from information_schema.columns where table_name = 'people' and column_name = 'mobile_unproven'`,
     );
-    expect((await app.query(`select * from auth_lookup_mobile('9000000022')`)).rows).toEqual([]);
+    expect(col.rows).toEqual([]);
   });
 
-  describe('person_invitations_for (the hybrid rule)', () => {
+  describe('person_invitations_for (by verified email)', () => {
     const invite = async (email: string | null, mobile: string) => {
       const id = uuidv7();
       await owner.query(
@@ -124,31 +118,28 @@ describe('email auth data (migration 0013)', () => {
 
     it('an email invitation matches the verified email only', async () => {
       const inv = await invite('new.hire@acme.example', '9000000030');
-      const verified = await addPerson('New.Hire@acme.example', '9111111111', true, true);
-      const unverified = await addPerson('new.hire2@acme.example', '9111111112', true, false);
+      const verified = await addPerson('New.Hire@acme.example', '9111111111', true);
+      const unverified = await addPerson('new.hire2@acme.example', '9111111112', false);
       expect(await forPerson(verified)).toEqual([inv]);
       expect(await isFor(inv, verified)).toBe(true);
       await owner.query(`update people set email = 'new.hire@acme.example', email_verified_at = null where id = $1`, [verified]);
       expect(await forPerson(verified)).toEqual([]);
       expect(await isFor(inv, verified)).toBe(false);
-      // The same mobile never matters for an invitation that has an email.
-      await owner.query(`update people set mobile = '9000000030', mobile_unproven = false where id = $1`, [unverified]);
+      // The same mobile never matters.
+      await owner.query(`update people set mobile = '9000000030' where id = $1`, [unverified]);
       expect(await forPerson(unverified)).toEqual([]);
     });
 
-    it('an invitation without an email matches a proven mobile and not an unproven one', async () => {
+    it('an invitation without an email (phone era) is offered to nobody', async () => {
       const inv = await invite(null, '9000000040');
-      const typed = await addPerson('t@acme.example', '9000000040', true, true);
-      expect(await forPerson(typed)).toEqual([]);
-      expect(await isFor(inv, typed)).toBe(false);
-      await owner.query(`update people set mobile_unproven = false where id = $1`, [typed]);
-      expect(await forPerson(typed)).toEqual([inv]);
-      expect(await isFor(inv, typed)).toBe(true);
+      const holder = await addPerson('t@acme.example', '9000000040', true);
+      expect(await forPerson(holder)).toEqual([]);
+      expect(await isFor(inv, holder)).toBe(false);
     });
 
     it('keeps the pending, declined and expiry rules, and the old function is gone', async () => {
       const inv = await invite('late@acme.example', '9000000050');
-      const person = await addPerson('late@acme.example', '9000000051', true, true);
+      const person = await addPerson('late@acme.example', '9000000051', true);
       expect(await forPerson(person, new Date(NOW.getTime() + 7 * 24 * 3600 * 1000))).toEqual([]);
       await owner.query(`update users set declined_at = $1 where id = $2`, [NOW, inv]);
       expect(await forPerson(person)).toEqual([]);
@@ -314,7 +305,8 @@ describe('email auth data (migration 0013)', () => {
     await app.query(`select auth_mark_verified($1, $2)`, [id, LATER]);
     expect((await app.query(`select auth_update_unverified_person($1, 'X', '9000000073', 'h', $2) as ok`, [id, LATER])).rows[0].ok).toBe(false);
     const p = (await app.query(`select * from auth_person($1, false)`, [id])).rows[0];
-    expect(p).toMatchObject({ name: 'Renamed', mobile: '9000000072', mobile_unproven: true });
+    expect(p).toMatchObject({ name: 'Renamed', mobile: '9000000072' });
+    expect(p).not.toHaveProperty('mobile_unproven');
     expect(p).not.toHaveProperty('password_hash');
     expect((await app.query(`select auth_person_password($1) as h`, [id])).rows[0].h).toBe('hash3');
     expect(p.email_verified_at).toEqual(LATER);
@@ -332,8 +324,8 @@ describe('email auth data (migration 0013)', () => {
     expect((await owner.query(`select 1 from users where mobile = '9000000080'`)).rows).toHaveLength(2);
   });
 
-  it('auth_set_person_mobile copies across tenants and marks the mobile unproven', async () => {
-    const person = await addPerson('m@acme.example', '9000000090', false, true);
+  it('auth_set_person_mobile copies the mobile to every membership across tenants', async () => {
+    const person = await addPerson('m@acme.example', '9000000090', true);
     const other = (await owner.query<{ id: string }>(`insert into tenants (id, name, settings, created_at, updated_at) values ($1, 'Other', '{}', $2, $2) returning id`, [uuidv7(), NOW])).rows[0]!.id;
     const member = (tenant: string) => {
       const id = uuidv7();
@@ -347,10 +339,10 @@ describe('email auth data (migration 0013)', () => {
     };
     const a = await member(SAMPLE_WORLD.tenant.id);
     const b = await member(other);
-    const bystander = await addPerson('by@acme.example', '9000000091', false, true);
+    const bystander = await addPerson('by@acme.example', '9000000091', true);
     await app.query(`select auth_set_person_mobile($1, '9000000099', $2)`, [person, LATER]);
-    const ps = (await owner.query(`select mobile, mobile_unproven from people where id = $1`, [person])).rows[0];
-    expect(ps).toEqual({ mobile: '9000000099', mobile_unproven: true });
+    const ps = (await owner.query(`select mobile from people where id = $1`, [person])).rows[0];
+    expect(ps).toEqual({ mobile: '9000000099' });
     const us = await owner.query(`select id, mobile, version from users where id = any($1) order by id`, [[a, b]]);
     expect(us.rows.map((r) => r.mobile)).toEqual(['9000000099', '9000000099']);
     expect(us.rows.every((r) => r.version === 2)).toBe(true);
@@ -358,7 +350,7 @@ describe('email auth data (migration 0013)', () => {
   });
 
   it('auth_set_password sets and clears the hash', async () => {
-    const id = await addPerson('pw@acme.example', '9000000100', true, true);
+    const id = await addPerson('pw@acme.example', '9000000100', true);
     await app.query(`select auth_set_password($1, 'new-hash', $2)`, [id, LATER]);
     let row = (await owner.query(`select password_hash, password_changed_at from people where id = $1`, [id])).rows[0];
     expect(row).toEqual({ password_hash: 'new-hash', password_changed_at: LATER });
@@ -368,7 +360,7 @@ describe('email auth data (migration 0013)', () => {
   });
 
   it('auth_link_identity links once; auth_person_by_identity finds the person without a password hash', async () => {
-    const id = await addPerson('g@acme.example', '9000000110', true, true);
+    const id = await addPerson('g@acme.example', '9000000110', true);
     const link = (subject: string, person: string) =>
       app.query(`select auth_link_identity('google', $1, $2, 'g@acme.example', $3) as ok`, [subject, person, NOW]);
     expect((await link('sub-1', id)).rows[0].ok).toBe(true);
@@ -383,7 +375,7 @@ describe('email auth data (migration 0013)', () => {
   });
 
   it('auth_revoke_other_devices revokes and returns only the live other devices', async () => {
-    const person = await addPerson('d@acme.example', '9000000120', true, true);
+    const person = await addPerson('d@acme.example', '9000000120', true);
     const [keep, live, dead, expired] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
     for (const d of [keep, live, dead, expired]) {
       await owner.query(`insert into person_devices (id, person_id, created_at, last_seen_at) values ($1, $2, $3, $3)`, [d, person, NOW]);
@@ -399,7 +391,7 @@ describe('email auth data (migration 0013)', () => {
     await token(live, null, future);
     await token(dead, NOW, future); // already revoked
     await token(expired, null, new Date(TEST_NOW - 1000)); // lapsed
-    const other = await addPerson('o@acme.example', '9000000121', true, true);
+    const other = await addPerson('o@acme.example', '9000000121', true);
     const otherDevice = uuidv7();
     await owner.query(`insert into person_devices (id, person_id, created_at, last_seen_at) values ($1, $2, $3, $3)`, [otherDevice, other, NOW]);
     await owner.query(

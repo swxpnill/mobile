@@ -28,10 +28,26 @@ export class ApiError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly details?: unknown,
+    /** From `Retry-After` (a login lock, a rate limit, BUSY): whole seconds to wait, when the server said. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/**
+ * `Retry-After` as whole seconds from now: a delay ("900") or an HTTP date (RFC 9110 §10.2.3),
+ * never below 0. Undefined when absent or malformed.
+ */
+export function parseRetryAfter(value: string | undefined, now = Date.now()): number | undefined {
+  const v = value?.trim();
+  if (!v) return undefined;
+  if (/^\d+$/.test(v)) return Number(v);
+  // A date has letters (a weekday, a month); "-5" or "1.5" is neither form.
+  if (!/[a-z]/i.test(v)) return undefined;
+  const at = Date.parse(v);
+  return Number.isNaN(at) ? undefined : Math.max(0, Math.floor((at - now) / 1000));
 }
 
 export { REQUEST_TIMEOUT_MS } from './netStatus';
@@ -117,7 +133,10 @@ export async function apiWithDate<T = unknown>(
   let res = await send();
   // Signed out or switched person while this was out: never resend it as someone else.
   const samePerson = useSession.getState().identity === identity;
-  if (res.status === 401 && auth && !token && samePerson && useSession.getState().refreshToken) {
+  // A wrong password on a signed-in route (change password) is a 401 too, but the token is fine:
+  // refreshing and resending would only count a second failure toward the lock.
+  const badPassword = (res.body as { code?: unknown } | null)?.code === 'INVALID_CREDENTIALS';
+  if (res.status === 401 && !badPassword && auth && !token && samePerson && useSession.getState().refreshToken) {
     const current = useSession.getState().accessToken;
     if (current && current !== sentWith) {
       // Another request already refreshed while this one was out: just retry with the new token.
@@ -139,7 +158,13 @@ export async function apiWithDate<T = unknown>(
 function toApiError(res: TransportResponse): ApiError {
   const parsed = apiErrorBodySchema.safeParse(res.body);
   if (parsed.success) {
-    return new ApiError(res.status, parsed.data.code, parsed.data.message, parsed.data.details);
+    return new ApiError(
+      res.status,
+      parsed.data.code,
+      parsed.data.message,
+      parsed.data.details,
+      parseRetryAfter(res.headers['retry-after']),
+    );
   }
   return new ApiError(res.status, 'INTERNAL', 'Something went wrong');
 }

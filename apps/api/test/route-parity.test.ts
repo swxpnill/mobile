@@ -3,11 +3,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { routeTable } from '../src/http/route.ts';
 import { buildTestApp, closeTestApps } from './helpers.ts';
 
-/** Plan Ruling 1: the 22 M1 routes. Push-token routes (F5) belong to B4. */
+/** Plan Ruling 1: the M1 routes, less phone sign-in (removed in TON-65). Push-token routes (F5) belong to B4. */
 const M1_ROUTES = [
   'GET /v1/meta',
-  'POST /v1/auth/request-code',
-  'POST /v1/auth/verify',
   'POST /v1/auth/refresh',
   'POST /v1/auth/sign-out',
   'GET /v1/me',
@@ -163,8 +161,8 @@ const byRoute = (a: Shape, b: Shape) => a.route.localeCompare(b.route);
 afterAll(closeTestApps);
 
 describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
-  it('the M1 list holds 22 distinct routes, every one of them in the mock', () => {
-    expect(new Set(M1_ROUTES).size).toBe(22);
+  it('the M1 list holds 20 distinct routes, every one of them in the mock', () => {
+    expect(new Set(M1_ROUTES).size).toBe(20);
     const mock = new Set(ALL_ROUTES.map((r) => `${r.method} ${normalise(r.pattern)}`));
     expect(M1_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
   });
@@ -219,7 +217,7 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       .map((r) => shape({ ...r, path: r.url }))
       .sort(byRoute);
     expect(api).toHaveLength(
-      48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length +
+      46 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length +
         EMAIL_AUTH_ROUTES.length,
     );
     expect(api).toEqual(mock);

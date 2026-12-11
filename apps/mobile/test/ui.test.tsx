@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { type ReactElement, useState } from 'react';
+import type { ReactElement } from 'react';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import {
   Badge,
@@ -9,7 +9,6 @@ import {
   Group,
   Header,
   MoneyText,
-  OtpInput,
   QtyText,
   Row,
   SegmentedControl,
@@ -37,52 +36,6 @@ describe('QtyText and MoneyText', () => {
     expect(screen.getByText('₹55.80 L')).toBeOnTheScreen();
     await wrap(<MoneyText rupees={5580000} />);
     expect(screen.getByText('₹55,80,000')).toBeOnTheScreen();
-  });
-});
-
-describe('OtpInput', () => {
-  function Controlled({ onChange }: { onChange: (v: string) => void }) {
-    const [v, setV] = useState('472');
-    return (
-      <OtpInput
-        length={6}
-        value={v}
-        onChange={(next) => {
-          setV(next);
-          onChange(next);
-        }}
-      />
-    );
-  }
-
-  it("typing '472' then '9' calls onChange('4729')", async () => {
-    const onChange = jest.fn();
-    await wrap(<Controlled onChange={onChange} />);
-    await fireEvent.changeText(screen.getByLabelText('One-time code'), '4729');
-    expect(onChange).toHaveBeenLastCalledWith('4729');
-  });
-
-  it('pasting fills all 6, ignores non-digits, caps at 6', async () => {
-    const onChange = jest.fn();
-    await wrap(<Controlled onChange={onChange} />);
-    const input = screen.getByLabelText('One-time code');
-    await fireEvent.changeText(input, '472915');
-    expect(onChange).toHaveBeenLastCalledWith('472915');
-    await fireEvent.changeText(input, '4 7-2a9');
-    expect(onChange).toHaveBeenLastCalledWith('4729');
-    await fireEvent.changeText(input, '47291583');
-    expect(onChange).toHaveBeenLastCalledWith('472915');
-  });
-
-  it('shows each digit in its own box', async () => {
-    await wrap(<OtpInput length={6} value="47" onChange={() => {}} />);
-    expect(screen.getByTestId('otp-cell-0', { includeHiddenElements: true })).toHaveTextContent(
-      '4',
-    );
-    expect(screen.getByTestId('otp-cell-1', { includeHiddenElements: true })).toHaveTextContent(
-      '7',
-    );
-    expect(screen.getByTestId('otp-cell-2', { includeHiddenElements: true })).toHaveTextContent('');
   });
 });
 

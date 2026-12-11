@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_TENANT_SETTINGS,
+  DEV_PASSWORD,
+  normalizeIndianMobile,
   SAMPLE_WORLD,
   companySchema,
   meSchema,
@@ -42,10 +44,30 @@ async function call(
   return res as { status: number; headers: Record<string, string>; body: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-/** OTP sign-in as a person: the token pair has no business yet. */
-async function verifyAs(mobile: string, deviceId = DEV): Promise<VerifyResponse> {
-  expect((await call('POST', '/v1/auth/request-code', { body: { mobile } })).status).toBe(200);
-  const v = await call('POST', '/v1/auth/verify', { body: { mobile, code: '123456', deviceId } });
+/**
+ * Email sign-in as a person (the token pair has no business yet). `who` is an email, or a sample
+ * person's mobile: a joined one logs in with the dev password, the invited one (Dinesh) creates
+ * the account with the invited email first.
+ */
+async function verifyAs(who: string, deviceId = DEV): Promise<VerifyResponse> {
+  const sample = who.includes('@')
+    ? SAMPLE_WORLD.users.find((u) => u.email === who)
+    : SAMPLE_WORLD.users.find((u) => u.mobile === normalizeIndianMobile(who));
+  if (!who.includes('@') && !sample) throw new Error(`no sample person with mobile ${who}`);
+  const email = sample?.email ?? who;
+  if (sample?.status === 'invited') {
+    // Signed up already in this test: sign in with the password chosen then.
+    const back = await call('POST', '/v1/auth/login', { body: { email, password: 'steel-raipur-26', deviceId } });
+    if (back.status === 200) return verifyResponseSchema.parse(back.body);
+    const reg = await call('POST', '/v1/auth/register', {
+      body: { name: sample.name, email, mobile: sample.mobile, password: 'steel-raipur-26', deviceId },
+    });
+    expect(reg.status).toBe(201);
+    const v = await call('POST', '/v1/auth/verify-email', { body: { email, code: '123456', deviceId } });
+    expect(v.status).toBe(200);
+    return verifyResponseSchema.parse(v.body);
+  }
+  const v = await call('POST', '/v1/auth/login', { body: { email, password: DEV_PASSWORD, deviceId } });
   expect(v.status).toBe(200);
   return verifyResponseSchema.parse(v.body);
 }
@@ -64,59 +86,16 @@ async function signIn(mobile: string, deviceId = DEV): Promise<TokenPair> {
 const as = async (userId: string) => (await api.controls.signInAs(userId, DEV)).accessToken;
 
 describe('auth', () => {
-  it('request-code is identical for known and unknown numbers', async () => {
-    const a = await call('POST', '/v1/auth/request-code', { body: { mobile: '9100000012' } });
-    const b = await call('POST', '/v1/auth/request-code', { body: { mobile: '9999999999' } });
-    expect(a).toEqual(b);
-    expect(a.body).toEqual({ resendAfterSeconds: 30 });
-    expect(
-      (await call('POST', '/v1/auth/request-code', { body: { mobile: '12345' } })).status,
-    ).toBe(422);
-  });
-
-  it('verify → session → join → /me (Dinesh becomes active only by joining)', async () => {
+  it('sign-in → session → join → /me (Dinesh becomes active only by joining)', async () => {
     const v = await verifyAs('+91 91000 00017');
     expect(v.session.invitations.map((i) => i.id)).toEqual([ids.users.dinesh]);
     const before = await call('GET', '/v1/users', { token: await as(ids.users.rahul) });
     expect(before.body.find((u: { id: string }) => u.id === ids.users.dinesh).status).toBe('invited');
-    clock.advance(31_000); // past the resend window for a second code
-    const pair = await signIn('+91 91000 00017');
+    const pair = await signIn('dinesh.nair@acme.example');
     const me = await call('GET', '/v1/me', { token: pair.accessToken });
     expect(meSchema.parse(me.body).name).toBe('Dinesh Nair');
     const users = await call('GET', '/v1/users', { token: await as(ids.users.rahul) });
     expect(users.body.find((u: { id: string }) => u.id === ids.users.dinesh).status).toBe('active');
-  });
-
-  it('wrong code, lockout, expiry, resend, consumed', async () => {
-    const mobile = '9100000012';
-    await call('POST', '/v1/auth/request-code', { body: { mobile } });
-    const wrong = { mobile, code: '000000', deviceId: DEV };
-    for (let i = 0; i < 4; i++) {
-      expect((await call('POST', '/v1/auth/verify', { body: wrong })).body.code).toBe(
-        'OTP_INVALID',
-      );
-    }
-    const fifth = await call('POST', '/v1/auth/verify', { body: wrong });
-    expect([fifth.status, fifth.body.code]).toEqual([429, 'OTP_LOCKED']);
-    const right = { mobile, code: '123456', deviceId: DEV };
-    expect((await call('POST', '/v1/auth/verify', { body: right })).body.code).toBe('OTP_LOCKED');
-    expect((await call('POST', '/v1/auth/request-code', { body: { mobile } })).body.code).toBe(
-      'OTP_LOCKED',
-    );
-    clock.advance(15 * MIN);
-    await signIn(mobile);
-
-    clock.advance(MIN);
-    await call('POST', '/v1/auth/request-code', { body: { mobile } });
-    const again = await call('POST', '/v1/auth/request-code', { body: { mobile } });
-    expect([again.status, again.body.code]).toEqual([429, 'OTP_RESEND_TOO_SOON']);
-    clock.advance(5 * MIN);
-    const exp = await call('POST', '/v1/auth/verify', { body: right });
-    expect([exp.status, exp.body.code]).toEqual([401, 'OTP_EXPIRED']);
-
-    await signIn(mobile);
-    const reused = await call('POST', '/v1/auth/verify', { body: right });
-    expect([reused.status, reused.body.code]).toEqual([401, 'OTP_INVALID']);
   });
 
   it('deactivated user signs in with no business; a second business is entered by choice', async () => {
@@ -127,11 +106,11 @@ describe('auth', () => {
     expect((await verifyAs('9100067890')).session.tenants).toEqual([]);
 
     const t = await api.fixtures.createTenant('Bansal Metals');
-    const other = await signIn(t.ownerMobile);
+    const other = await signIn(t.ownerEmail);
     const invited = await call('POST', '/v1/users', {
       token: other.accessToken,
       key: true,
-      body: { name: 'Rahul A', mobile: '9100000012', role: 'city_staff', plantIds: [] },
+      body: { name: 'Rahul A', email: 'rahul.mehta@acme.example', mobile: '9100000012', role: 'city_staff', plantIds: [] },
     });
     expect(invited.status).toBe(201);
     clock.advance(MIN);
@@ -323,8 +302,16 @@ describe('org', () => {
 });
 
 describe('users', () => {
-  const invite = (token: string, body: object) =>
-    call('POST', '/v1/users', { token, key: true, body });
+  /** TON-65: every invitation names the email the person signs in with. */
+  const invite = (token: string, body: { name: string; [k: string]: unknown }) =>
+    call('POST', '/v1/users', {
+      token,
+      key: true,
+      body: {
+        email: `${body.name.toLowerCase().replace(/[^a-z]/g, '')}.${String(body.mobile).replace(/\D/g, '').slice(-4)}@invitee.example`,
+        ...body,
+      },
+    });
 
   it('invite rules', async () => {
     const owner = await as(ids.users.rahul);
@@ -361,11 +348,12 @@ describe('users', () => {
     expect(cs.body.code).toBe('PLANT_RULE');
     const exists = await invite(owner, {
       name: 'Pooja',
+      email: ' Pooja.Kapoor@acme.example ',
       mobile: '09100000013',
       role: 'city_staff',
       plantIds: [],
     });
-    expect([exists.status, exists.body.code]).toEqual([409, 'MOBILE_EXISTS']);
+    expect([exists.status, exists.body.code]).toEqual([409, 'EMAIL_EXISTS']);
     const norm = await invite(owner, {
       name: 'N',
       mobile: '+91 91000 00099',
@@ -476,7 +464,7 @@ describe('me, meta, settings, redaction', () => {
       (await call('PATCH', '/v1/settings', { token: await as(ids.users.pooja), body: {} })).status,
     ).toBe(403);
     const t = await api.fixtures.createTenant('Fresh');
-    const fresh = await signIn(t.ownerMobile);
+    const fresh = await signIn(t.ownerEmail);
     expect((await call('GET', '/v1/settings', { token: fresh.accessToken })).body).toEqual(
       DEFAULT_TENANT_SETTINGS,
     );

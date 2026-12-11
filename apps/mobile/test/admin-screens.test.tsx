@@ -24,6 +24,7 @@ import { UsersScreen } from '../src/screens/admin/UsersScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { ToastHost, hideToast } from '../src/ui/Toast';
+import { mobileSignIn } from './emailAuth';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
 jest.mock('expo-router', () => {
@@ -48,18 +49,7 @@ const release = () => releaseHeld();
 
 async function signInAs(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/request-code',
-    headers: {},
-    body: { mobile },
-  });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 
@@ -135,8 +125,9 @@ afterEach(() => client.clear());
 describe('Invite user', () => {
   beforeEach(() => signInAs('9100000012'));
 
-  async function fillNameAndMobile(mobile = '99261 44508') {
+  async function fillNameAndMobile(mobile = '99261 44508', email = 'dinesh.kumar@example.com') {
     await fireEvent.changeText(screen.getByLabelText('Full name'), 'Dinesh Kumar');
+    await fireEvent.changeText(screen.getByLabelText('Email'), email);
     await fireEvent.changeText(screen.getByLabelText('Mobile number'), mobile);
   }
 
@@ -184,12 +175,36 @@ describe('Invite user', () => {
     ).toBeOnTheScreen();
   });
 
-  it('MOBILE_EXISTS renders under the mobile field', async () => {
+  it('the email is required: a wrong one shows the field error, Send invite stays off, nothing is sent', async () => {
     await wrap(<InviteScreen />);
-    await fillNameAndMobile('91000 00013'); // Pooja's number
+    expect(screen.getByText('They create their Tonnage account with this email, then see your invite.')).toBeOnTheScreen();
+    expect(screen.getByText('For calls and WhatsApp. They don’t sign in with it.')).toBeOnTheScreen();
+    await fillNameAndMobile('99261 44508', 'dinesh@');
+    await fireEvent(screen.getByLabelText('Email'), 'blur');
+    await fireEvent.press(screen.getByRole('radio', { name: /City staff/ }));
+    expect(await screen.findByText('Enter a valid email address')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send invite' })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('Email'), '');
+    expect(await screen.findByText('Enter their email')).toBeOnTheScreen();
+    expect(writes('/v1/users')).toHaveLength(0);
+  });
+
+  it('sends the email, trimmed and lower-cased, with the mobile as contact', async () => {
+    await wrap(<InviteScreen />);
+    await fillNameAndMobile('99261 44508', '  Dinesh.Kumar@Example.com ');
     await fireEvent.press(screen.getByRole('radio', { name: /City staff/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Send invite' }));
-    expect(await screen.findByText('This number already has an account')).toBeOnTheScreen();
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(writes('/v1/users')[0]!.body).toMatchObject({ email: 'dinesh.kumar@example.com', mobile: '+919926144508' });
+    expect(await screen.findByText('Dinesh Kumar can join after signing in with dinesh.kumar@example.com')).toBeOnTheScreen();
+  });
+
+  it('EMAIL_EXISTS renders under the email field', async () => {
+    await wrap(<InviteScreen />);
+    await fillNameAndMobile('99261 44508', 'pooja.kapoor@acme.example'); // already in the business
+    await fireEvent.press(screen.getByRole('radio', { name: /City staff/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send invite' }));
+    expect(await screen.findByText('Someone in your business already uses this email')).toBeOnTheScreen();
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
@@ -211,7 +226,7 @@ describe('Invite user', () => {
     }[];
     expect(users.filter((u) => u.name === 'Dinesh Kumar')).toHaveLength(1);
     expect(
-      await screen.findByText('Dinesh Kumar can now sign in with +91 99261 44508'),
+      await screen.findByText('Dinesh Kumar can join after signing in with dinesh.kumar@example.com'),
     ).toBeOnTheScreen();
   });
 });
@@ -224,10 +239,10 @@ describe('Users & roles', () => {
   it('lists people with scope line and role badge, invited shown; Roles tab explains each role', async () => {
     await wrap(<UsersScreen />);
     const rohit = await screen.findByRole('button', { name: /Rohit Singh/ });
-    expect(within(rohit).getByText('Alpha · Birchwood only · +91 91000 00014')).toBeOnTheScreen();
+    expect(within(rohit).getByText('Alpha · Birchwood only · rohit.singh@acme.example')).toBeOnTheScreen();
     expect(within(rohit).getByText('Supervisor')).toBeOnTheScreen(); // short badge in the list
     const rahul = screen.getByRole('button', { name: /Rahul Mehta/ });
-    expect(within(rahul).getByText(/All units · \+91/)).toBeOnTheScreen();
+    expect(within(rahul).getByText('All units · rahul.mehta@acme.example')).toBeOnTheScreen();
     expect(screen.getAllByText('Invited').length).toBeGreaterThan(0);
 
     await fireEvent.press(screen.getByRole('radio', { name: /^Roles/ }));
@@ -237,6 +252,7 @@ describe('Users & roles', () => {
 
   it('detail: change a supervisor to plant head with two plants', async () => {
     await wrap(<UserDetailScreen id={ids.users.rohit} />);
+    expect(await screen.findByText('rohit.singh@acme.example · +91 91000 00014')).toBeOnTheScreen();
     await fireEvent.press(await screen.findByRole('radio', { name: /Plant head/ }));
     await fireEvent.press(await screen.findByRole('checkbox', { name: /Delta Alloys · Cedarwood/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
@@ -484,6 +500,7 @@ describe('Task 9 review fixes', () => {
 
   async function fillInvite(mobile = '99261 44508') {
     await fireEvent.changeText(screen.getByLabelText('Full name'), 'Dinesh Kumar');
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'dinesh.kumar@example.com');
     await fireEvent.changeText(screen.getByLabelText('Mobile number'), mobile);
     await fireEvent.press(screen.getByRole('radio', { name: /City staff/ }));
   }
@@ -555,7 +572,7 @@ describe('Task 9 review fixes', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Send invite' }));
     expect(
       await screen.findByText(
-        'Your first try went through as Dinesh Kumar, +91 99261 44508. Check the details.',
+        'Your first try went through as Dinesh Kumar, dinesh.kumar@example.com. Check the details.',
       ),
     ).toBeOnTheScreen();
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/users\/[0-9a-f-]+$/));

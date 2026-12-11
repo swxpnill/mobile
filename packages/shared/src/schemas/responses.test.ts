@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   apiErrorBodySchema,
   metaSchema,
-  requestCodeResponseSchema,
   validationDetailsSchema,
 } from '../index.ts';
 
@@ -28,11 +27,7 @@ describe('response schemas', () => {
   });
 
 
-  it('requestCodeResponseSchema and metaSchema', () => {
-    expect(requestCodeResponseSchema.parse({ resendAfterSeconds: 30 })).toEqual({
-      resendAfterSeconds: 30,
-    });
-    expect(requestCodeResponseSchema.safeParse({ resendAfterSeconds: -1 }).success).toBe(false);
+  it('metaSchema', () => {
     expect(
       metaSchema.parse({ minSupportedVersion: '1.0.0', serverTime: '2026-11-03T04:30:00.000Z', apiVersion: '0.2.0' }),
     ).toMatchObject({ minSupportedVersion: '1.0.0' });

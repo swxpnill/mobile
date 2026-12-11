@@ -1,9 +1,8 @@
-import { ERROR_MESSAGES, tokenPairSchema } from '@tonnage/shared';
+import { tokenPairSchema } from '@tonnage/shared';
 import { createFakeClock } from '@tonnage/mock-api';
-import { eq, isNotNull, isNull } from 'drizzle-orm';
+import { isNotNull, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { otpChallenges, people, refreshTokens } from '../src/db/schema/index.ts';
-import { v7 as uuidv7 } from 'uuid';
+import { refreshTokens } from '../src/db/schema/index.ts';
 import {
   TEST_NOW,
   bearerFor,
@@ -18,6 +17,8 @@ import { waitForLockWaiters, withLockHolder } from './support/lockWait.ts';
 afterEach(closeTestApps);
 
 const RAHUL = '+919100000012';
+const RAHUL_EMAIL = 'rahul.mehta@acme.example';
+const PASSWORD = 'steel-raipur-26';
 const DEVICE = '019a4c00-0000-7000-8000-00000000d001';
 const DEVICE_B = '019a4c00-0000-7000-8000-00000000d002';
 
@@ -32,7 +33,7 @@ beforeEach(async () => {
   t = await buildTestApp({ clock });
   await t.reset();
   tenantId = await ownerInsertTenant(t.ownerDb, 'Acme Group');
-  ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAHUL, name: 'Rahul Mehta' });
+  ownerId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: RAHUL, name: 'Rahul Mehta', email: RAHUL_EMAIL, password: PASSWORD });
 });
 
 const post = (path: string, payload: object) =>
@@ -63,14 +64,13 @@ async function raceBehindRowLock<T>(
 
 describe('auth under concurrency', () => {
   it('Review Focus 1: two concurrent refreshes of one token → both 200 with the identical pair; no tokens revoked', async () => {
-    await post('request-code', { mobile: RAHUL });
     const p1 = tokenPairSchema.parse(
-      (await post('verify', { mobile: RAHUL, code: '123456', deviceId: DEVICE })).json(),
+      (await post('login', { email: RAHUL_EMAIL, password: PASSWORD, deviceId: DEVICE })).json(),
     );
 
     const [a, b] = await raceBehindRowLock(
-      'select 1 from refresh_tokens where person_id = (select id from people where mobile = $1) for update',
-      [RAHUL],
+      'select 1 from refresh_tokens where person_id = (select id from people where email = $1) for update',
+      [RAHUL_EMAIL],
       () => [
         post('refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE }),
         post('refresh', { refreshToken: p1.refreshToken, deviceId: DEVICE }),
@@ -86,36 +86,19 @@ describe('auth under concurrency', () => {
     expect(await t.ownerDb.select().from(refreshTokens)).toHaveLength(2); // one rotation, not two
   });
 
-  it('Review Focus 3: five wrong codes in parallel → locked; 123456 then 429 OTP_LOCKED', async () => {
-    await post('request-code', { mobile: RAHUL });
-    const wrong = await raceBehindRowLock(
-      'select 1 from otp_challenges where mobile = $1 for update',
-      [RAHUL],
-      () => Array.from({ length: 5 }, () => post('verify', { mobile: RAHUL, code: '000000', deviceId: DEVICE })),
-    );
-    const codes = wrong.map((r) => `${r.statusCode} ${r.json<{ code: string }>().code}`).sort();
-    expect(codes).toEqual([
-      '401 OTP_INVALID',
-      '401 OTP_INVALID',
-      '401 OTP_INVALID',
-      '401 OTP_INVALID',
-      '429 OTP_LOCKED',
-    ]);
-    const [row] = await t.ownerDb.select().from(otpChallenges).where(eq(otpChallenges.mobile, RAHUL));
-    expect(row?.failures).toBe(5);
-    expect(row?.lockedUntil).not.toBeNull();
-
-    const right = await post('verify', { mobile: RAHUL, code: '123456', deviceId: DEVICE });
-    expect(right.statusCode).toBe(429);
-    expect(right.json()).toEqual({ code: 'OTP_LOCKED', message: ERROR_MESSAGES.OTP_LOCKED });
-  });
-
   it('revoke-all (deactivating the last business) cannot miss a token another phone is rotating', async () => {
     const POOJA = '+919100000013';
-    const poojaId = await ownerInsertUser(t.ownerDb, tenantId, { mobile: POOJA, name: 'Pooja Kapoor', role: 'city_staff' });
+    const POOJA_EMAIL = 'pooja.kapoor@acme.example';
+    const poojaId = await ownerInsertUser(t.ownerDb, tenantId, {
+      mobile: POOJA,
+      name: 'Pooja Kapoor',
+      role: 'city_staff',
+      email: POOJA_EMAIL,
+      password: PASSWORD,
+    });
     const signInOn = async (deviceId: string) => {
-      expect((await post('request-code', { mobile: POOJA, deviceId })).statusCode).toBe(200);
-      const res = await post('verify', { mobile: POOJA, code: '123456', deviceId });
+      const res = await post('login', { email: POOJA_EMAIL, password: PASSWORD, deviceId });
+      expect(res.statusCode).toBe(200);
       return tokenPairSchema.parse(res.json());
     };
     await signInOn(DEVICE);
@@ -126,34 +109,13 @@ describe('auth under concurrency', () => {
     // Stage 1: the tablet's rotation waits on Pooja's person row. Stage 2: her deactivation (her only
     // business, so every refresh token of hers goes) queues on the same row.
     const [rotation, deactivate] = await raceBehindRowLock(
-      'select 1 from people where mobile = $1 for update',
-      [POOJA],
+      'select 1 from people where email = $1 for update',
+      [POOJA_EMAIL],
       () => [post('refresh', { refreshToken: tablet.refreshToken, deviceId: DEVICE_B, tenantId })],
       () => [t.app.inject({ method: 'POST', url: `/v1/users/${poojaId}/deactivate`, headers: owner })],
     );
     expect(deactivate?.statusCode).toBe(200);
     expect([200, 401]).toContain(rotation?.statusCode);
     expect(await t.ownerDb.select().from(refreshTokens).where(isNull(refreshTokens.revokedAt))).toEqual([]);
-  });
-
-  it('two verifies of one new number at once → one 200, one 401, one person', async () => {
-    const NEW = '+919899900001';
-    expect((await post('request-code', { mobile: NEW })).statusCode).toBe(200);
-    const results = await Promise.all([
-      post('verify', { mobile: NEW, code: '123456', deviceId: DEVICE }),
-      post('verify', { mobile: NEW, code: '123456', deviceId: DEVICE_B }),
-    ]);
-    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 401]);
-    expect(await t.ownerDb.select().from(people).where(eq(people.mobile, NEW))).toHaveLength(1);
-  });
-
-  it('the person row is created once even when two transactions ensure it at the same moment', async () => {
-    const NEW = '+919899900002';
-    const ensure = (id: string) =>
-      t.db.$client.query<{ id: string }>('select id from auth_ensure_person($1, $2, $3)', [id, NEW, new Date(TEST_NOW)]);
-    const [a, b] = await Promise.all([ensure(uuidv7()), ensure(uuidv7())]);
-    expect(a.rows[0]?.id).toBeDefined();
-    expect(a.rows[0]?.id).toBe(b.rows[0]?.id);
-    expect(await t.ownerDb.select().from(people).where(eq(people.mobile, NEW))).toHaveLength(1);
   });
 });

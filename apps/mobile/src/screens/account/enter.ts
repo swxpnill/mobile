@@ -1,5 +1,6 @@
 import type { Role, Session, VerifyResponse } from '@tonnage/shared';
 import type { useRouter } from 'expo-router';
+import { setLastEmail } from '../../auth/lastEmail';
 import { useSession } from '../../auth/session';
 import { nextAccountRoute } from '../../nav/accountRoute';
 import { firstTab } from '../../nav/tabs';
@@ -26,16 +27,14 @@ export async function routeOnward(router: Router, session: Session): Promise<voi
   router.replace(next.href);
 }
 
-/** A number with no business and no pending invitation: the sign-up creates its first business. */
-export function isNewPerson(verified: VerifyResponse): boolean {
-  return verified.session.tenants.length === 0 && verified.session.invitations.length === 0;
-}
-
 /**
- * After a code was accepted (Verify, or sign-up for a number that already uses Tonnage): one
+ * After a sign-in was accepted (email login, a verified email code, or a password reset): one
  * business → straight in; otherwise the account screens (invitations, Choose business, New here).
  */
 export async function completeVerify(router: Router, verified: VerifyResponse): Promise<void> {
+  // Prefills Sign in next time (TON-65). Never the password; best effort, never blocks signing in.
+  const email = verified.session.person.email;
+  if (email) await setLastEmail(email);
   const next = nextAccountRoute(verified.session);
   if (next.kind === 'tenant') {
     await useSession.getState().signInTo(verified, next.tenantId);

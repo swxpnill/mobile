@@ -10,7 +10,7 @@ import { createDb, type Db } from '../src/db/client.ts';
 import { companies, parties, partyAddresses, people, productCompanies, products, tenants, users } from '../src/db/schema/index.ts';
 import { createTokens } from '../src/auth/tokens.ts';
 import { loadEnv, type Env } from '../src/env.ts';
-import type { OtpProvider } from '../src/auth/otp-provider.ts';
+import { createPasswordHasher } from '../src/auth/password.ts';
 import { buildApp } from '../src/server.ts';
 import type { EmailSender } from '../src/services/email/sender.ts';
 
@@ -48,7 +48,6 @@ export async function buildTestApp(
   opts: {
     clock?: Clock;
     env?: NodeJS.ProcessEnv;
-    otp?: OtpProvider;
     logStream?: DestinationStream;
     email?: EmailSender;
   } = {},
@@ -60,7 +59,6 @@ export async function buildTestApp(
     env: testEnv(opts.env),
     db: runtime.db,
     clock,
-    ...(opts.otp ? { otp: opts.otp } : {}),
     ...(opts.logStream ? { logStream: opts.logStream } : {}),
     ...(opts.email ? { email: opts.email } : {}),
   });
@@ -120,16 +118,30 @@ export async function ownerInsertCompany(
 export async function ownerInsertUser(
   ownerDb: Db,
   tenantId: string,
-  user: { mobile: string; name: string; role?: Role; active?: boolean; invited?: boolean },
+  user: {
+    mobile: string;
+    name: string;
+    role?: Role;
+    active?: boolean;
+    invited?: boolean;
+    /** The sign-in email; by default made from the name and the mobile's last digits. */
+    email?: string;
+    /** Give the person a password, so the test can sign in with `/v1/auth/login`. */
+    password?: string;
+  },
 ): Promise<string> {
   const id = uuidv7();
-  // A joined member belongs to the number's person (TON-62); `invited: true` leaves a pending invitation.
-  const personId = user.invited ? null : await ownerEnsurePerson(ownerDb, user.mobile, user.name);
+  const email = user.email ?? testEmail(user.name, user.mobile);
+  // A joined member belongs to the email's person (TON-62, TON-65); `invited: true` leaves a pending invitation.
+  const personId = user.invited
+    ? null
+    : await ownerEnsurePerson(ownerDb, { email, mobile: user.mobile, name: user.name, password: user.password });
   await ownerDb.insert(users).values({
     id,
     tenantId,
     name: user.name,
     mobile: user.mobile,
+    email,
     role: user.role ?? 'owner',
     active: user.active ?? true,
     invitedAt: seededAt,
@@ -140,14 +152,32 @@ export async function ownerInsertUser(
   return id;
 }
 
-/** The person for a number (created on first use), through the owner connection. */
-export async function ownerEnsurePerson(ownerDb: Db, mobile: string, name: string | null): Promise<string> {
+/** A test member's sign-in email, from the name and the mobile's last four digits. */
+export function testEmail(name: string, mobile: string): string {
+  return `${name.toLowerCase().replace(/[^a-z]/g, '') || 'member'}.${mobile.replace(/\D/g, '').slice(-4)}@test.example`;
+}
+
+/** The person (verified email) for an account, created on first use, through the owner connection. */
+export async function ownerEnsurePerson(
+  ownerDb: Db,
+  account: { email: string; mobile: string; name: string | null; password?: string | undefined },
+): Promise<string> {
+  const passwordHash = account.password ? await createPasswordHasher().hash(account.password) : null;
   await ownerDb
     .insert(people)
-    .values({ id: uuidv7(), mobile, name, ...stamps })
-    .onConflictDoNothing({ target: people.mobile, where: sql`not mobile_unproven` });
-  const [row] = await ownerDb.select({ id: people.id }).from(people).where(eq(people.mobile, mobile));
-  if (!row) throw new Error(`no person for ${mobile}`);
+    .values({
+      id: uuidv7(),
+      mobile: account.mobile,
+      name: account.name,
+      email: account.email,
+      emailVerifiedAt: seededAt,
+      passwordHash,
+      passwordChangedAt: passwordHash ? seededAt : null,
+      ...stamps,
+    })
+    .onConflictDoNothing();
+  const [row] = await ownerDb.select({ id: people.id }).from(people).where(eq(sql`lower(${people.email})`, account.email.toLowerCase()));
+  if (!row) throw new Error(`no person for ${account.email}`);
   return row.id;
 }
 

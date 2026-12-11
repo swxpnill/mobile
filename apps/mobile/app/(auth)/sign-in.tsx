@@ -1,3 +1,4 @@
-import { SignInScreen } from '../../src/screens/SignInScreen';
+import { EmailSignInScreen } from '../../src/screens/auth/EmailSignInScreen';
 
-export default SignInScreen;
+/** E1 (TON-65): email and password, the only sign-in. */
+export default EmailSignInScreen;

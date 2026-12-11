@@ -19,6 +19,15 @@ export function sendEmail(state: MockState, to: string, kind: EmailKind, now: nu
   if (state.emailOutbox.length > KEEP) state.emailOutbox.splice(0, state.emailOutbox.length - KEEP);
 }
 
+/** The newest email with a code, to anyone (Demo tools), or null. */
+export function latestCode(state: MockState): SentEmail | null {
+  for (let i = state.emailOutbox.length - 1; i >= 0; i -= 1) {
+    const m = state.emailOutbox[i];
+    if (m?.code) return { ...m };
+  }
+  return null;
+}
+
 /** The newest email sent to `to` (already normalised), or null. */
 export function lastEmail(state: MockState, to: string): SentEmail | null {
   for (let i = state.emailOutbox.length - 1; i >= 0; i -= 1) {

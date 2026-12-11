@@ -63,7 +63,6 @@ export const emailAuthRoutes: RouteDef[] = [
           emailVerifiedAt: null,
           passwordHash,
           passwordChangedAt: at,
-          mobileUnproven: true,
           createdAt: at,
         });
         issueCode(state, email, 'verify', now, body.deviceId);
@@ -72,7 +71,6 @@ export const emailAuthRoutes: RouteDef[] = [
         Object.assign(person, {
           name: body.name,
           mobile: body.mobile,
-          mobileUnproven: true,
           passwordHash,
           passwordChangedAt: at,
         });

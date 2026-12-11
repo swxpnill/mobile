@@ -85,13 +85,13 @@ describe('pipeline order: auth → policy → validation', () => {
     expect(res.body).toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('public route (request-code) with invalid body → 422 VALIDATION', async () => {
+  it('public route (login) with invalid body → 422 VALIDATION', async () => {
     const api = await createMockApi({ clock: createFakeClock(start) });
     const res = await api.transport.request({
       method: 'POST',
-      path: '/v1/auth/request-code',
+      path: '/v1/auth/login',
       headers: {},
-      body: { mobile: '12' },
+      body: { email: 'not-an-email' },
     });
     expect(res.status).toBe(422);
     expect(res.body).toMatchObject({ code: 'VALIDATION' });

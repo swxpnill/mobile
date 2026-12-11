@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError, api } from '../../api/client';
 import { useSessionInfo } from '../../api/hooks/session';
 import { useSession } from '../../auth/session';
-import { ACCOUNT_COPY, invitationLine, roleLine } from '../../copy/account';
+import { ACCOUNT_COPY, accountName, invitationLine, roleLine } from '../../copy/account';
 import { ROLE_SHORT } from '../../nav/roles';
 import { useTheme } from '../../theme/ThemeProvider';
 import { MIN_TOUCH } from '../../theme/tokens';
@@ -23,7 +23,7 @@ const ROLE_BADGE: Record<Invitation['role'], BadgeKind> = {
   supervisor: 'wn',
 };
 
-/** Canvas 50: invitations to this number; Join enters the business, Decline drops the card. */
+/** Canvas 50: invitations to this account's email; Join enters the business, Decline drops the card. */
 export function InvitationsScreen() {
   const router = useRouter();
   const { t } = useTheme();
@@ -69,7 +69,11 @@ export function InvitationsScreen() {
         <Text variant="title" accessibilityRole="header">
           {C.title}
         </Text>
-        <Text color="tx2">{C.lead}</Text>
+        <Text color="tx2">
+          {C.lead[0]}
+          <Text weight="semibold">{accountName(info.data.person)}</Text>
+          {C.lead[1]}
+        </Text>
       </View>
       {invitations.map((inv) => (
         <View key={inv.id} style={[styles.card, { backgroundColor: t.card, borderColor: t.bd }]}>

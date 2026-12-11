@@ -1,4 +1,4 @@
-import { type PasswordProblem, passwordProblems } from '@tonnage/shared';
+import { PASSWORD_PROBLEM_MESSAGES, type PasswordProblem, passwordProblems } from '@tonnage/shared';
 import { fromIso } from './clock.ts';
 import { validationError, type IssueDetail } from './errors.ts';
 import { dropDevice } from './notifications.ts';
@@ -6,12 +6,7 @@ import { sessionOf } from './people.ts';
 import { issueTokens, pruneTokens, revokeDevice, touchDevice } from './sessions.ts';
 import type { MockState, PersonRec } from './store.ts';
 
-const PROBLEM_MESSAGES: Record<PasswordProblem, string> = {
-  length: 'Use 8 to 128 characters',
-  common: 'That password is too common',
-  personal: 'Leave your name and email out of the password',
-  same: 'Choose a password you have not used before',
-};
+const PROBLEM_MESSAGES = PASSWORD_PROBLEM_MESSAGES;
 
 /** 422 `VALIDATION` for a password refused by the shared rules, at `field`; nothing when it passes. */
 export function assertPasswordAllowed(

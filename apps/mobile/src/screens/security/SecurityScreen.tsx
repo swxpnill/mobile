@@ -16,12 +16,14 @@ import { messageFor } from '../messages';
 import { PinPad } from '../unlock/PinPad';
 import { SetPinScreen } from '../unlock/SetPinScreen';
 import { readPerson } from '../../auth/unlock/storage';
+import { AccountGroup } from './AccountGroup';
 
 const C = unlockCopy.security;
 
 /**
- * Screen 59 (TON-62 PR 2): how this phone unlocks, auto-lock, the Tonnage PIN (plant roles on a
- * phone without a screen lock), signed-in phones with Sign out each, and Sign out of this phone.
+ * Screen 59 (TON-62 PR 2): the account (email, mobile, Change password; TON-65), how this phone
+ * unlocks, auto-lock, the Tonnage PIN (plant roles on a phone without a screen lock), signed-in
+ * phones with Sign out each, and Sign out of this phone.
  */
 export function SecurityScreen() {
   const [method, setMethod] = useState<'phone' | 'pin' | null>(null);
@@ -44,6 +46,7 @@ export function SecurityScreen() {
 
   return (
     <Screen title={C.title} header={<BackHeader />}>
+      <AccountGroup />
       <SectionLabel>{C.unlocksWith}</SectionLabel>
       <Group>
         <Row>

@@ -111,12 +111,13 @@ export const GUIDES: Record<SetupStepKey, Guide> = {
     saveLabel: 'Send invite & continue',
     cards: [
       { id: 'name', target: 'invite.name', tag: 'Name', title: 'Their name', body: 'As they will see it in Tonnage.' },
-      { id: 'mobile', target: 'invite.mobile', tag: 'Mobile', title: 'Mobile number', body: 'They sign in with this number. Nothing is sent: tell them to open Tonnage.' },
+      { id: 'email', target: 'invite.email', tag: 'Email', title: 'Their email', body: 'They create their Tonnage account with this email and see your invite. Nothing is sent: tell them to open Tonnage.' },
+      { id: 'mobile', target: 'invite.mobile', tag: 'Mobile', title: 'Mobile number', body: 'For calls and WhatsApp from Tonnage. They sign in with their email, not this number.' },
       { id: 'role', target: 'invite.role', tag: 'Role', title: 'What they do', body: 'Each role sees only what it needs. The preview shows what they can do.' },
       { id: 'plants', target: 'invite.plants', tag: 'Plants', title: 'Which plants', body: 'Supervisors have one plant; plant heads one or more.' },
       save('Send the invite', 'Next: book your first order.', 'Invite'),
     ],
-    fieldTargets: { name: 'invite.name', mobile: 'invite.mobile', role: 'invite.role', plantIds: 'invite.plants' },
+    fieldTargets: { name: 'invite.name', email: 'invite.email', mobile: 'invite.mobile', role: 'invite.role', plantIds: 'invite.plants' },
   },
   firstOrder: {
     step: 'firstOrder',

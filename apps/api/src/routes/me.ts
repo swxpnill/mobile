@@ -24,8 +24,8 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
     },
   });
 
-  // The person's own mobile (a profile field for Call and WhatsApp), copied to all their memberships.
-  // Typed, so never proven: the person is marked mobile_unproven (phone OTP and phone-era invitations skip them).
+  // The person's own mobile (a profile field for Call and WhatsApp, never identity), copied to all
+  // their memberships.
   defineRoute(app, 'PATCH', '/me/person', {
     person: true,
     body: updatePersonBodySchema,

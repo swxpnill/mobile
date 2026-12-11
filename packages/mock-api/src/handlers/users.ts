@@ -54,24 +54,24 @@ export const userRoutes: RouteDef[] = [
       const { body, state, now } = ctx;
       const plantIds = checkPlants(state, a.user.tenantId, body.role, body.plantIds);
       const at = toIso(now);
-      // TON-65: with an email, the business already holds that person when a row has it (or the member's account does);
-      // without one (phone-era, removed in TON-65 Task 14) the mobile decides, as before.
+      // TON-65: the business already holds that person when a row has the email (or the member's
+      // account does). The mobile is a contact number: two people may share one.
       const sameEmail = (u: UserRec) =>
         u.email === body.email ||
         (u.personId !== null && state.people.find((p) => p.id === u.personId)?.email === body.email);
       const existing = state.users.find(
-        (u) => u.tenantId === a.user.tenantId && (body.email ? sameEmail(u) : u.mobile === body.mobile),
+        (u) => u.tenantId === a.user.tenantId && sameEmail(u),
       );
       if (existing) {
         // A declined or expired invitation is sent again; anything else is a person already here.
         const status = membershipStatus(existing, now);
         if (status !== 'declined' && status !== 'expired') {
-          throw new ApiError(409, body.email ? 'EMAIL_EXISTS' : 'MOBILE_EXISTS');
+          throw new ApiError(409, 'EMAIL_EXISTS');
         }
         Object.assign(existing, {
           name: body.name,
           mobile: body.mobile,
-          email: body.email ?? existing.email,
+          email: body.email,
           role: body.role,
           plantIds,
           invitedAt: at,

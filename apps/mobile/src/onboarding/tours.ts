@@ -51,6 +51,7 @@ export type TargetId =
   | 'party.billTo'
   | 'party.shipTo'
   | 'invite.name'
+  | 'invite.email'
   | 'invite.mobile'
   | 'invite.role'
   | 'invite.plants'

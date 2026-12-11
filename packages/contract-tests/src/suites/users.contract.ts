@@ -12,19 +12,22 @@ import {
   expectError,
   expectOk,
   newKey,
-  personSignInByPhone,
-  signInByPhone,
+  registerAndVerify,
+  signUpAndJoin,
   signIn,
   ownerEmailOf,
   tokenFor,
-  tokenForByPhone,
   useTarget,
 } from '../harness.ts';
 
 const users = z.array(userSchema);
 
-const invite = (t: ContractTarget, token: string, body: object) =>
-  call(t, 'POST', '/v1/users', { token, idempotencyKey: newKey(), body });
+/** An invitee's email from the name and mobile, unless the case names one (TON-65: required). */
+const emailFor = (body: { name?: unknown; mobile?: unknown }) =>
+  `${String(body.name ?? 'x').toLowerCase().replace(/[^a-z]/g, '') || 'x'}.${String(body.mobile ?? '').replace(/\D/g, '').slice(-4)}@invitee.example`;
+
+const invite = (t: ContractTarget, token: string, body: { name?: unknown; mobile?: unknown; email?: unknown; [k: string]: unknown }) =>
+  call(t, 'POST', '/v1/users', { token, idempotencyKey: newKey(), body: { email: emailFor(body), ...body } });
 
 async function userById(t: ContractTarget, token: string, id: string) {
   const list = expectOk(await call(t, 'GET', '/v1/users', { token }), users);
@@ -108,21 +111,23 @@ export function register(factory: TargetFactory): void {
         }
       });
 
-      it('Review Focus 2: invite "09100000013" (Pooja exists) → 409 MOBILE_EXISTS; "+91 91000 00099" stored as "+919100000099"', async () => {
+      it('Review Focus 2: Pooja’s email in any case → 409 EMAIL_EXISTS; her mobile with a new email is another person; "+91 91000 00099" stored as "+919100000099"', async () => {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
-        for (const mobile of ['09100000013', '9100000013', '+91 91000 00013', '919100000013']) {
+        for (const email of ['pooja.kapoor@acme.example', ' Pooja.Kapoor@ACME.example ']) {
           expectError(
-            await invite(t, owner, {
-              name: 'Pooja again',
-              mobile,
-              role: 'city_staff',
-              plantIds: [],
-            }),
+            await invite(t, owner, { name: 'Pooja again', email, mobile: '9100000013', role: 'city_staff', plantIds: [] }),
             409,
-            'MOBILE_EXISTS',
+            'EMAIL_EXISTS',
           );
         }
+        // TON-65: the mobile is a contact number, never identity; two people may share one.
+        const shared = expectOk(
+          await invite(t, owner, { name: 'Pooja’s colleague', email: 'colleague@x.example', mobile: '09100000013', role: 'city_staff', plantIds: [] }),
+          userSchema,
+          201,
+        );
+        expect(shared.mobile).toBe('+919100000013');
         const created = expectOk(
           await invite(t, owner, {
             name: 'Neha',
@@ -136,17 +141,18 @@ export function register(factory: TargetFactory): void {
         expect(created.mobile).toBe('+919100000099');
       });
 
-      it('Review Focus 2: every typed shape of a number signs in as the same user; bad numbers rejected', async () => {
+      it('Review Focus 2: every typed shape of a number is stored the same; bad numbers rejected', async () => {
         const t = target();
-        for (const mobile of ['+91 91000 00012', '9100000012', '09100000012', '919100000012']) {
-          const pair = await signInByPhone(t, mobile);
-          const me = expectOk(
-            await call(t, 'GET', '/v1/me', { token: pair.accessToken }),
-            meSchema,
-          );
-          expect(me).toMatchObject({ id: PEOPLE.rahul.id, mobile: '+919100000012' });
-        }
         const owner = await tokenFor(t, PEOPLE.rahul);
+        const shapes = ['+91 91000 00071', '9100000071', '09100000071', '919100000071'];
+        for (const [n, mobile] of shapes.entries()) {
+          const u = expectOk(
+            await invite(t, owner, { name: 'Shape', email: `shape${n}@invitee.example`, mobile, role: 'city_staff', plantIds: [] }),
+            userSchema,
+            201,
+          );
+          expect(u.mobile).toBe('+919100000071');
+        }
         for (const mobile of ['12345', '5826012345']) {
           const err = expectError(
             await invite(t, owner, { name: 'Bad', mobile, role: 'city_staff', plantIds: [] }),
@@ -277,7 +283,7 @@ export function register(factory: TargetFactory): void {
         expect(demoted).toMatchObject({ role: 'city_staff', plantIds: [] });
 
         // Sunita is now the only owner, and is protected in turn.
-        const sunita = await tokenForByPhone(t, second);
+        const sunita = (await signUpAndJoin(t, { ...second, email: second.email! })).accessToken;
         expectError(
           await call(t, 'POST', `/v1/users/${second.id}/deactivate`, { token: sunita }),
           409,
@@ -374,7 +380,12 @@ export function register(factory: TargetFactory): void {
         const t = target();
         const owner = await tokenFor(t, PEOPLE.rahul);
         expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('invited');
-        const dinesh = await personSignInByPhone(t, PEOPLE.dinesh.mobile);
+        const dinesh = await registerAndVerify(t, {
+          name: 'Dinesh Nair',
+          email: 'dinesh.nair@acme.example',
+          mobile: PEOPLE.dinesh.mobile,
+          password: 'steel-raipur-26',
+        });
         expect((await userById(t, owner, PEOPLE.dinesh.id)).status).toBe('invited');
         expect(dinesh.session.invitations.map((i) => i.id)).toEqual([PEOPLE.dinesh.id]);
         await call(t, 'POST', `/v1/invitations/${PEOPLE.dinesh.id}/accept`, { token: dinesh.accessToken });

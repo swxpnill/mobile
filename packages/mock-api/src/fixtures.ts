@@ -90,11 +90,11 @@ export function createFixtures(deps: {
           preferences: { unitBasis: 'mt' },
           invitedAt: at,
           lastSeenAt: null,
-          personId: ensurePerson(s, ownerMobile, `${name} Owner`, at, {
-            email: ownerEmail,
-            verified: true,
-            passwordHash: hashOnce(DEV_PASSWORD),
-          }).id,
+          personId: ensurePerson(
+            s,
+            { email: ownerEmail, mobile: ownerMobile, name: `${name} Owner`, passwordHash: hashOnce(DEV_PASSWORD) },
+            at,
+          ).id,
           joinedAt: at,
           declinedAt: null,
           invitedBy: null,

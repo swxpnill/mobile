@@ -40,7 +40,7 @@ async function controls(): Promise<MockControls> {
 }
 
 /**
- * Switch to another person without the OTP flow. The new pair is stored first (so the app never
+ * Switch to another person without signing in. The new pair is stored first (so the app never
  * passes through the sign-in screen), then the previous refresh token is revoked as a real
  * sign-out would. The identity change wipes the previous person's cached data (UnitBasisProvider).
  */

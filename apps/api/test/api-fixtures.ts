@@ -1,6 +1,6 @@
 import type { ContractFixtures } from '@tonnage/contract-tests';
 import { DEFAULT_TENANT_SETTINGS, DEV_PASSWORD } from '@tonnage/shared';
-import { eq, like, sql } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { createPasswordHasher } from '../src/auth/password.ts';
 import type { Clock } from '../src/clock.ts';
@@ -79,8 +79,8 @@ export function apiFixtures(ownerDb: Db, clock: Clock): ContractFixtures {
             passwordChangedAt: at,
             ...stamps,
           })
-          .onConflictDoNothing({ target: people.mobile, where: sql`not mobile_unproven` });
-        const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.mobile, ownerMobile));
+          .onConflictDoNothing();
+        const [person] = await tx.select({ id: people.id }).from(people).where(eq(people.email, ownerEmail));
         await tx.insert(users).values({
           id: uuidv7(),
           tenantId,

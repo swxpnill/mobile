@@ -22,6 +22,7 @@ import { PartiesScreen } from '../src/screens/parties/PartiesScreen';
 import { ProductsScreen } from '../src/screens/products/ProductsScreen';
 import { FirstRunEmpty } from '../src/screens/setup/FirstRunEmpty';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
+import { mobileSignIn } from './emailAuth';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true, setParams: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -46,9 +47,8 @@ const wrap = (ui: ReactElement) =>
 async function newBusinessOwner() {
   const mobile = '9900000031';
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
   const v = verifyResponseSchema.parse(
-    (await mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } })).body,
+    (await mobileSignIn(mock, mobile, deviceId)).body,
   );
   await useSession.getState().signIn(v);
   const made = await api('/v1/tenants', { method: 'POST', body: { personName: 'Meera Kumar', tenantName: 'Kumar Steels' }, schema: createTenantResponseSchema });
@@ -57,8 +57,7 @@ async function newBusinessOwner() {
 
 async function signIn(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 

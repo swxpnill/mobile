@@ -14,14 +14,14 @@ import {
   expectError,
   expectOk,
   newKey,
-  personSignInByPhone,
+  registerAndVerify,
   tokenFor,
   useTarget,
 } from '../harness.ts';
 import { createOrder } from './orders.contract.ts';
 
-const MEERA = '+919900000011';
-const VIJAY = '+919900000013';
+const MEERA = { name: 'Meera Kumar', email: 'meera@kumarsteels.example', mobile: '+919900000011', password: 'steel-raipur-26' };
+const VIJAY = { name: 'Vijay Rao', email: 'vijay@raometals.example', mobile: '+919900000013', password: 'steel-raipur-26' };
 
 const setup = async (t: ContractTarget, token: string): Promise<SetupStatus> =>
   expectOk(await call(t, 'GET', '/v1/setup', { token }), setupStatusSchema);
@@ -31,7 +31,7 @@ const state = (s: SetupStatus, key: string) => s.steps.find((x) => x.key === key
 
 /** A business made by sign-up (TON-62): the guide is offered to its owner. */
 async function newBusiness(t: ContractTarget): Promise<string> {
-  const v = await personSignInByPhone(t, MEERA);
+  const v = await registerAndVerify(t, MEERA);
   const created = expectOk(
     await call(t, 'POST', '/v1/tenants', {
       token: v.accessToken,
@@ -172,7 +172,8 @@ export function register(factory: TargetFactory): void {
       const inv = expectOk(
         await post(t, owner, '/v1/users', {
           name: 'Vijay Rao',
-          mobile: VIJAY,
+          email: VIJAY.email,
+          mobile: VIJAY.mobile,
           role: 'city_staff',
           plantIds: [],
         }),
@@ -183,7 +184,7 @@ export function register(factory: TargetFactory): void {
         state: 'done',
         summary: '1 person',
       });
-      const vijay = await personSignInByPhone(t, VIJAY);
+      const vijay = await registerAndVerify(t, VIJAY);
       expect(
         (await call(t, 'POST', `/v1/invitations/${inv.id}/decline`, { token: vijay.accessToken }))
           .status,

@@ -85,7 +85,6 @@ export const DEVICE_A = '019a4c00-00ff-7000-8000-00000000000a';
 export const DEVICE_B = '019a4c00-00ff-7000-8000-00000000000b';
 /** A well-formed id that exists nowhere. */
 export const RANDOM_ID = '019a4c00-0fff-7000-8000-000000000999';
-export const DEV_CODE = '123456';
 /** The fixed email code of dev and test targets (the API's `DEV_EMAIL_CODE`). */
 export const DEV_EMAIL_CODE = '123456';
 export { DEV_PASSWORD };
@@ -225,27 +224,6 @@ export async function registerAndVerify(
   return expectOk(res, verifyResponseSchema);
 }
 
-/**
- * The phone OTP flow: request-code, then verify with the dev code. If the number asked for a code
- * under 30 s ago, waits out the resend window on the target clock first. Still used by cases about
- * the phone routes and by people who exist only by mobile (invitees); Task 14 removes it with the
- * routes.
- */
-export async function personSignInByPhone(
-  t: ContractTarget,
-  mobile: string,
-  deviceId: string = DEVICE_A,
-): Promise<VerifyResponse> {
-  let req = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
-  if (req.status === 429 && (req.body as { code?: string }).code === 'OTP_RESEND_TOO_SOON') {
-    t.clock.advance(30 * SECOND);
-    req = await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } });
-  }
-  expect(req.status, `request-code for ${mobile}: ${JSON.stringify(req.body)}`).toBe(200);
-  const res = await call(t, 'POST', '/v1/auth/verify', { body: { mobile, code: DEV_CODE, deviceId } });
-  return expectOk(res, verifyResponseSchema);
-}
-
 /** Exchanges a person (or tenant) access token for an access token into `tenantId`. */
 export async function pickTenant(t: ContractTarget, access: string, tenantId: string): Promise<TenantAccess> {
   return expectOk(
@@ -281,25 +259,27 @@ export async function signIn(
   return enterBusiness(t, await personSignIn(t, email, deviceId), email, tenantId);
 }
 
-/** Like `signIn`, through the phone OTP routes. */
-export async function signInByPhone(
+/**
+ * An invited person creates their account with the invited email (register + verify) and joins
+ * their one invitation, as on the app's 50. Returns the pair for that business.
+ */
+export async function signUpAndJoin(
   t: ContractTarget,
-  mobile: string,
+  who: { name: string; email: string; mobile: string; password?: string },
   deviceId: string = DEVICE_A,
-  tenantId?: string,
 ): Promise<TokenPair> {
-  return enterBusiness(t, await personSignInByPhone(t, mobile, deviceId), mobile, tenantId);
+  const v = await registerAndVerify(t, { ...who, password: who.password ?? INVITEE_PASSWORD }, deviceId);
+  return enterBusiness(t, v, who.email);
 }
+
+/** The password invitees choose in `signUpAndJoin`. */
+export const INVITEE_PASSWORD = 'steel-raipur-26';
 
 /** Access token for a sample-world person (or a `createTenant` owner), in their only business. */
 export async function tokenFor(t: ContractTarget, who: { email: string }): Promise<string> {
   return (await signIn(t, who.email)).accessToken;
 }
 
-/** Like `tokenFor`, through the phone OTP routes (people who exist only by mobile, such as an invited second owner). */
-export async function tokenForByPhone(t: ContractTarget, who: { mobile: string }): Promise<string> {
-  return (await signInByPhone(t, who.mobile)).accessToken;
-}
 
 /** Every key anywhere in a JSON value. */
 export function keysDeep(v: unknown, out = new Set<string>()): Set<string> {

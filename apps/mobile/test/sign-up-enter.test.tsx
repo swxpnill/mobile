@@ -1,20 +1,15 @@
-// Sign-up (design 2026-12-08): the pieces it shares with Verify.
-import { type Transport, type TransportRequest, verifyResponseSchema } from '@tonnage/shared';
+// What every sign-in shares (`enter.ts`): the person-token option and where a sign-in lands.
+import type { Transport, TransportRequest } from '@tonnage/shared';
 import { api } from '../src/api/client';
 import { setTransport } from '../src/api/transport';
 import { useSession } from '../src/auth/session';
-import { completeVerify, isNewPerson } from '../src/screens/account/enter';
+import { completeVerify } from '../src/screens/account/enter';
+import { loginAs, registerAndVerify } from './emailAuth';
 import { type GuideCtx, guideSetup } from './guide-helpers';
 
 let ctx: GuideCtx;
 const router = { replace: jest.fn(), push: jest.fn(), back: jest.fn(), navigate: jest.fn() };
 
-async function verified(mobile: string) {
-  const deviceId = await useSession.getState().ensureDeviceId();
-  await ctx.mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await ctx.mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } });
-  return verifyResponseSchema.parse(res.body);
-}
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -35,21 +30,20 @@ describe('api token option', () => {
   });
 });
 
-describe('after verify', () => {
-  it('isNewPerson: a new number is new; an owner or an invited number is not', async () => {
-    expect(isNewPerson(await verified('9900000088'))).toBe(true);
-    expect(isNewPerson(await verified('9100000012'))).toBe(false);
-    expect(isNewPerson(await verified('9100000017'))).toBe(false);
-  });
-
+describe('after a sign-in', () => {
   it('completeVerify: one business → signed in to it and Home', async () => {
-    await completeVerify(router as never, await verified('9100000012'));
+    await completeVerify(router as never, await loginAs(ctx.mock, 'rahul.mehta@acme.example'));
     expect(useSession.getState().status).toBe('signedIn');
     expect(router.replace).toHaveBeenCalledWith('/');
   });
 
   it('completeVerify: an invitation → Invitations, signed in as the person', async () => {
-    await completeVerify(router as never, await verified('9100000017'));
+    const dinesh = await registerAndVerify(ctx.mock, {
+      name: 'Dinesh Nair',
+      email: 'dinesh.nair@acme.example',
+      mobile: '9100000017',
+    });
+    await completeVerify(router as never, dinesh);
     expect(useSession.getState().status).toBe('person');
     expect(router.replace).toHaveBeenCalledWith('/invitations');
   });

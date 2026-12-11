@@ -29,8 +29,8 @@ export type User = z.infer<typeof userSchema>;
 // Plant-count rules depend on role and are enforced server-side (PLANT_RULE), not here.
 export const inviteUserBodySchema = z.object({
   name: nameSchema,
-  /** Optional for now; a later task makes it required. */
-  email: emailInputSchema.optional(),
+  /** They sign in with it (TON-65): an invitation is offered to the person who verified it. */
+  email: emailInputSchema,
   mobile: mobileInputSchema,
   role: roleSchema,
   plantIds: z.array(idSchema),

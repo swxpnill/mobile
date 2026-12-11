@@ -1,4 +1,4 @@
-import { asc, sql } from 'drizzle-orm';
+import { asc } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createDb, withTenant, type Db } from '../src/db/client.ts';
 import { companies, plants } from '../src/db/schema/index.ts';
@@ -99,26 +99,6 @@ describe('row-level security as tonnage_app', () => {
     }
   });
 
-  it('auth_lookup_mobile finds users across tenants for login only', async () => {
-    await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9100000012', name: 'Rahul' });
-    await ownerInsertUser(t.ownerDb, tenantB, {
-      mobile: '9100000012',
-      name: 'Rahul B',
-      active: false,
-    });
-    await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9100000099', name: 'Someone else' });
-    const res = await db.$client.query<{ tenant_name: string; active: boolean }>(
-      'select tenant_name, active from auth_lookup_mobile($1) order by tenant_name',
-      ['9100000012'],
-    );
-    expect(res.rows).toEqual([
-      { tenant_name: 'Tenant A', active: true },
-      { tenant_name: 'Tenant B', active: false },
-    ]);
-    // The function is the only way across tenants: a direct read still sees nothing.
-    expect(await db.execute(sql`select * from users`)).toMatchObject({ rows: [] });
-  });
-
   it('tonnage_app has no direct access to people or person_devices', async () => {
     for (const table of ['people', 'person_devices']) {
       for (const stmt of [
@@ -138,7 +118,7 @@ describe('row-level security as tonnage_app', () => {
     const person = '019a4b1e-0000-7000-8000-0000000000f1';
     const now = new Date('2026-11-03T04:30:00Z');
     await t.ownerDb.$client.query(
-      `insert into people (id, mobile, created_at, updated_at) values ($1, '9100000012', $2, $2)`,
+      `insert into people (id, mobile, email, created_at, updated_at) values ($1, '9100000012', 'rahul@a.example', $2, $2)`,
       [person, now],
     );
     const a = await ownerInsertUser(t.ownerDb, tenantA, { mobile: '9100000012', name: 'Rahul' });
@@ -182,7 +162,10 @@ describe('row-level security as tonnage_app', () => {
     const now = new Date('2026-11-03T04:30:00Z');
     const later = new Date('2026-11-03T05:30:00Z');
     for (const [id, mobile] of [[p1, '9100000012'], [p2, '9100000013']] as const) {
-      await t.ownerDb.$client.query(`insert into people (id, mobile, created_at, updated_at) values ($1, $2, $3, $3)`, [id, mobile, now]);
+      await t.ownerDb.$client.query(
+        `insert into people (id, mobile, email, created_at, updated_at) values ($1, $2, $3, $4, $4)`,
+        [id, mobile, `p${mobile}@a.example`, now],
+      );
     }
     const touch = (d: string, p: string, at: Date, name: string | null, revive: boolean) =>
       db.$client.query('select auth_touch_device($1, $2, $3, $4, $5)', [d, p, at, name, revive]);
@@ -200,7 +183,7 @@ describe('row-level security as tonnage_app', () => {
         [p1],
       );
     expect((await list()).rows).toEqual([{ id: d1, name: 'Test Phone A', last_seen_at: later }]);
-    await touch(d2, p1, later, null, true); // signed in again with OTP
+    await touch(d2, p1, later, null, true); // signed in again
     expect((await list()).rows.map((r) => r.id)).toEqual([d1, d2]);
   });
 

@@ -1,4 +1,4 @@
-import type { Role } from '@tonnage/shared';
+import type { Person, Role } from '@tonnage/shared';
 
 /**
  * Copy for sign-up and choosing a business (TON-62, canvas 47–51). Exact strings from the plan;
@@ -8,7 +8,7 @@ import type { Role } from '@tonnage/shared';
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-/** "+91 91000 00012" is passed in already formatted (`formatMobile`). */
+/** Emails and "+91 91000 00012" (already `formatMobile`d) are passed in ready to show. */
 export const ACCOUNT_COPY = {
   /** The owner sign-up flow (design 2026-12-08). */
   signUp: {
@@ -59,31 +59,37 @@ export const ACCOUNT_COPY = {
   signInNewHere: { lead: 'New to Tonnage?', action: 'Create a business account' },
   newHere: {
     title: 'You’re new here',
-    lead: 'This number isn’t part of any business on Tonnage yet. How are you joining?',
-    verified: (phone: string) => `${phone} verified`,
+    lead: 'Your email isn’t part of any business on Tonnage yet. How are you joining?',
+    verified: (email: string) => `${email} verified`,
     ownerTitle: 'I run a steel business',
     ownerText: 'Create your business, add your companies and plants, then invite your team.',
     ownerGo: 'Create my business',
     invitedTitle: 'I was invited by my owner',
-    invitedText: (phone: string) => `Ask your owner to add ${phone} in Tonnage → Users`,
+    /** "Ask your owner to invite {email} in Tonnage → Users. …", the email drawn bold between the parts. */
+    invitedText: ['Ask your owner to invite ', ' in Tonnage → Users. Your invite appears here automatically.'] as const,
     checkAgain: 'Check again',
-    wrongNumber: 'Wrong number?',
-    changeIt: 'Change it',
+    otherEmail: 'Invited on a different email?',
+    signInWithIt: 'Sign in with it',
   },
   create: {
     title: 'Create your business',
-    lead: 'Two things and you’re in. Companies, plants and products come next.',
+    lead: 'One thing and you’re in. Companies, plants and products come next — the setup guide shows you how.',
+    /** The account card's second line: "{email} · +91 98999 00001". */
+    accountLine: (email: string, mobile: string) => `${email} · ${mobile}`,
     yourName: 'Your name',
     businessName: 'Business group name',
     businessHint: 'The name your team sees. Each company with its own GSTIN is added inside it.',
-    preview: 'You’ll be the Owner',
+    /** "You’ll be the Owner · full access", with "Owner" drawn in the brand colour. */
+    preview: ['You’ll be the ', 'Owner', ' · full access'] as const,
     button: 'Create business',
+    note: 'Free to start. You can rename it later in Settings.',
     tenantLimit: 'You can create up to 5 businesses.',
     nameRule: 'Use 2 to 60 characters.',
   },
   invitations: {
     title: 'You’ve been invited',
-    lead: 'Join to start working. You can belong to more than one business.',
+    /** "Invites sent to {email}. You can belong to more than one business.", the email drawn bold. */
+    lead: ['Invites sent to ', '. You can belong to more than one business.'] as const,
     invitedBy: (name: string, ago: string) => `Invited by ${name} · ${ago}`,
     expiresIn: (days: number) => `Expires in ${days} ${days === 1 ? 'day' : 'days'}`,
     decline: 'Decline',
@@ -94,10 +100,10 @@ export const ACCOUNT_COPY = {
     expired: 'That invitation has expired. Ask your owner to send it again.',
   },
   choose: {
-    signedInAs: (phone: string) => `Signed in as ${phone}`,
+    signedInAs: (account: string) => `Signed in as ${account}`,
     title: 'Choose a business',
     switchTitle: 'Switch business',
-    lead: (n: number) => `Your number is part of ${n} businesses. Switch any time from Profile.`,
+    lead: (n: number) => `Your account is part of ${n} businesses. Switch any time from Profile.`,
     lastUsed: 'Last used',
     createNew: 'Create a new business',
     createNewText: 'Start another group with you as owner',
@@ -105,6 +111,21 @@ export const ACCOUNT_COPY = {
     allUnits: 'all units',
   },
   switchRow: 'Switch business',
+  /** Your account on Security and the supervisor's Profile (TON-65): email, mobile, password. */
+  account: {
+    section: 'Account',
+    email: 'Email',
+    emailHint: 'You sign in with it.',
+    mobile: 'Mobile number',
+    change: 'Change',
+    changeMobile: 'Change mobile number',
+    mobileTitle: 'Your mobile number',
+    mobileHint: 'Your team calls and WhatsApps you on it. You sign in with your email.',
+    save: 'Save',
+    mobileSaved: 'Mobile number saved',
+    invalidMobile: 'Enter a 10-digit mobile number',
+    changePassword: 'Change password',
+  },
 } as const;
 
 /** What a role can do, on an invitation card (plan copy). */
@@ -135,4 +156,9 @@ export function invitationLine(inv: { invitedByName: string | null; invitedAt: s
   const left = Date.parse(inv.expiresAt) - now;
   if (left <= 2 * DAY) return ACCOUNT_COPY.invitations.expiresIn(Math.max(1, Math.ceil(left / DAY)));
   return ACCOUNT_COPY.invitations.invitedBy(inv.invitedByName ?? 'your owner', timeAgo(inv.invitedAt, now));
+}
+
+/** How the account is named on screens 48–51: its sign-in email. */
+export function accountName(person: Pick<Person, 'email'>): string {
+  return person.email;
 }

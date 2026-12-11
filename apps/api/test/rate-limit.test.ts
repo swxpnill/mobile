@@ -9,19 +9,19 @@ describe('rate limit on /v1/auth/*', () => {
   it('the 11th request in a minute from one address → 429 RATE_LIMITED in the contract shape', async () => {
     const t = await buildTestApp({ env: { RATE_LIMIT: 'on' } });
     await t.reset();
-    // Different (unknown) numbers, so no request is refused for any other reason.
+    // Signing out an unknown token is always 204, so no request is refused for any other reason.
     for (let i = 0; i < 10; i++) {
       const res = await t.app.inject({
         method: 'POST',
-        url: '/v1/auth/request-code',
-        payload: { mobile: `98000000${String(i).padStart(2, '0')}` },
+        url: '/v1/auth/sign-out',
+        payload: { refreshToken: `rt_unknown_${i}` },
       });
-      expect(res.statusCode).toBe(200);
+      expect(res.statusCode).toBe(204);
     }
     const res = await t.app.inject({
       method: 'POST',
-      url: '/v1/auth/request-code',
-      payload: { mobile: '9800000099' },
+      url: '/v1/auth/sign-out',
+      payload: { refreshToken: 'rt_unknown_99' },
     });
     expect(res.statusCode).toBe(429);
     expect(res.json()).toEqual({ code: 'RATE_LIMITED', message: ERROR_MESSAGES.RATE_LIMITED });
@@ -37,10 +37,10 @@ describe('rate limit on /v1/auth/*', () => {
     for (let i = 0; i < 11; i++) {
       const res = await t.app.inject({
         method: 'POST',
-        url: '/v1/auth/request-code',
-        payload: { mobile: `98000001${String(i).padStart(2, '0')}` },
+        url: '/v1/auth/sign-out',
+        payload: { refreshToken: `rt_unknown_${i}` },
       });
-      expect(res.statusCode).toBe(200);
+      expect(res.statusCode).toBe(204);
     }
   });
 });

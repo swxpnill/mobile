@@ -1,5 +1,5 @@
-import { createFakeClock, createMockApi, DEV_OTP_CODE } from '@tonnage/mock-api';
-import { SAMPLE_WORLD, type HttpMethod, type Transport } from '@tonnage/shared';
+import { createFakeClock, createMockApi } from '@tonnage/mock-api';
+import { DEV_PASSWORD, SAMPLE_WORLD, type HttpMethod, type Transport } from '@tonnage/shared';
 import { v7 as uuidv7 } from 'uuid';
 import { seed } from '../../src/db/seed.ts';
 import { fastifyTransport } from '../fastify-transport.ts';
@@ -65,17 +65,14 @@ export async function buildParity(start = TEST_NOW): Promise<Parity> {
   const mockToken = async (p: Person): Promise<string> => {
     const cached = mockTokens.get(p);
     if (cached && clock.now() - cached.at < 10 * 60_000) return cached.token;
-    const mobile = person(p).mobile;
     const none = '';
-    const req = await send(mockApi.transport, 'POST', '/v1/auth/request-code', none, { mobile });
-    if (req.status !== 200) throw new Error(`mock request-code: ${JSON.stringify(req.body)}`);
-    const res = await send(mockApi.transport, 'POST', '/v1/auth/verify', none, {
-      mobile,
-      code: DEV_OTP_CODE,
+    const res = await send(mockApi.transport, 'POST', '/v1/auth/login', none, {
+      email: person(p).email,
+      password: DEV_PASSWORD,
       deviceId: uuidv7(),
     });
-    if (res.status !== 200) throw new Error(`mock verify: ${JSON.stringify(res.body)}`);
-    // Verify signs the person in (TON-62); entering the business gives the token its routes take.
+    if (res.status !== 200) throw new Error(`mock login: ${JSON.stringify(res.body)}`);
+    // Login signs the person in (TON-62); entering the business gives the token its routes take.
     const personToken = (res.body as { accessToken: string }).accessToken;
     const entered = await send(mockApi.transport, 'POST', '/v1/session/tenant', personToken, {
       tenantId: SAMPLE_WORLD.tenant.id,

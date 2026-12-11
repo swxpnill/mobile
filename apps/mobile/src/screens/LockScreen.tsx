@@ -69,7 +69,7 @@ export function LockScreen() {
             {unlockCopy.unlock}
           </Button>
           <Button variant="secondary" onPress={() => void useSession.getState().signOut()}>
-            {unlockCopy.signInWithCode}
+            {unlockCopy.signInWithPassword}
           </Button>
         </View>
       </Screen>

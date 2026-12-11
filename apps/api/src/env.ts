@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const envSchema = z.object({
-  /** Required, no default: a deploy that forgets it must not boot as development (dev OTP). */
+  /** Required, no default: a deploy that forgets it must not boot as development (dev email code). */
   NODE_ENV: z.enum(['development', 'test', 'production']),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   /** Runtime connection, as the `tonnage_app` role (never an owner, never BYPASSRLS). */
@@ -9,8 +9,6 @@ const envSchema = z.object({
   /** Migration connection, as the schema owner. */
   MIGRATION_DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  OTP_PROVIDER: z.enum(['dev']).default('dev'),
-  DEV_OTP_CODE: z.string().default('123456'),
   MIN_SUPPORTED_APP_VERSION: z.string().default('1.0.0'),
   RATE_LIMIT: z.enum(['on', 'off']).default('on'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -89,10 +87,5 @@ export function loadEnv(raw: NodeJS.ProcessEnv): Env {
     CODE_SECRET: data.CODE_SECRET ?? DEV_CODE_SECRET,
     DEV_EMAIL_CODE: production ? undefined : data.DEV_EMAIL_CODE,
   };
-  // Allow-list, not deny-list: the fixed-code provider only where NODE_ENV says so explicitly.
-  const devOtpAllowed = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
-  if (env.OTP_PROVIDER === 'dev' && !devOtpAllowed) {
-    throw new Error('Dev OTP provider is not allowed in production');
-  }
   return env;
 }

@@ -17,8 +17,8 @@ export interface PersonRow {
   id: string;
   mobile: string;
   name: string | null;
-  /** The sign-in email (lower case); null for a phone-era person. */
-  email: string | null;
+  /** The sign-in email (lower case). */
+  email: string;
 }
 
 /** A person found by email at sign-in: also whether the email is proven, and the password hash. */
@@ -29,18 +29,6 @@ export interface EmailPersonRow extends PersonRow {
 }
 
 type Runner = Db | Tx;
-
-/** The person for a number, created on first use (one per number, even when two arrive at once). */
-export async function ensurePerson(db: Runner, id: string, mobile: string, now: number): Promise<PersonRow> {
-  const res = await db.execute<PersonRow & Record<string, unknown>>(
-    sql`select id, mobile, name from auth_ensure_person(${id}, ${mobile}, ${new Date(now)})`,
-  );
-  const row = res.rows[0];
-  if (!row) throw new Error('auth_ensure_person returned no row');
-  // A seeded person has an email as well as the proven mobile: the session shows it.
-  const full = await personById(db, row.id);
-  return full ?? { id: row.id, mobile: row.mobile, name: row.name, email: null };
-}
 
 /**
  * A person by id, or null. With `lock`, holds the person's row lock for the transaction: the lock
@@ -193,7 +181,7 @@ interface InvitationSql extends Record<string, unknown> {
 
 /**
  * Pending invitations to a person at `now` (not joined, not declined, active, under 7 days old): by
- * verified email, or for a phone-era invitation by a proven mobile (`invitation_is_for` in rls.sql).
+ * verified email (`invitation_is_for` in rls.sql).
  */
 export async function pendingInvitations(db: Runner, personId: string, now: number): Promise<Invitation[]> {
   const res = await db.execute<InvitationSql>(
@@ -235,7 +223,6 @@ export async function loadSession(db: Runner, person: PersonRow, now: number): P
   const invitations = (await pendingInvitations(db, person.id, now)).sort((a, b) =>
     b.invitedAt.localeCompare(a.invitedAt),
   );
-  // `email` is left out (not null) for a person who has none, as the mock does.
-  const shown = { id: person.id, mobile: person.mobile, ...(person.email ? { email: person.email } : {}), name: person.name };
+  const shown = { id: person.id, mobile: person.mobile, email: person.email, name: person.name };
   return { person: shown, tenants, invitations };
 }

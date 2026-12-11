@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { passwordSchema } from '../schemas/auth.ts';
-import { isCommonPassword, passwordProblems, passwordStrength } from './password.ts';
+import {
+  PASSWORD_PROBLEM_MESSAGES,
+  isCommonPassword,
+  passwordProblems,
+  passwordProblemsIn,
+  passwordStrength,
+} from './password.ts';
 
 describe('passwordProblems', () => {
   it('refuses short and over-long passwords', () => {
@@ -46,5 +52,46 @@ describe('passwordStrength', () => {
     expect(passwordStrength('abc')).toBe(0);
     expect(passwordStrength('abcdefgh')).toBeLessThan(passwordStrength('Abcdefgh-12345!'));
     expect(passwordStrength('Correct-Horse-Battery-9!')).toBe(4);
+  });
+});
+
+describe('passwordProblemsIn (a 422 VALIDATION back to rules)', () => {
+  const issue = (field: string, message: string) => ({ path: [field], message });
+
+  it('reads the problems the server listed for the field, in rule order, once each', () => {
+    const details = [
+      issue('newPassword', PASSWORD_PROBLEM_MESSAGES.same),
+      issue('newPassword', PASSWORD_PROBLEM_MESSAGES.length),
+      issue('email', PASSWORD_PROBLEM_MESSAGES.common),
+      issue('newPassword', PASSWORD_PROBLEM_MESSAGES.same),
+    ];
+    expect(passwordProblemsIn(details, 'newPassword')).toEqual(['length', 'same']);
+  });
+
+  it('ignores other messages, other fields and details that are not a list of issues', () => {
+    expect(
+      passwordProblemsIn(
+        [issue('newPassword', 'Too small: expected string to have >=8 characters')],
+        'newPassword',
+      ),
+    ).toEqual([]);
+    expect(
+      passwordProblemsIn([issue('password', PASSWORD_PROBLEM_MESSAGES.common)], 'newPassword'),
+    ).toEqual([]);
+    for (const bad of [
+      undefined,
+      null,
+      'x',
+      {},
+      { path: 'newPassword' },
+      [null, 3, { message: 1 }],
+    ]) {
+      expect(passwordProblemsIn(bad, 'newPassword')).toEqual([]);
+    }
+  });
+
+  it('has one distinct message per problem', () => {
+    const messages = Object.values(PASSWORD_PROBLEM_MESSAGES);
+    expect(new Set(messages).size).toBe(4);
   });
 });

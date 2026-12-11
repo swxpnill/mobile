@@ -18,7 +18,7 @@ interface UnlockState {
   /** Asks Android: face, fingerprint or the phone's PIN. */
   unlockWithPhone(): Promise<void>;
   /**
-   * After a fresh sign-in (the OTP was the proof): a plant role on a phone without a screen lock
+   * After a fresh sign-in (the password or email code was the proof): a plant role on a phone without a screen lock
    * sets a Tonnage PIN (`set_pin`); a money role sets a phone lock (`set_phone_lock`). No prompt.
    */
   checkSetup(): Promise<void>;
@@ -47,7 +47,7 @@ export const useUnlock = create<UnlockState>((set, get) => ({
           return;
         case 'set_tonnage_pin':
           // The phone's lock was removed and there is no Tonnage PIN: nothing on this phone proves who
-          // this is, so only an OTP can (then a PIN is set). Rule 4 of the design.
+          // this is, so only signing in again can (then a PIN is set). Rule 4 of the design.
           set({ phase: 'idle', notice: unlockCopy.lockRemoved });
           await useSession.getState().signOut();
           return;

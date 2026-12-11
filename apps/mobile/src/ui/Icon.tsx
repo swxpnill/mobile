@@ -11,6 +11,17 @@ const ICONS = {
   chevronRight: ['m9 18 6-6-6-6'],
   plus: ['M5 12h14M12 5v14'],
   check: ['M20 6 9 17l-5-5'],
+  /** An error alert (canvas E1 wrong password). */
+  alertCircle: [{ circle: [12, 12, 9] }, 'M12 8v5M12 16h.01'],
+  /** Show password (canvas E2). */
+  eye: ['M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z', { circle: [12, 12, 3] }],
+  /** Hide password: the eye struck through. */
+  eyeOff: [
+    'M10.6 5.1A9.7 9.7 0 0 1 12 5c6 0 9.5 7 9.5 7a15.6 15.6 0 0 1-2.2 3.1',
+    'M6.6 6.6C3.9 8.4 2.5 12 2.5 12s3.5 7 9.5 7a9.2 9.2 0 0 0 5.4-1.6',
+    'M9.9 9.9a3 3 0 0 0 4.2 4.2',
+    'm3 3 18 18',
+  ],
   menu: ['M4 6h16M4 12h16M4 18h16'],
   grid: [
     { rect: [3, 3, 7, 7, 1.5] },
@@ -101,6 +112,12 @@ const ICONS = {
   /** Customer (board 39). */
   building: ['M3 21V9l9-6 9 6v12M9 21v-6h6v6'],
   mail: [{ rect: [3, 5, 18, 14, 2] }, 'm3 7 9 6 9-6'],
+  /** Canvas E4 (Forgot password). */
+  key: [{ circle: [8, 15, 4] }, 'm10.8 12.2 9.2-9.2M16 7l3 3M18 5l2 2'],
+  /** A phone as a device, not a call (canvas E5 warning). */
+  smartphone: [{ rect: [5, 2, 14, 20, 2] }, 'M12 18h.01'],
+  /** Opens another app (canvas E3 "Open email app"). */
+  externalLink: ['M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5'],
   refresh: ['M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5'],
   arrowRight: ['M5 12h14M12 5l7 7-7 7'],
   /** Broker (board 39). */

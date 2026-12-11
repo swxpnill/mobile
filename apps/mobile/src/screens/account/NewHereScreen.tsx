@@ -1,10 +1,9 @@
-import { formatMobile } from '@tonnage/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSessionInfo } from '../../api/hooks/session';
 import { useSession } from '../../auth/session';
-import { ACCOUNT_COPY } from '../../copy/account';
+import { ACCOUNT_COPY, accountName } from '../../copy/account';
 import { useTheme } from '../../theme/ThemeProvider';
 import { MIN_TOUCH, radius } from '../../theme/tokens';
 import { Icon, IconTile, Screen, Text } from '../../ui';
@@ -13,14 +12,14 @@ import { routeOnward } from './enter';
 
 const C = ACCOUNT_COPY.newHere;
 
-/** Canvas 48: a signed-in number with no business and no invitation. */
+/** Canvas 48: a signed-in account with no business and no invitation. */
 export function NewHereScreen() {
   const router = useRouter();
   const { t } = useTheme();
   const info = useSessionInfo();
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const phone = info.data ? formatMobile(info.data.person.mobile) : '';
+  const account = info.data ? accountName(info.data.person) : '';
 
   async function checkAgain() {
     setChecking(true);
@@ -38,11 +37,11 @@ export function NewHereScreen() {
 
   return (
     <Screen contentStyle={styles.content}>
-      {phone ? (
+      {account ? (
         <View style={[styles.verified, { backgroundColor: t.oks }]}>
           <Icon name="check" size={14} color={t.okt} />
           <Text variant="caption" weight="semibold" color="okt">
-            {C.verified(phone)}
+            {C.verified(account)}
           </Text>
         </View>
       ) : null}
@@ -84,7 +83,11 @@ export function NewHereScreen() {
           <Text variant="heading" weight="semibold">
             {C.invitedTitle}
           </Text>
-          <Text color="tx2">{C.invitedText(phone)}</Text>
+          <Text color="tx2">
+            {C.invitedText[0]}
+            <Text weight="semibold">{account}</Text>
+            {C.invitedText[1]}
+          </Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -108,16 +111,16 @@ export function NewHereScreen() {
 
       <View style={styles.spacer} />
       <View style={styles.wrong}>
-        <Text variant="caption">{C.wrongNumber}</Text>
+        <Text variant="caption">{C.otherEmail}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${C.wrongNumber} ${C.changeIt}`}
+          accessibilityLabel={`${C.otherEmail} ${C.signInWithIt}`}
           hitSlop={12}
           onPress={() => void useSession.getState().signOut()}
           style={styles.link}
         >
           <Text variant="caption" weight="semibold" color="brt">
-            {C.changeIt}
+            {C.signInWithIt}
           </Text>
         </Pressable>
       </View>

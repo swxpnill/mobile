@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { ERROR_CODES } from '../errors.ts';
-import { refreshBodySchema, tokenPairSchema, verifyCodeBodySchema } from './auth.ts';
+import { refreshBodySchema, tokenPairSchema, verifyEmailBodySchema } from './auth.ts';
 import { deviceListSchema } from './devices.ts';
 
 const id = '019a4c00-00ff-7000-8000-000000000001';
 const tid = '019a4c00-0000-7000-8000-000000000001';
-const verify = { mobile: '9100000012', code: '123456', deviceId: id };
+const verify = { email: 'rahul.mehta@acme.example', code: '123456', deviceId: id };
 
 describe('verify deviceName', () => {
   it('is optional and trimmed', () => {
-    expect(verifyCodeBodySchema.parse(verify)).not.toHaveProperty('deviceName');
-    expect(verifyCodeBodySchema.parse({ ...verify, deviceName: '  Test Phone A ' }).deviceName).toBe('Test Phone A');
+    expect(verifyEmailBodySchema.parse(verify)).not.toHaveProperty('deviceName');
+    expect(verifyEmailBodySchema.parse({ ...verify, deviceName: '  Test Phone A ' }).deviceName).toBe('Test Phone A');
   });
   it('refuses 61 characters and control characters', () => {
-    expect(verifyCodeBodySchema.safeParse({ ...verify, deviceName: 'x'.repeat(61) }).success).toBe(false);
-    expect(verifyCodeBodySchema.safeParse({ ...verify, deviceName: 'a\u0007b' }).success).toBe(false);
+    expect(verifyEmailBodySchema.safeParse({ ...verify, deviceName: 'x'.repeat(61) }).success).toBe(false);
+    expect(verifyEmailBodySchema.safeParse({ ...verify, deviceName: 'a\u0007b' }).success).toBe(false);
   });
 });
 

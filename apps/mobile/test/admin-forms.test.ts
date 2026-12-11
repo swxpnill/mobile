@@ -79,7 +79,17 @@ describe('company form', () => {
 });
 
 describe('invite form', () => {
-  const base = { name: 'Dinesh Nair', mobile: '99261 44508', plantIds: [] as string[] };
+  const base = { name: 'Dinesh Nair', email: 'dinesh.nair@example.com', mobile: '99261 44508', plantIds: [] as string[] };
+
+  it('requires an email, trimmed and lower-cased', () => {
+    const none = inviteFormSchema.safeParse({ ...base, email: '  ', role: 'owner' });
+    expect(none.error?.issues[0]).toMatchObject({ path: ['email'], message: 'Enter their email' });
+    const bad = inviteFormSchema.safeParse({ ...base, email: 'dinesh@', role: 'owner' });
+    expect(bad.error?.issues[0]).toMatchObject({ path: ['email'], message: 'Enter a valid email address' });
+    expect(inviteFormSchema.parse({ ...base, email: ' Dinesh.Nair@Example.COM ', role: 'owner' }).email).toBe(
+      'dinesh.nair@example.com',
+    );
+  });
 
   it('normalises the mobile and requires a role', () => {
     const r = inviteFormSchema.safeParse({ ...base, role: undefined });

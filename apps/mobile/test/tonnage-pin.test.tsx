@@ -15,6 +15,7 @@ import { LockScreen } from '../src/screens/LockScreen';
 import { SetPinScreen } from '../src/screens/unlock/SetPinScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { auditA11y } from './a11y/audit';
+import { mobileSignIn } from './emailAuth';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
@@ -26,13 +27,7 @@ let mock: MockApi;
 
 async function signedInAs(mobile = '9100000014') {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({
-    method: 'POST',
-    path: '/v1/auth/verify',
-    headers: {},
-    body: { mobile, code: '123456', deviceId },
-  });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 
@@ -129,13 +124,16 @@ describe('PIN screens', () => {
     expect(await checkPin('2580')).toBe('ok');
   });
 
-  it('forgot PIN signs out to OTP and keeps nothing', async () => {
+  it('forgot PIN signs out to email sign-in and keeps nothing', async () => {
     await SecureStore.setItemAsync(NEED_KEY, 'phone_or_pin');
     await lockedWithPin();
     await SecureStore.setItemAsync(NEED_KEY, 'phone_or_pin');
     await wrap(<LockScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Forgot PIN?' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with a code' }));
+    expect(
+      screen.getByText('Sign in again with your email and password, then set a new PIN. Your businesses stay as they are.'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sign in with password' }));
     await waitFor(() => expect(useSession.getState().status).toBe('signedOut'));
     expect(await hasPin()).toBe(false);
   });

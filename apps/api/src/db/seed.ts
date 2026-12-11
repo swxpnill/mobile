@@ -1,5 +1,5 @@
 import { DEFAULT_TENANT_SETTINGS, DEV_PASSWORD, SAMPLE_MASTERS, SAMPLE_WORLD, TRIAL_MS } from '@tonnage/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { createPasswordHasher } from '../auth/password.ts';
 import type { Clock } from '../clock.ts';
@@ -72,17 +72,16 @@ function mastersClash(e: unknown): Error | null {
 }
 
 /**
- * Sample people sign in by email: set each one's email (verified), password hash and the membership
- * email, matching rows by their (proven) mobile. Re-running rewrites the same values.
+ * Sample people sign in by email: set each one's email as verified and the dev password hash, and
+ * each membership's (and the invitation's) email. Re-running rewrites the same values.
  */
 async function seedCredentials(tx: Tx, now: Date, hash: string): Promise<void> {
   for (const u of SAMPLE_WORLD.users) {
     await tx
       .update(people)
       .set({ email: u.email, emailVerifiedAt: now, passwordHash: hash, passwordChangedAt: now, updatedAt: now })
-      .where(and(eq(people.mobile, u.mobile), eq(people.mobileUnproven, false)));
-    // The seeded invitation is phone-era (no email), so it still matches by mobile, as in the mock.
-    if (u.status !== 'invited') await tx.update(users).set({ email: u.email }).where(eq(users.id, u.id));
+      .where(eq(sql`lower(${people.email})`, u.email));
+    await tx.update(users).set({ email: u.email }).where(eq(users.id, u.id));
   }
 }
 
@@ -123,17 +122,18 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
       ...stamps,
     })),
   );
-  // One person per joined number (TON-62); Dinesh's invitation stays unlinked until he accepts.
+  // One person per joined account (TON-62, by email since TON-65); Dinesh's invitation stays
+  // unlinked until he signs up with its email and accepts.
   const joined = w.users.filter((u) => u.status !== 'invited');
   await tx
     .insert(people)
-    .values(joined.map((u) => ({ id: uuidv7(), mobile: u.mobile, name: u.name, ...stamps })))
-    .onConflictDoNothing({ target: people.mobile, where: sql`not mobile_unproven` });
+    .values(joined.map((u) => ({ id: uuidv7(), mobile: u.mobile, name: u.name, email: u.email, ...stamps })))
+    .onConflictDoNothing();
   const personRows = await tx
-    .select({ id: people.id, mobile: people.mobile })
+    .select({ id: people.id, email: people.email })
     .from(people)
-    .where(inArray(people.mobile, joined.map((u) => u.mobile)));
-  const personOf = new Map(personRows.map((p) => [p.mobile, p.id]));
+    .where(inArray(people.email, joined.map((u) => u.email)));
+  const personOf = new Map(personRows.map((p) => [p.email, p.id]));
   await tx.insert(users).values(
     w.users.map((u) => ({
       id: u.id,
@@ -146,7 +146,8 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
       preferences: { unitBasis: 'mt' as const },
       invitedAt: now,
       lastSeenAt: u.status === 'invited' ? null : now,
-      personId: u.status === 'invited' ? null : (personOf.get(u.mobile) ?? null),
+      email: u.email,
+      personId: u.status === 'invited' ? null : (personOf.get(u.email) ?? null),
       joinedAt: u.status === 'invited' ? null : now,
       ...stamps,
     })),

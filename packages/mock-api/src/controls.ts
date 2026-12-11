@@ -13,7 +13,7 @@ import {
 import { dropDevice } from './notifications.ts';
 import { type AddTruckInput, addTruck } from './trucks.ts';
 import { type Clock, toIso } from './clock.ts';
-import { type SentEmail, lastEmail } from './email-outbox.ts';
+import { type SentEmail, lastEmail, latestCode } from './email-outbox.ts';
 import { errorBody } from './errors.ts';
 import type { PushBus } from './notifications.ts';
 import { isJoinedActive, issueTokens } from './sessions.ts';
@@ -69,6 +69,8 @@ export interface MockControls {
   onPush(listener: (m: PushMessage) => void): () => void;
   /** The newest email the mock "sent" to this address (verify or reset code), for Demo tools; null when none. */
   lastEmail(to: string): SentEmail | null;
+  /** The newest email with a code (verify or reset), to anyone: Demo tools show it. Null when none. */
+  latestCode(): SentEmail | null;
   /** Record counts, for demo screens and tests. */
   stats(): Promise<{ orders: number; trucks: number; parties: number; products: number }>;
 }
@@ -172,6 +174,7 @@ export function createControls(deps: {
         return { truckId };
       }),
     lastEmail: (to) => lastEmail(store.state, normalizeEmail(to)),
+    latestCode: () => latestCode(store.state),
     stats: () =>
       enqueue(async () => {
         const s = store.state;
@@ -231,7 +234,11 @@ export function createControls(deps: {
         const user = state.users.find((u) => u.id === userId);
         if (!user || !user.active) throw new Error(`signInAs: no active user ${userId}`);
         // A pending invitation signs in as the person only (no business yet), as the real flow does.
-        const personId = user.personId ?? ensurePerson(state, user.mobile, null, toIso(now)).id;
+        // The invited email, verified: what register + verify would make (password unset).
+        if (!user.personId && !user.email) throw new Error(`signInAs: invitation ${userId} has no email`);
+        const personId =
+          user.personId ??
+          ensurePerson(state, { email: user.email!, mobile: user.mobile, name: null, passwordHash: null }, toIso(now)).id;
         const pair = issueTokens(state, personId, deviceId, isJoinedActive(user) ? user : null, now);
         store.schedulePersist();
         return pair;

@@ -10,7 +10,6 @@ import {
   Group,
   Header,
   MoneyText,
-  OtpInput,
   QtyText,
   Row,
   Screen,
@@ -28,7 +27,6 @@ export default function DesignKit() {
   const router = useRouter();
   const { prefs, setPrefs } = useTheme();
   const [basis, setBasis] = useState<'mt' | 'kg'>('mt');
-  const [code, setCode] = useState('47');
   const [chip, setChip] = useState('All');
   const [busy, setBusy] = useState(false);
 
@@ -135,9 +133,6 @@ export default function DesignKit() {
           />
         ))}
       </View>
-
-      <SectionLabel>One-time code</SectionLabel>
-      <OtpInput value={code} onChange={setCode} />
 
       <SectionLabel>Buttons</SectionLabel>
       <View style={styles.stack}>

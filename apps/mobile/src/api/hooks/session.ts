@@ -1,5 +1,5 @@
-import { type Session, sessionSchema } from '@tonnage/shared';
-import { useQuery } from '@tanstack/react-query';
+import { type Person, type Session, personSchema, sessionSchema } from '@tonnage/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useSession } from '../../auth/session';
 import { rememberSession } from '../../auth/unlock/lockInfo';
@@ -29,4 +29,19 @@ export function useSessionInfo() {
     if (q.data) void rememberSession(q.data);
   }, [q.data]);
   return q;
+}
+
+/**
+ * `PATCH /v1/me/person`: the person's own mobile (a contact number, never used to sign in), copied
+ * by the server to every business they are in. Refetches the session and the profile after.
+ */
+export function useUpdateMyMobile() {
+  const qc = useQueryClient();
+  return useMutation<Person, Error, { mobile: string }>({
+    mutationFn: (body) => api('/v1/me/person', { method: 'PATCH', body, schema: personSchema }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: SESSION_KEY });
+      void qc.invalidateQueries({ queryKey: ['me'] });
+    },
+  });
 }

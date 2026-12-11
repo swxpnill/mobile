@@ -17,9 +17,14 @@ let http: Transport | null = null;
 const holder = globalThis as { __tonnageMockApi?: Promise<MockApi> | null };
 
 /** Where the in-app mock keeps its state. */
-export const MOCK_STORAGE_KEY = 'tonnage.mockState.v4';
+export const MOCK_STORAGE_KEY = 'tonnage.mockState.v5';
 /** Earlier keys (older saved worlds); deleted on start so no stale copy stays on the phone. */
-export const LEGACY_MOCK_STORAGE_KEYS = ['tonnage.mockState', 'tonnage.mockState.v2', 'tonnage.mockState.v3'] as const;
+export const LEGACY_MOCK_STORAGE_KEYS = [
+  'tonnage.mockState',
+  'tonnage.mockState.v2',
+  'tonnage.mockState.v3',
+  'tonnage.mockState.v4',
+] as const;
 
 /**
  * The single in-app mock, persisted to AsyncStorage, with the demo orders. It shows the local dev

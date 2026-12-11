@@ -1,10 +1,10 @@
-import { formatMobile, type Membership } from '@tonnage/shared';
+import type { Membership } from '@tonnage/shared';
 import { useNavigation, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSessionInfo } from '../../api/hooks/session';
 import { useSession } from '../../auth/session';
-import { ACCOUNT_COPY } from '../../copy/account';
+import { ACCOUNT_COPY, accountName } from '../../copy/account';
 import { freshStartOn } from '../../nav/freshStart';
 import { useTheme } from '../../theme/ThemeProvider';
 import { MIN_TOUCH } from '../../theme/tokens';
@@ -58,7 +58,7 @@ export function ChooseBusinessScreen({ mode = 'choose' }: { mode?: 'choose' | 's
     >
       <View style={styles.intro}>
         <Text variant="caption" style={styles.sub}>
-          {C.signedInAs(formatMobile(person.mobile))}
+          {C.signedInAs(accountName(person))}
         </Text>
         <Text variant="title" accessibilityRole="header">
           {mode === 'switch' ? C.switchTitle : C.title}

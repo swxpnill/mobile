@@ -1,4 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
+import { EMAIL_CODE_TTL_MS } from '@tonnage/shared';
 import { sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { Tx } from '../db/client.ts';
@@ -21,7 +22,7 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
 export const RESEND_AFTER_SECONDS = 30;
-export const CODE_TTL_MS = 10 * MINUTE;
+export const CODE_TTL_MS = EMAIL_CODE_TTL_MS;
 export const MAX_CODE_ATTEMPTS = 5;
 /** Register (and resend) and forgot: per email 3 an hour, per phone 10 an hour (spec 5.2). Rate limiting, so off with RATE_LIMIT=off. */
 export const EMAIL_SEND_LIMITS = { perEmailHour: 3, perDeviceHour: 10 } as const;

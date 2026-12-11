@@ -19,6 +19,7 @@ import { HomeScreen } from '../src/screens/home/HomeScreen';
 import { YoureIn, showYoureIn } from '../src/screens/setup/YoureIn';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { auditA11y } from './a11y/audit';
+import { mobileSignIn } from './emailAuth';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true, navigate: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => ({}) }));
@@ -38,8 +39,7 @@ const wrap = (ui: ReactElement) =>
 
 async function signIn(mobile: string) {
   const deviceId = await useSession.getState().ensureDeviceId();
-  await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
-  const res = await mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } });
+  const res = await mobileSignIn(mock, mobile, deviceId);
   await enterAfterVerify(res.body);
 }
 
@@ -91,9 +91,8 @@ describe('Help & tour: Set up Tonnage', () => {
   it('shows the card again for the owner of a new business', async () => {
     const mobile = '9900000041';
     const deviceId = await useSession.getState().ensureDeviceId();
-    await mock.transport.request({ method: 'POST', path: '/v1/auth/request-code', headers: {}, body: { mobile } });
     const v = verifyResponseSchema.parse(
-      (await mock.transport.request({ method: 'POST', path: '/v1/auth/verify', headers: {}, body: { mobile, code: '123456', deviceId } })).body,
+      (await mobileSignIn(mock, mobile, deviceId)).body,
     );
     await useSession.getState().signIn(v);
     const made = await api('/v1/tenants', { method: 'POST', body: { personName: 'Meera Kumar', tenantName: 'Kumar Steels' }, schema: createTenantResponseSchema });

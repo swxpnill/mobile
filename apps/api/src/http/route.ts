@@ -52,8 +52,8 @@ export interface PersonAuth {
   id: string;
   mobile: string;
   name: string | null;
-  /** The sign-in email; null for a phone-era person. */
-  email: string | null;
+  /** The sign-in email. */
+  email: string;
   deviceId: string;
 }
 

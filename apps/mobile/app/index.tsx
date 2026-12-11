@@ -7,13 +7,13 @@ import { firstTab } from '../src/nav/tabs';
 import { LoadingScreen } from '../src/screens/Loading';
 
 /**
- * Entry: in a business → Home; signed out → sign-in; a person without a business (TON-62) → the
+ * Entry: in a business → Home; signed out → Get started (board 47); a person without a business (TON-62) → the
  * next account screen (an invitation, Choose business, New here), or straight into their only one.
  */
 export default function Index() {
   const status = useSession((s) => s.status);
   if (status === 'person') return <AccountEntry />;
-  return <Redirect href={status === 'signedIn' || status === 'locked' ? '/home' : '/sign-in'} />;
+  return <Redirect href={status === 'signedIn' || status === 'locked' ? '/home' : '/get-started'} />;
 }
 
 function AccountEntry() {

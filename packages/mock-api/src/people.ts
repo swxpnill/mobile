@@ -14,14 +14,12 @@ export function memberships(state: MockState, personId: string): UserRec[] {
 }
 
 /**
- * Whether the invitation row is addressed to the person. TON-65 hybrid: an invitation with an email
- * is for the person whose VERIFIED email equals it; one without (phone-era, removed in TON-65
- * Task 14) still matches by mobile.
+ * Whether the invitation row is addressed to the person: the person whose VERIFIED email equals the
+ * invitation's (TON-65). The mobile is never identity.
  */
 export function invitationIsFor(u: UserRec, person: PersonRec): boolean {
-  if (u.personId !== null) return false;
-  if (u.email) return person.emailVerifiedAt !== null && person.email === u.email;
-  return u.mobile === person.mobile && !person.mobileUnproven; // an unproven mobile is never identity
+  if (u.personId !== null || !u.email) return false;
+  return person.emailVerifiedAt !== null && person.email === u.email;
 }
 
 /** Pending invitations to the person: active, not joined, not declined, not expired. */
@@ -67,5 +65,5 @@ export function sessionOf(state: MockState, person: PersonRec, now: number): Ses
   const invitations = pendingInvitations(state, person, now)
     .map((u) => toInvitation(state, u))
     .sort((a, b) => b.invitedAt.localeCompare(a.invitedAt));
-  return { person: { id: person.id, mobile: person.mobile, ...(person.email ? { email: person.email } : {}), name: person.name }, tenants, invitations };
+  return { person: { id: person.id, mobile: person.mobile, email: person.email, name: person.name }, tenants, invitations };
 }

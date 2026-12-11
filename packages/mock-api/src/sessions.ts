@@ -162,7 +162,6 @@ export function pruneTokens(state: MockState, now: number): void {
   for (const [k, rec] of Object.entries(state.refreshTokens)) {
     if (now >= fromIso(rec.expiresAt)) delete state.refreshTokens[k];
   }
-  state.otpSends = state.otpSends.filter((s) => now - fromIso(s.at) < DAY);
 }
 
 /** A tenant pair for a joined membership (demo sign-in and in-process tests). */

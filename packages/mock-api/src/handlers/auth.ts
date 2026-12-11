@@ -1,106 +1,12 @@
-import {
-  OTP_SEND_LIMITS,
-  can,
-  refreshBodySchema,
-  requestCodeBodySchema,
-  signOutBodySchema,
-  verifyCodeBodySchema,
-} from '@tonnage/shared';
+import { can, refreshBodySchema, signOutBodySchema } from '@tonnage/shared';
 import { dropDevice } from '../notifications.ts';
-import { DAY, MINUTE, SECOND, fromIso, toIso } from '../clock.ts';
+import { fromIso, toIso } from '../clock.ts';
 import { ApiError, unauthenticated } from '../errors.ts';
 import { route, type RouteDef } from '../router.ts';
-import { memberships, sessionOf } from '../people.ts';
+import { memberships } from '../people.ts';
 import { REFRESH_GRACE_MS, issueTokens, pruneTokens, revokeDevice, touchDevice } from '../sessions.ts';
-import { type MockState, type OtpRec, ensurePerson } from '../store.ts';
-
-export const DEV_OTP_CODE = '123456';
-export const RESEND_AFTER_SECONDS = 30;
-const OTP_TTL_MS = 5 * MINUTE;
-const HOUR = 60 * MINUTE;
-const MAX_FAILURES = 5;
-const LOCK_MS = 15 * MINUTE;
-
-/** OTP record for a mobile, clearing an expired lock. */
-function otpFor(state: MockState, mobile: string, now: number): OtpRec {
-  const rec = (state.otp[mobile] ??= {
-    issuedAt: null,
-    consumed: false,
-    failures: 0,
-    lockedUntil: null,
-  });
-  if (rec.lockedUntil !== null && now >= fromIso(rec.lockedUntil)) {
-    rec.lockedUntil = null;
-    rec.failures = 0;
-  }
-  return rec;
-}
-
-const locked = () => new ApiError(429, 'OTP_LOCKED');
-const otpInvalid = () => new ApiError(401, 'OTP_INVALID');
-
-const rateLimited = () => new ApiError(429, 'RATE_LIMITED');
-
-/**
- * Refuses a send past the per-number (hour, day) or per-phone (day) limits. Only codes nobody used
- * count (SMS pumping): refusals are not recorded, and a successful verify clears its number and phone.
- */
-function checkSendLimits(state: MockState, mobile: string, deviceId: string | undefined, now: number): void {
-  const within = (ms: number) => state.otpSends.filter((s) => now - fromIso(s.at) < ms);
-  const day = within(DAY);
-  if (within(HOUR).filter((s) => s.mobile === mobile).length >= OTP_SEND_LIMITS.perNumberHour) throw rateLimited();
-  if (day.filter((s) => s.mobile === mobile).length >= OTP_SEND_LIMITS.perNumberDay) throw rateLimited();
-  if (deviceId && day.filter((s) => s.deviceId === deviceId).length >= OTP_SEND_LIMITS.perDeviceDay) throw rateLimited();
-}
 
 export const authRoutes: RouteDef[] = [
-  route('POST', '/v1/auth/request-code', {
-    public: true,
-    body: requestCodeBodySchema,
-    async handler({ body, state, now }) {
-      // Identical for known and unknown numbers: anyone may sign up.
-      const otp = otpFor(state, body.mobile, now);
-      if (otp.lockedUntil !== null) throw locked();
-      if (otp.issuedAt !== null && now - fromIso(otp.issuedAt) < RESEND_AFTER_SECONDS * SECOND) {
-        throw new ApiError(429, 'OTP_RESEND_TOO_SOON');
-      }
-      pruneTokens(state, now);
-      checkSendLimits(state, body.mobile, body.deviceId, now);
-      state.otpSends.push({ mobile: body.mobile, deviceId: body.deviceId ?? null, at: toIso(now) });
-      otp.issuedAt = toIso(now);
-      otp.consumed = false;
-      return { body: { resendAfterSeconds: RESEND_AFTER_SECONDS } };
-    },
-  }),
-
-  route('POST', '/v1/auth/verify', {
-    public: true,
-    body: verifyCodeBodySchema,
-    async handler({ body, state, now }) {
-      const otp = otpFor(state, body.mobile, now);
-      if (otp.lockedUntil !== null) throw locked();
-      if (otp.issuedAt === null || otp.consumed) throw otpInvalid();
-      if (now - fromIso(otp.issuedAt) >= OTP_TTL_MS) throw new ApiError(401, 'OTP_EXPIRED');
-      if (body.code !== DEV_OTP_CODE) {
-        otp.failures += 1;
-        if (otp.failures >= MAX_FAILURES) {
-          otp.lockedUntil = toIso(now + LOCK_MS);
-          throw locked();
-        }
-        throw otpInvalid();
-      }
-
-      otp.consumed = true;
-      otp.failures = 0;
-      state.otpSends = state.otpSends.filter((s) => s.mobile !== body.mobile && s.deviceId !== body.deviceId);
-      pruneTokens(state, now);
-      const person = ensurePerson(state, body.mobile, null, toIso(now));
-      touchDevice(state, person.id, body.deviceId, body.deviceName ?? null, now, true);
-      const pair = issueTokens(state, person.id, body.deviceId, null, now);
-      return { body: { ...pair, session: sessionOf(state, person, now) } };
-    },
-  }),
-
   route('POST', '/v1/auth/refresh', {
     public: true,
     body: refreshBodySchema,

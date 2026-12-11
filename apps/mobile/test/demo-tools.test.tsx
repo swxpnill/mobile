@@ -21,7 +21,7 @@ import { DemoToolsScreen } from '../src/screens/DemoToolsScreen';
 import { MoreScreen } from '../src/screens/MoreScreen';
 import { DemoSignInScreen } from '../src/screens/DemoSignInScreen';
 import { ProfileScreen } from '../src/screens/ProfileScreen';
-import { SignInScreen } from '../src/screens/SignInScreen';
+import { EmailSignInScreen } from '../src/screens/auth/EmailSignInScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { Sheet } from '../src/ui/Sheet';
 import { WakingBanner } from '../src/ui/WakingBanner';
@@ -47,12 +47,14 @@ jest.mock('expo-router', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     useRouter: () => mockRouter,
+    useLocalSearchParams: () => ({}),
     useNavigation: () => mockNavigation,
     Redirect: ({ href }: { href: string }) => <Text testID="redirect">{href}</Text>,
   };
 });
 
 const { ids } = SAMPLE_WORLD;
+const OTHER_PHONE = '019a4c00-00ff-7000-8000-0000000000fe';
 
 /** The tab a person switch from inside the app reset the signed-in stack to (fresh tabs). */
 function freshStartTab(): string | undefined {
@@ -294,10 +296,23 @@ describe('Reset demo data', () => {
   });
 });
 
+describe('Emailed codes', () => {
+  it('shows the newest code the mock emailed, to whom and why, and refreshes', async () => {
+    await wrap(<DemoToolsScreen />);
+    expect(await screen.findByText('No code emailed yet')).toBeOnTheScreen();
+    const post = (path: string, body: unknown) => mock.transport.request({ method: 'POST', path, headers: {}, body });
+    const sent = await post('/v1/auth/password/forgot', { email: 'pooja.kapoor@acme.example', deviceId: OTHER_PHONE });
+    expect(sent.status).toBe(202);
+    await fireEvent.press(screen.getByRole('button', { name: 'Show the last emailed code' }));
+    expect(await screen.findByText('123456')).toBeOnTheScreen();
+    expect(screen.getByText('Reset code · to pooja.kapoor@acme.example')).toBeOnTheScreen();
+  });
+});
+
 describe('Demo sign-in from the Sign in screen', () => {
   it('signed out, the Sign in screen offers sample people and signs in as Rohit without a code', async () => {
     await useSession.getState().signOut();
-    const view = await wrap(<SignInScreen />);
+    const view = await wrap(<EmailSignInScreen />);
     await fireEvent.press(
       await screen.findByRole('button', { name: 'Sign in as a sample person' }),
     );
@@ -316,8 +331,8 @@ describe('Demo sign-in from the Sign in screen', () => {
     const g = globalThis as { __DEV__?: boolean };
     g.__DEV__ = false;
     try {
-      await wrap(<SignInScreen />);
-      await screen.findByText('Sign in');
+      await wrap(<EmailSignInScreen />);
+      await screen.findAllByText('Sign in');
       expect(screen.queryByRole('button', { name: 'Sign in as a sample person' })).toBeNull();
     } finally {
       g.__DEV__ = true;
