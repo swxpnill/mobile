@@ -10,6 +10,7 @@ import {
   expectOk,
   newKey,
   tokenFor,
+  tokenForByPhone,
   useTarget,
 } from '../harness.ts';
 
@@ -99,7 +100,7 @@ export function register(factory: TargetFactory): void {
         userSchema,
         201,
       );
-      const other = await tokenFor(t, second);
+      const other = await tokenForByPhone(t, second);
       const res = await call(t, 'POST', '/v1/plants', {
         token: other,
         idempotencyKey: key,

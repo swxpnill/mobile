@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_WORLD, deviceListSchema, tokenPairSchema, type TokenPair } from '@tonnage/shared';
+import { DEV_PASSWORD, SAMPLE_WORLD, deviceListSchema, tokenPairSchema, type TokenPair } from '@tonnage/shared';
 import {
   DEVICE_A,
   DEVICE_B,
@@ -32,25 +32,24 @@ const refresh = (
     body: { refreshToken, deviceId, tenantId: TENANT, ...extra },
   });
 
-/** Signs in on a phone and names it, as the app does (verify with `deviceName`). */
+/** Signs in on a phone and names it, as the app does (login with `deviceName`). */
 async function signInNamed(
   t: ContractTarget,
-  mobile: string,
+  email: string,
   deviceId: string,
   deviceName?: string,
 ): Promise<TokenPair> {
-  if (deviceName === undefined) return signIn(t, mobile, deviceId);
-  expect((await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } })).status).toBe(200);
-  const v = await call(t, 'POST', '/v1/auth/verify', {
-    body: { mobile, code: '123456', deviceId, deviceName },
+  if (deviceName === undefined) return signIn(t, email, deviceId);
+  const v = await call(t, 'POST', '/v1/auth/login', {
+    body: { email, password: DEV_PASSWORD, deviceId, deviceName },
   });
   expect(v.status, JSON.stringify(v.body)).toBe(200);
-  return signIn(t, mobile, deviceId);
+  return signIn(t, email, deviceId);
 }
 
 /** A sync-scoped pair for a person on a phone (TON-62 PR 2: sync while the app is locked). */
-async function syncPair(t: ContractTarget, mobile: string, deviceId = DEVICE_A) {
-  const full = await signIn(t, mobile, deviceId);
+async function syncPair(t: ContractTarget, email: string, deviceId = DEVICE_A) {
+  const full = await signIn(t, email, deviceId);
   return expectOk(
     await refresh(t, full.refreshToken, deviceId, { scope: 'sync' }),
     tokenPairSchema,
@@ -63,9 +62,9 @@ export function register(factory: TargetFactory): void {
 
     it('lists only my phones and marks the calling one current', async () => {
       const t = target();
-      const a = await signInNamed(t, PEOPLE.rahul.mobile, DEVICE_A, 'Test Phone A');
-      await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
-      await signIn(t, PEOPLE.pooja.mobile, DEVICE_A);
+      const a = await signInNamed(t, PEOPLE.rahul.email, DEVICE_A, 'Test Phone A');
+      await signIn(t, PEOPLE.rahul.email, DEVICE_B);
+      await signIn(t, PEOPLE.pooja.email, DEVICE_A);
       const items = await devices(t, a.accessToken);
       expect(items.map((d) => d.id).sort()).toEqual([DEVICE_A, DEVICE_B].sort());
       expect(items.filter((d) => d.current).map((d) => d.id)).toEqual([DEVICE_A]);
@@ -75,8 +74,8 @@ export function register(factory: TargetFactory): void {
 
     it("another person's phone is 404", async () => {
       const t = target();
-      const rahul = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-      await signIn(t, PEOPLE.pooja.mobile, DEVICE_B);
+      const rahul = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
+      await signIn(t, PEOPLE.pooja.email, DEVICE_B);
       expectError(
         await call(t, 'DELETE', `/v1/devices/${DEVICE_B}`, { token: rahul.accessToken }),
         404,
@@ -91,8 +90,8 @@ export function register(factory: TargetFactory): void {
 
     it('signing out another phone refuses its next refresh', async () => {
       const t = target();
-      const a = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-      const b = await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
+      const a = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
+      const b = await signIn(t, PEOPLE.rahul.email, DEVICE_B);
       expect(
         (await call(t, 'DELETE', `/v1/devices/${DEVICE_B}`, { token: a.accessToken })).status,
       ).toBe(204);
@@ -103,8 +102,8 @@ export function register(factory: TargetFactory): void {
 
     it('delete is idempotent', async () => {
       const t = target();
-      const a = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-      await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
+      const a = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
+      await signIn(t, PEOPLE.rahul.email, DEVICE_B);
       expect(
         (await call(t, 'DELETE', `/v1/devices/${DEVICE_B}`, { token: a.accessToken })).status,
       ).toBe(204);
@@ -115,11 +114,11 @@ export function register(factory: TargetFactory): void {
 
     it('a signed-out phone that verifies again is listed again', async () => {
       const t = target();
-      const a = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-      await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
+      const a = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
+      await signIn(t, PEOPLE.rahul.email, DEVICE_B);
       await call(t, 'DELETE', `/v1/devices/${DEVICE_B}`, { token: a.accessToken });
       t.clock.advance(31 * SECOND);
-      await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
+      await signIn(t, PEOPLE.rahul.email, DEVICE_B);
       expect((await devices(t, a.accessToken)).map((d) => d.id).sort()).toEqual(
         [DEVICE_A, DEVICE_B].sort(),
       );
@@ -127,12 +126,13 @@ export function register(factory: TargetFactory): void {
 
     it('deviceName is validated', async () => {
       const t = target();
-      const mobile = PEOPLE.rahul.mobile;
-      expect((await call(t, 'POST', '/v1/auth/request-code', { body: { mobile } })).status).toBe(
-        200,
-      );
-      const res = await call(t, 'POST', '/v1/auth/verify', {
-        body: { mobile, code: '123456', deviceId: DEVICE_A, deviceName: 'x'.repeat(61) },
+      const res = await call(t, 'POST', '/v1/auth/login', {
+        body: {
+          email: PEOPLE.rahul.email,
+          password: DEV_PASSWORD,
+          deviceId: DEVICE_A,
+          deviceName: 'x'.repeat(61),
+        },
       });
       const body = expectError(res, 422, 'VALIDATION');
       expect(JSON.stringify(body.details)).toContain('deviceName');
@@ -140,8 +140,8 @@ export function register(factory: TargetFactory): void {
 
     it('person and business tokens both work on the devices routes', async () => {
       const t = target();
-      const person = await personSignIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-      const business = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
+      const person = await personSignIn(t, PEOPLE.rahul.email, DEVICE_A);
+      const business = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
       expect((await devices(t, person.accessToken)).length).toBe(1);
       expect((await devices(t, business.accessToken)).length).toBe(1);
     });
@@ -149,7 +149,7 @@ export function register(factory: TargetFactory): void {
     describe('sync scope', () => {
       it('a sync-scoped token pushes and pulls', async () => {
         const t = target();
-        const pair = await syncPair(t, PEOPLE.rohit.mobile);
+        const pair = await syncPair(t, PEOPLE.rohit.email);
         expect(pair.scope).toBe('sync');
         expect(pair.tenantId).toBe(TENANT);
         expect(
@@ -166,7 +166,7 @@ export function register(factory: TargetFactory): void {
 
       it('a sync-scoped token is refused elsewhere', async () => {
         const t = target();
-        const pair = await syncPair(t, PEOPLE.rohit.mobile);
+        const pair = await syncPair(t, PEOPLE.rohit.email);
         for (const path of [
           '/v1/orders',
           '/v1/me',
@@ -181,7 +181,7 @@ export function register(factory: TargetFactory): void {
       it('sync scope needs a capture role', async () => {
         const t = target();
         for (const who of [PEOPLE.pooja, PEOPLE.kavya]) {
-          const full = await signIn(t, who.mobile, DEVICE_A);
+          const full = await signIn(t, who.email, DEVICE_A);
           expectError(
             await refresh(t, full.refreshToken, DEVICE_A, { scope: 'sync' }),
             403,
@@ -192,7 +192,7 @@ export function register(factory: TargetFactory): void {
 
       it('sync scope needs tenantId', async () => {
         const t = target();
-        const full = await signIn(t, PEOPLE.rohit.mobile, DEVICE_A);
+        const full = await signIn(t, PEOPLE.rohit.email, DEVICE_A);
         const res = await call(t, 'POST', '/v1/auth/refresh', {
           body: { refreshToken: full.refreshToken, deviceId: DEVICE_A, scope: 'sync' },
         });
@@ -201,7 +201,7 @@ export function register(factory: TargetFactory): void {
 
       it('a sync refresh rotates like any other', async () => {
         const t = target();
-        const full = await signIn(t, PEOPLE.rohit.mobile, DEVICE_A);
+        const full = await signIn(t, PEOPLE.rohit.email, DEVICE_A);
         const next = expectOk(
           await refresh(t, full.refreshToken, DEVICE_A, { scope: 'sync' }),
           tokenPairSchema,
@@ -217,8 +217,8 @@ export function register(factory: TargetFactory): void {
 
       it("a signed-out phone's sync refresh is refused", async () => {
         const t = target();
-        const other = await signIn(t, PEOPLE.rohit.mobile, DEVICE_B);
-        const full = await signIn(t, PEOPLE.rohit.mobile, DEVICE_A);
+        const other = await signIn(t, PEOPLE.rohit.email, DEVICE_B);
+        const full = await signIn(t, PEOPLE.rohit.email, DEVICE_A);
         expect(
           (await call(t, 'DELETE', `/v1/devices/${DEVICE_A}`, { token: other.accessToken })).status,
         ).toBe(204);

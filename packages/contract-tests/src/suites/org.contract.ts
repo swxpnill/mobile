@@ -13,6 +13,7 @@ import {
   expectOk,
   expectSameResponse,
   newKey,
+  ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -262,7 +263,7 @@ export function register(factory: TargetFactory): void {
         // …and the other tenant still sees only its own company.
         const theirs = expectOk(
           await call(t, 'GET', '/v1/companies', {
-            token: await tokenFor(t, { mobile: other.ownerMobile }),
+            token: await tokenFor(t, { email: ownerEmailOf(other) }),
           }),
           companies,
         );

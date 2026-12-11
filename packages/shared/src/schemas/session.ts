@@ -1,14 +1,13 @@
 import { z } from 'zod';
-import { idSchema, normalizedMobileSchema, roleSchema } from './common.ts';
+import { displayNameSchema, idSchema, normalizedMobileSchema, roleSchema } from './common.ts';
 import { tokenPairSchema } from './auth.ts';
-
-/** "Your name" and "Business group name": 2–60 characters after trimming. */
-export const displayNameSchema = z.string().trim().min(2).max(60);
 
 /** A person: one per mobile number, across every business. `name` is null until they give one. */
 export const personSchema = z.object({
   id: idSchema,
   mobile: normalizedMobileSchema,
+  /** The sign-in email; null or absent until a later task makes it required. */
+  email: z.email().nullable().optional(),
   name: displayNameSchema.nullable(),
 });
 export type Person = z.infer<typeof personSchema>;
@@ -52,6 +51,10 @@ export type Session = z.infer<typeof sessionSchema>;
 /** `200` of `POST /v1/auth/verify`: a person token pair plus the session. */
 export const verifyResponseSchema = tokenPairSchema.extend({ session: sessionSchema });
 export type VerifyResponse = z.infer<typeof verifyResponseSchema>;
+
+/** `200` of the password reset: a person token pair plus how many other phones were signed out. */
+export const resetResponseSchema = verifyResponseSchema.extend({ signedOutPhones: z.number().int().min(0) });
+export type ResetResponse = z.infer<typeof resetResponseSchema>;
 
 export const tenantSessionBodySchema = z.object({ tenantId: idSchema });
 export type TenantSessionBody = z.infer<typeof tenantSessionBodySchema>;

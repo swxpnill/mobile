@@ -1,13 +1,13 @@
-import { OTP_SEND_LIMITS, type ErrorCode, type VerifyResponse } from '@tonnage/shared';
+import { OTP_SEND_LIMITS, type VerifyResponse } from '@tonnage/shared';
 import { and, asc, eq, gte, lt, or } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { Db, Tx } from '../db/client.ts';
 import { otpChallenges, otpSends } from '../db/schema/index.ts';
 import type { Env } from '../env.ts';
-import { AppError } from '../http/errors.ts';
 import { createOtpHasher } from './crypto.ts';
 import { newOtpCode, type OtpProvider } from './otp-provider.ts';
 import { ensurePerson, loadSession, touchDevice } from './people.ts';
+import { Refusal } from './refusal.ts';
 import type { Tokens } from './tokens.ts';
 
 const MINUTE = 60_000;
@@ -35,17 +35,6 @@ export interface OtpService {
   verify(input: VerifyInput, now: number): Promise<VerifyResponse>;
 }
 
-/** A refusal, returned from the transaction so its writes commit, then thrown (Ruling 5). */
-class Refusal {
-  constructor(
-    readonly status: number,
-    readonly code: ErrorCode,
-    readonly retryAfterSeconds?: number,
-  ) {}
-  toError(): AppError {
-    return new AppError(this.status, this.code, undefined, this.retryAfterSeconds);
-  }
-}
 
 const otpInvalid = () => new Refusal(401, 'OTP_INVALID');
 const otpLocked = () => new Refusal(429, 'OTP_LOCKED');

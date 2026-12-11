@@ -127,6 +127,18 @@ const B5_SETUP_ROUTES = [
   'POST /v1/setup/show',
 ];
 
+/** TON-65 PR 1: email + password sign-in, and the person's own mobile. */
+const EMAIL_AUTH_ROUTES = [
+  'POST /v1/auth/register',
+  'POST /v1/auth/verify-email',
+  'POST /v1/auth/verify-email/resend',
+  'POST /v1/auth/login',
+  'POST /v1/auth/password/forgot',
+  'POST /v1/auth/password/reset',
+  'POST /v1/auth/password/change',
+  'PATCH /v1/me/person',
+];
+
 const normalise = (path: string) => path.replace(/\{(\w+)\}/g, ':$1');
 
 const shape = (r: {
@@ -181,6 +193,12 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
     expect(B5_IDENTITY_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
   });
 
+  it('the email auth list is distinct, every one of them in the mock', () => {
+    expect(new Set(EMAIL_AUTH_ROUTES).size).toBe(EMAIL_AUTH_ROUTES.length);
+    const mock = new Set(ALL_ROUTES.map((r) => `${r.method} ${normalise(r.pattern)}`));
+    expect(EMAIL_AUTH_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
+  });
+
   it('the API registers exactly the M1, B2, B3, B4, identity and device routes under /v1, with the same public, person, action, idempotent and sync', async () => {
     const { app } = await buildTestApp();
     const wanted = new Set<string>([
@@ -191,6 +209,7 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       ...B5_IDENTITY_ROUTES,
       ...B5_DEVICE_ROUTES,
       ...B5_SETUP_ROUTES,
+      ...EMAIL_AUTH_ROUTES,
     ]);
     const mock = ALL_ROUTES.map((r) => shape({ ...r, path: r.pattern }))
       .filter((s) => wanted.has(s.route))
@@ -200,7 +219,8 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       .map((r) => shape({ ...r, path: r.url }))
       .sort(byRoute);
     expect(api).toHaveLength(
-      48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length,
+      48 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length +
+        EMAIL_AUTH_ROUTES.length,
     );
     expect(api).toEqual(mock);
   });

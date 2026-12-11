@@ -1,6 +1,7 @@
-import { DEFAULT_TENANT_SETTINGS, SAMPLE_MASTERS, SAMPLE_WORLD, TRIAL_MS } from '@tonnage/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { DEFAULT_TENANT_SETTINGS, DEV_PASSWORD, SAMPLE_MASTERS, SAMPLE_WORLD, TRIAL_MS } from '@tonnage/shared';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
+import { createPasswordHasher } from '../auth/password.ts';
 import type { Clock } from '../clock.ts';
 import type { Db, Tx } from './client.ts';
 import { pgError } from './pg-error.ts';
@@ -27,12 +28,18 @@ import {
  * Demo orders are not seeded (plan Ruling 10).
  */
 export async function seed(ownerDb: Db, clock: Clock): Promise<{ tenantId: string }> {
+  // The sample people all share a published password (DEV_PASSWORD): never in a production database.
+  if (process.env.NODE_ENV === 'production') throw new Error('seed: refusing to run with NODE_ENV=production');
   const tenantId = SAMPLE_WORLD.tenant.id;
   const now = new Date(clock.now());
+  // One Argon2id hash of DEV_PASSWORD, reused for every sample person (salted once; they are sample data).
+  const devHash = await createPasswordHasher().hash(DEV_PASSWORD);
 
   await ownerDb.transaction(async (tx) => {
     const tenant = await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId));
     if (tenant.length === 0) await seedOrg(tx, tenantId, now);
+    // Every run, so a database seeded before TON-65 gains the emails and passwords (idempotent updates).
+    await seedCredentials(tx, now, devHash);
     // Checked on its own, so a database seeded before B2 (org layer only) gains the masters.
     const firstParty = SAMPLE_MASTERS.parties[0]?.id ?? '';
     const masters = await tx.select({ id: parties.id }).from(parties).where(eq(parties.id, firstParty));
@@ -62,6 +69,21 @@ function mastersClash(e: unknown): Error | null {
       '(stop `pnpm dev:db`, delete apps/api/.pgdata, then run db:migrate and db:seed again).',
     { cause: e },
   );
+}
+
+/**
+ * Sample people sign in by email: set each one's email (verified), password hash and the membership
+ * email, matching rows by their (proven) mobile. Re-running rewrites the same values.
+ */
+async function seedCredentials(tx: Tx, now: Date, hash: string): Promise<void> {
+  for (const u of SAMPLE_WORLD.users) {
+    await tx
+      .update(people)
+      .set({ email: u.email, emailVerifiedAt: now, passwordHash: hash, passwordChangedAt: now, updatedAt: now })
+      .where(and(eq(people.mobile, u.mobile), eq(people.mobileUnproven, false)));
+    // The seeded invitation is phone-era (no email), so it still matches by mobile, as in the mock.
+    if (u.status !== 'invited') await tx.update(users).set({ email: u.email }).where(eq(users.id, u.id));
+  }
 }
 
 /** The org layer: tenant, companies, plants, users and their plants. */
@@ -106,7 +128,7 @@ async function seedOrg(tx: Tx, tenantId: string, now: Date): Promise<void> {
   await tx
     .insert(people)
     .values(joined.map((u) => ({ id: uuidv7(), mobile: u.mobile, name: u.name, ...stamps })))
-    .onConflictDoNothing({ target: people.mobile });
+    .onConflictDoNothing({ target: people.mobile, where: sql`not mobile_unproven` });
   const personRows = await tx
     .select({ id: people.id, mobile: people.mobile })
     .from(people)

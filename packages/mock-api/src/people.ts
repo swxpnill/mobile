@@ -13,11 +13,20 @@ export function memberships(state: MockState, personId: string): UserRec[] {
   return state.users.filter((u) => u.personId === personId && isJoinedActive(u));
 }
 
-/** Pending invitations to the number: active, not joined, not declined, not expired. */
-export function pendingInvitations(state: MockState, mobile: string, now: number): UserRec[] {
-  return state.users.filter(
-    (u) => u.mobile === mobile && u.personId === null && membershipStatus(u, now) === 'invited',
-  );
+/**
+ * Whether the invitation row is addressed to the person. TON-65 hybrid: an invitation with an email
+ * is for the person whose VERIFIED email equals it; one without (phone-era, removed in TON-65
+ * Task 14) still matches by mobile.
+ */
+export function invitationIsFor(u: UserRec, person: PersonRec): boolean {
+  if (u.personId !== null) return false;
+  if (u.email) return person.emailVerifiedAt !== null && person.email === u.email;
+  return u.mobile === person.mobile && !person.mobileUnproven; // an unproven mobile is never identity
+}
+
+/** Pending invitations to the person: active, not joined, not declined, not expired. */
+export function pendingInvitations(state: MockState, person: PersonRec, now: number): UserRec[] {
+  return state.users.filter((u) => invitationIsFor(u, person) && membershipStatus(u, now) === 'invited');
 }
 
 const tenantName = (state: MockState, id: string) => state.tenants.find((t) => t.id === id)?.name ?? '';
@@ -55,8 +64,8 @@ export function sessionOf(state: MockState, person: PersonRec, now: number): Ses
       (a, b) =>
         (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '') || a.tenantName.localeCompare(b.tenantName),
     );
-  const invitations = pendingInvitations(state, person.mobile, now)
+  const invitations = pendingInvitations(state, person, now)
     .map((u) => toInvitation(state, u))
     .sort((a, b) => b.invitedAt.localeCompare(a.invitedAt));
-  return { person: { id: person.id, mobile: person.mobile, name: person.name }, tenants, invitations };
+  return { person: { id: person.id, mobile: person.mobile, ...(person.email ? { email: person.email } : {}), name: person.name }, tenants, invitations };
 }

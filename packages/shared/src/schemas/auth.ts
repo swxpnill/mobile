@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { idSchema, mobileInputSchema } from './common.ts';
+import { displayNameSchema, idSchema, mobileInputSchema } from './common.ts';
 import { deviceNameSchema } from './devices.ts';
+import { emailInputSchema } from '../email.ts';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../rules/password.ts';
 
 /** `deviceId` lets the server limit sends per phone; older apps may leave it out. */
 export const requestCodeBodySchema = z.object({ mobile: mobileInputSchema, deviceId: idSchema.optional() });
@@ -44,3 +46,63 @@ export type RefreshBody = z.infer<typeof refreshBodySchema>;
 
 export const signOutBodySchema = z.object({ refreshToken: z.string().min(1) });
 export type SignOutBody = z.infer<typeof signOutBodySchema>;
+
+/** A password as typed: 8–128 characters, never trimmed. Strength rules are `passwordProblems`. */
+export const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
+
+/** `POST /v1/auth/register`: a new account; the server emails a code. */
+export const registerBodySchema = z.object({
+  name: displayNameSchema,
+  email: emailInputSchema,
+  mobile: mobileInputSchema,
+  password: passwordSchema,
+  deviceId: idSchema,
+});
+export type RegisterBody = z.output<typeof registerBodySchema>;
+export type RegisterBodyInput = z.input<typeof registerBodySchema>;
+
+export const verifyEmailBodySchema = z.object({
+  email: emailInputSchema,
+  code: z.string().regex(/^\d{6}$/),
+  deviceId: idSchema,
+  deviceName: deviceNameSchema.optional(),
+});
+export type VerifyEmailBody = z.output<typeof verifyEmailBodySchema>;
+
+export const resendEmailCodeBodySchema = z.object({ email: emailInputSchema, deviceId: idSchema });
+export type ResendEmailCodeBody = z.output<typeof resendEmailCodeBodySchema>;
+
+export const loginBodySchema = z.object({
+  email: emailInputSchema,
+  password: passwordSchema,
+  deviceId: idSchema,
+  deviceName: deviceNameSchema.optional(),
+});
+export type LoginBody = z.output<typeof loginBodySchema>;
+
+export const forgotPasswordBodySchema = z.object({ email: emailInputSchema, deviceId: idSchema });
+export type ForgotPasswordBody = z.output<typeof forgotPasswordBodySchema>;
+
+export const resetPasswordBodySchema = z.object({
+  email: emailInputSchema,
+  code: z.string().regex(/^\d{6}$/),
+  newPassword: passwordSchema,
+  deviceId: idSchema,
+  deviceName: deviceNameSchema.optional(),
+});
+export type ResetPasswordBody = z.output<typeof resetPasswordBodySchema>;
+
+export const changePasswordBodySchema = z.object({ current: passwordSchema, new: passwordSchema });
+export type ChangePasswordBody = z.output<typeof changePasswordBodySchema>;
+
+/** `200` of register and resend: when the next code may be asked for. */
+export const registerResponseSchema = z.object({ resendAfterSeconds: z.number().int().min(0) });
+export type RegisterResponse = z.infer<typeof registerResponseSchema>;
+
+/** `200` of `POST /v1/me/password` and the reset: how many other phones were signed out. */
+export const changePasswordResponseSchema = z.object({ signedOutPhones: z.number().int().min(0) });
+export type ChangePasswordResponse = z.infer<typeof changePasswordResponseSchema>;
+
+/** `details` of `INVALID_CREDENTIALS`. */
+export const invalidCredentialsDetailsSchema = z.object({ triesLeft: z.number().int().min(0) });
+export type InvalidCredentialsDetails = z.infer<typeof invalidCredentialsDetailsSchema>;

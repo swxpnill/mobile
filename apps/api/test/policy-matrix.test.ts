@@ -50,10 +50,11 @@ const send = async (role: Role, r: RouteTableEntry, path: string) => {
 const code = (body: unknown) => (body as { code?: unknown } | null)?.code;
 
 describe('policy matrix', () => {
-  it('covers the M1 + M2 routes, B3, B4, identity and devices: 5 public, 7 person, every other one with an action', () => {
+  it('covers the M1 + M2 routes, B3, B4, identity, devices and email auth: 11 public, 9 person, every other one with an action', () => {
     // + B4's twelve (six notification routes, five money routes, the reports) + identity's six
-    // + TON-62 PR 2's two (signed-in phones) + PR 3a's five (the setup guide).
-    expect(routes).toHaveLength(64 + 12 + 6 + 2 + 5);
+    // + TON-62 PR 2's two (signed-in phones) + PR 3a's five (the setup guide) + TON-65's eight (email
+    // sign-in and the person's own mobile).
+    expect(routes).toHaveLength(64 + 12 + 6 + 2 + 5 + 8);
     expect(personRoutes.map(name).sort()).toEqual(
       [
         'GET /v1/session',
@@ -63,6 +64,8 @@ describe('policy matrix', () => {
         'POST /v1/invitations/:id/decline',
         'GET /v1/devices',
         'DELETE /v1/devices/:id',
+        'POST /v1/auth/password/change',
+        'PATCH /v1/me/person',
       ].sort(),
     );
     // Only the phone's sync routes take a sync-only token (a locked phone's sync).
@@ -70,7 +73,19 @@ describe('policy matrix', () => {
       ['GET /v1/supervisor/done-today', 'GET /v1/supervisor/tasks', 'POST /v1/weighments/sync'].sort(),
     );
     expect(routes.filter((r) => r.public === true).map(name).sort()).toEqual(
-      ['GET /v1/meta', 'POST /v1/auth/refresh', 'POST /v1/auth/request-code', 'POST /v1/auth/sign-out', 'POST /v1/auth/verify'].sort(),
+      [
+        'GET /v1/meta',
+        'POST /v1/auth/refresh',
+        'POST /v1/auth/request-code',
+        'POST /v1/auth/sign-out',
+        'POST /v1/auth/verify',
+        'POST /v1/auth/register',
+        'POST /v1/auth/verify-email',
+        'POST /v1/auth/verify-email/resend',
+        'POST /v1/auth/login',
+        'POST /v1/auth/password/forgot',
+        'POST /v1/auth/password/reset',
+      ].sort(),
     );
     expect(authed.every((r) => r.action !== undefined)).toBe(true);
   });

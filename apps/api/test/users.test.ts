@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTokens } from '../src/auth/tokens.ts';
-import { activityLog, plants, refreshTokens, userPlants, users } from '../src/db/schema/index.ts';
+import { activityLog, people, plants, refreshTokens, userPlants, users } from '../src/db/schema/index.ts';
 import {
   bearerFor,
   buildTestApp,
@@ -150,28 +150,55 @@ describe('invite', () => {
   });
 
   it('invite with a mobile already in the tenant under concurrency → one 201, one 409 MOBILE_EXISTS', async () => {
-    // An uncommitted row with the mobile is held open on its own connection, so neither request can
-    // see it in its existence check; both then wait on the unique index. Rolling it back lets one
-    // insert win, and the other gets the unique violation, which must surface as MOBILE_EXISTS.
-    await withLockHolder(t.ownerDb, async (holder, track) => {
-      await holder.query(
-        `insert into users (id, tenant_id, name, mobile, role, invited_at, created_at, updated_at)
-         values ($1, $2, 'Holder', '+919100000077', 'city_staff', now(), now(), now())`,
-        [uuidv7(), w.tenantId],
-      );
-      const body = { name: 'Race', mobile: '9100000077', role: 'city_staff', plantIds: [] };
-      const inFlight = [track(invite(w.owner, body)), track(invite(w.owner, body))];
-      await waitForLockWaiters(t.ownerDb, 2);
-      await holder.query('rollback');
-      const results = await Promise.all(inFlight);
-      expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
-      expect(results.find((r) => r.statusCode === 409)?.json().code).toBe('MOBILE_EXISTS');
-      const rows = await t.ownerDb
-        .select()
-        .from(users)
-        .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919100000077')));
-      expect(rows).toHaveLength(1);
-    });
+    // (tenant, mobile) is not unique in the database any more; the invite orders the two requests itself.
+    const body = { name: 'Race', mobile: '9100000077', role: 'city_staff', plantIds: [] };
+    const results = await Promise.all([invite(w.owner, body), invite(w.owner, body)]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.statusCode === 409)?.json().code).toBe('MOBILE_EXISTS');
+    const rows = await t.ownerDb
+      .select()
+      .from(users)
+      .where(and(eq(users.tenantId, w.tenantId), eq(users.mobile, '+919100000077')));
+    expect(rows).toHaveLength(1);
+  });
+});
+
+describe('invite by email (TON-65)', () => {
+  const byEmail = (email: string, mobile = '9100000061') => ({ name: 'Eve', email, mobile, role: 'city_staff', plantIds: [] });
+
+  it('stores and answers the normalised email; the same email again → 409 EMAIL_EXISTS, a shared mobile is fine', async () => {
+    const res = await invite(w.owner, byEmail(' Eve.Rao@X.Example '));
+    expect(res.statusCode).toBe(201);
+    expect(userSchema.parse(res.json()).email).toBe('eve.rao@x.example');
+    const again = await invite(w.owner, byEmail('eve.rao@x.example', '9100000062'));
+    expect(again.statusCode).toBe(409);
+    expect(again.json().code).toBe('EMAIL_EXISTS');
+    // Another email with a mobile a member already has (memberships may share a mobile).
+    expect((await invite(w.owner, byEmail('other@x.example', '9100000013'))).statusCode).toBe(201);
+  });
+
+  it('a member whose account has the email (their membership row has none) → 409 EMAIL_EXISTS', async () => {
+    const [staff] = await t.ownerDb.select({ personId: users.personId }).from(users).where(eq(users.id, w.staffId));
+    await t.ownerDb.update(people).set({ email: 'pooja@x.example', emailVerifiedAt: new Date(TEST_NOW) }).where(eq(people.id, staff!.personId!));
+    const res = await invite(w.owner, byEmail('Pooja@X.example'));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('EMAIL_EXISTS');
+  });
+
+  it('a declined invitation by email is sent again (200) with the new mobile', async () => {
+    const first = userSchema.parse((await invite(w.owner, byEmail('dee@x.example'))).json());
+    await t.ownerDb.update(users).set({ declinedAt: new Date(TEST_NOW) }).where(eq(users.id, first.id));
+    const res = await invite(w.owner, byEmail('dee@x.example', '9100000063'));
+    expect(res.statusCode).toBe(200);
+    expect(userSchema.parse(res.json())).toMatchObject({ id: first.id, email: 'dee@x.example', mobile: '+919100000063', status: 'invited' });
+  });
+
+  it('one email invited twice at once → one 201, one 409 EMAIL_EXISTS', async () => {
+    const results = await Promise.all([invite(w.owner, byEmail('race@x.example', '9100000064')), invite(w.owner, byEmail('race@x.example', '9100000065'))]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.statusCode === 409)?.json().code).toBe('EMAIL_EXISTS');
+    const rows = await t.ownerDb.select().from(users).where(and(eq(users.tenantId, w.tenantId), eq(users.email, 'race@x.example')));
+    expect(rows).toHaveLength(1);
   });
 });
 

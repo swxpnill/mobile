@@ -26,6 +26,8 @@ import {
   expectSameResponse,
   newKey,
   signIn,
+  signInByPhone,
+  ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -77,7 +79,7 @@ export function register(factory: TargetFactory): void {
     describe('verify', () => {
       it('verify 123456 → token pair; GET /v1/me with it → Rahul, role owner', async () => {
         const t = target();
-        const pair = await signIn(t, PEOPLE.rahul.mobile);
+        const pair = await signInByPhone(t, PEOPLE.rahul.mobile);
         const me = expectOk(await call(t, 'GET', '/v1/me', { token: pair.accessToken }), meSchema);
         expect(me).toMatchObject({ id: PEOPLE.rahul.id, name: 'Rahul Mehta', role: 'owner' });
       });
@@ -94,7 +96,7 @@ export function register(factory: TargetFactory): void {
         t.clock.advance(15 * MINUTE - SECOND);
         expectError(await requestCode(t, mobile), 429, 'OTP_LOCKED');
         t.clock.advance(SECOND);
-        await signIn(t, mobile);
+        await signInByPhone(t, mobile);
       });
 
       it('challenge older than 5 min → 401 OTP_EXPIRED', async () => {
@@ -113,7 +115,7 @@ export function register(factory: TargetFactory): void {
 
       it('consumed code reused → 401 OTP_INVALID', async () => {
         const t = target();
-        await signIn(t, PEOPLE.rahul.mobile);
+        await signInByPhone(t, PEOPLE.rahul.mobile);
         expectError(await verify(t, PEOPLE.rahul.mobile), 401, 'OTP_INVALID');
       });
 
@@ -140,7 +142,7 @@ export function register(factory: TargetFactory): void {
       it('verify answers a person token and the session; the business is entered separately', async () => {
         const t = target();
         const other = await t.fixtures.createTenant('Bansal Metals');
-        const otherOwner = await tokenFor(t, { mobile: other.ownerMobile });
+        const otherOwner = await tokenFor(t, { email: ownerEmailOf(other) });
         const inv = expectOk(
           await call(t, 'POST', '/v1/users', {
             token: otherOwner,
@@ -176,7 +178,7 @@ export function register(factory: TargetFactory): void {
     describe('tokens', () => {
       it('refresh rotates: new pair works; old token then 401 after 30 s', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.email);
         const p2 = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         expect(p2.refreshToken).not.toBe(p1.refreshToken);
         expectOk(await call(t, 'GET', '/v1/me', { token: p2.accessToken }), meSchema);
@@ -186,7 +188,7 @@ export function register(factory: TargetFactory): void {
 
       it('Review Focus 3: same old refresh twice within 30 s → identical new pair', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.email);
         const first = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         t.clock.advance(10 * SECOND);
         const retry = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
@@ -196,7 +198,7 @@ export function register(factory: TargetFactory): void {
 
       it('Review Focus 3: reuse after grace → 401 and the newer refresh token is also revoked', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.email);
         const p2 = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         t.clock.advance(30 * SECOND);
         expectError(await refresh(t, p1.refreshToken), 401, 'UNAUTHENTICATED');
@@ -205,9 +207,9 @@ export function register(factory: TargetFactory): void {
 
       it('reuse detection revokes that device only, not the person’s other devices or other users', async () => {
         const t = target();
-        const phone = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-        const tablet = await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
-        const pooja = await signIn(t, PEOPLE.pooja.mobile, DEVICE_A);
+        const phone = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
+        const tablet = await signIn(t, PEOPLE.rahul.email, DEVICE_B);
+        const pooja = await signIn(t, PEOPLE.pooja.email, DEVICE_A);
         expectOk(await refresh(t, phone.refreshToken), tokenPairSchema);
         t.clock.advance(31 * SECOND);
         expectError(await refresh(t, phone.refreshToken), 401, 'UNAUTHENTICATED');
@@ -217,13 +219,13 @@ export function register(factory: TargetFactory): void {
 
       it('refresh from a different deviceId → 401', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
+        const p1 = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
         expectError(await refresh(t, p1.refreshToken, DEVICE_B), 401, 'UNAUTHENTICATED');
       });
 
       it('access token rejected after 15 min → 401 UNAUTHENTICATED; refresh still works', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.email);
         t.clock.advance(15 * MINUTE - SECOND);
         expectOk(await call(t, 'GET', '/v1/me', { token: p1.accessToken }), meSchema);
         t.clock.advance(SECOND);
@@ -238,7 +240,7 @@ export function register(factory: TargetFactory): void {
 
       it('refresh token lasts 60 days from its last use (rolling)', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.email);
         t.clock.advance(59 * DAY);
         const p2 = expectOk(await refresh(t, p1.refreshToken), tokenPairSchema);
         t.clock.advance(59 * DAY);
@@ -249,7 +251,7 @@ export function register(factory: TargetFactory): void {
 
       it('sign-out → 204; that refresh token no longer works', async () => {
         const t = target();
-        const p1 = await signIn(t, PEOPLE.rahul.mobile);
+        const p1 = await signIn(t, PEOPLE.rahul.email);
         const out = await call(t, 'POST', '/v1/auth/sign-out', {
           body: { refreshToken: p1.refreshToken },
         });

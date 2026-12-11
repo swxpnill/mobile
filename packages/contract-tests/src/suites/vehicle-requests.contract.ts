@@ -17,6 +17,7 @@ import {
   expectError,
   expectOk,
   newKey,
+  ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -153,7 +154,7 @@ export function register(factory: TargetFactory): void {
       const t = target();
       const { order, a } = await canvas(t);
       const other = await t.fixtures.createTenant('Other Group');
-      const theirs = await tokenFor(t, { mobile: other.ownerMobile });
+      const theirs = await tokenFor(t, { email: ownerEmailOf(other) });
       expectError(await post(t, theirs, order.id, body([{ orderLineId: a.lines[0]!.id, kg: 1_000 }])), 404, 'NOT_FOUND');
     });
 

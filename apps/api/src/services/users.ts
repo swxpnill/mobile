@@ -1,7 +1,6 @@
 import { plantRule, type Role } from '@tonnage/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../db/client.ts';
-import { pgError } from '../db/pg-error.ts';
 import { plants, userPlants, users } from '../db/schema/index.ts';
 import { AppError } from '../http/errors.ts';
 import { isId } from './org.ts';
@@ -102,17 +101,4 @@ export async function lockUser(tx: Tx, tenantId: string, id: string | undefined)
     .for('no key update');
   if (!row) throw new AppError(404, 'NOT_FOUND');
   return row;
-}
-
-/** Runs an invite write; a unique violation on (tenant_id, mobile) becomes 409 MOBILE_EXISTS. */
-export async function withMobileUniqueness<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (e) {
-    const pg = pgError(e);
-    if (pg?.code === '23505' && pg.constraint === 'users_tenant_id_mobile_key') {
-      throw new AppError(409, 'MOBILE_EXISTS');
-    }
-    throw e;
-  }
 }

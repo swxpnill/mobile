@@ -25,9 +25,10 @@ import {
   expectError,
   expectOk,
   newKey,
-  personSignIn,
+  personSignInByPhone,
   pickTenant,
   signIn,
+  ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -58,8 +59,8 @@ async function statusOf(t: ContractTarget, owner: string, id: string) {
 /** A person who owns business A (created) and is a supervisor in B (the fixture tenant). */
 async function personInTwo(t: ContractTarget) {
   const b = await t.fixtures.createTenant('Bansal Metals');
-  const bOwner = await tokenFor(t, { mobile: b.ownerMobile });
-  const meera = await personSignIn(t, MEERA);
+  const bOwner = await tokenFor(t, { email: ownerEmailOf(b) });
+  const meera = await personSignInByPhone(t, MEERA);
   const a = expectOk(await createBusiness(t, meera.accessToken, 'Kumar Steels'), createTenantResponseSchema, 201);
   const inv = expectOk(
     await invite(t, bOwner, { name: 'Meera Kumar', mobile: MEERA, role: 'supervisor', plantIds: [b.plantId] }),
@@ -76,7 +77,7 @@ export function register(factory: TargetFactory): void {
 
     it('new number signs in with no businesses', async () => {
       const t = target();
-      const v = await personSignIn(t, MEERA);
+      const v = await personSignInByPhone(t, MEERA);
       expect(v.tenantId).toBeNull();
       expect(v.session).toEqual({ person: { id: v.session.person.id, mobile: MEERA, name: null }, tenants: [], invitations: [] });
       expectError(await call(t, 'GET', '/v1/home', { token: v.accessToken }), 401, 'UNAUTHENTICATED');
@@ -85,7 +86,7 @@ export function register(factory: TargetFactory): void {
 
     it('create business makes the owner', async () => {
       const t = target();
-      const v = await personSignIn(t, MEERA);
+      const v = await personSignInByPhone(t, MEERA);
       const created = expectOk(await createBusiness(t, v.accessToken, '  Kumar Steels '), createTenantResponseSchema, 201);
       expect(created.tenant.name).toBe('Kumar Steels');
       expect(created.tenantId).toBe(created.tenant.id);
@@ -101,7 +102,7 @@ export function register(factory: TargetFactory): void {
 
     it('same person, same name within 10 min returns the same tenant', async () => {
       const t = target();
-      const v = await personSignIn(t, MEERA);
+      const v = await personSignInByPhone(t, MEERA);
       const first = expectOk(await createBusiness(t, v.accessToken, 'Kumar Steels'), createTenantResponseSchema, 201);
       t.clock.advance(10 * MINUTE - SECOND);
       const again = expectOk(await createBusiness(t, v.accessToken, 'Kumar Steels'), createTenantResponseSchema, 200);
@@ -113,7 +114,7 @@ export function register(factory: TargetFactory): void {
 
     it('sixth business is TENANT_LIMIT', async () => {
       const t = target();
-      const v = await personSignIn(t, MEERA);
+      const v = await personSignInByPhone(t, MEERA);
       for (const n of [1, 2, 3, 4, 5]) {
         expectOk(await createBusiness(t, v.accessToken, `Kumar Steels ${n}`), createTenantResponseSchema, 201);
       }
@@ -123,7 +124,7 @@ export function register(factory: TargetFactory): void {
 
     it('create business refuses names outside 2–60 characters', async () => {
       const t = target();
-      const v = await personSignIn(t, MEERA);
+      const v = await personSignInByPhone(t, MEERA);
       expectError(await createBusiness(t, v.accessToken, 'J'), 422, 'VALIDATION');
       expectError(await createBusiness(t, v.accessToken, 'x'.repeat(61)), 422, 'VALIDATION');
     });
@@ -136,7 +137,7 @@ export function register(factory: TargetFactory): void {
         userSchema,
         201,
       );
-      const asha = await personSignIn(t, ASHA);
+      const asha = await personSignInByPhone(t, ASHA);
       expect(asha.session.tenants).toEqual([]);
       const [i] = asha.session.invitations;
       expect(asha.session.invitations).toHaveLength(1);
@@ -170,7 +171,7 @@ export function register(factory: TargetFactory): void {
         userSchema,
         201,
       );
-      const vijay = await personSignIn(t, VIJAY);
+      const vijay = await personSignInByPhone(t, VIJAY);
       expectError(await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: vijay.accessToken }), 404, 'NOT_FOUND');
       expectError(await call(t, 'POST', `/v1/invitations/${inv.id}/decline`, { token: vijay.accessToken }), 404, 'NOT_FOUND');
       expect(await statusOf(t, owner, inv.id)).toBe('invited');
@@ -181,7 +182,7 @@ export function register(factory: TargetFactory): void {
       const owner = await tokenFor(t, PEOPLE.rahul);
       const body = { name: 'Asha Kumar', mobile: ASHA, role: 'city_staff', plantIds: [] };
       const inv = expectOk(await invite(t, owner, body), userSchema, 201);
-      const asha = await personSignIn(t, ASHA);
+      const asha = await personSignInByPhone(t, ASHA);
       const out = await call(t, 'POST', `/v1/invitations/${inv.id}/decline`, { token: asha.accessToken });
       expect(out.status).toBe(204);
       expect((await session(t, asha.accessToken)).invitations).toEqual([]);
@@ -201,7 +202,7 @@ export function register(factory: TargetFactory): void {
         201,
       );
       t.clock.advance(7 * DAY);
-      const asha = await personSignIn(t, ASHA);
+      const asha = await personSignInByPhone(t, ASHA);
       expect(asha.session.invitations).toEqual([]);
       expectError(
         await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: asha.accessToken }),
@@ -235,7 +236,7 @@ export function register(factory: TargetFactory): void {
 
     it('session/tenant without membership is 404', async () => {
       const t = target();
-      const v = await personSignIn(t, MEERA);
+      const v = await personSignInByPhone(t, MEERA);
       expectError(await call(t, 'POST', '/v1/session/tenant', { token: v.accessToken, body: { tenantId: RANDOM_ID } }), 404, 'NOT_FOUND');
       expectError(
         await call(t, 'POST', '/v1/session/tenant', { token: v.accessToken, body: { tenantId: SAMPLE_WORLD.tenant.id } }),
@@ -274,7 +275,7 @@ export function register(factory: TargetFactory): void {
         userSchema,
         201,
       );
-      const asha = await personSignIn(t, ASHA);
+      const asha = await personSignInByPhone(t, ASHA);
       await call(t, 'POST', `/v1/invitations/${inv.id}/accept`, { token: asha.accessToken });
       expectOk(await call(t, 'POST', `/v1/users/${inv.id}/deactivate`, { token: owner }), userSchema);
       expectError(await refresh(t, asha.refreshToken, DEVICE_A, SAMPLE_WORLD.tenant.id), 401, 'UNAUTHENTICATED');
@@ -282,8 +283,8 @@ export function register(factory: TargetFactory): void {
 
     it('reuse after grace revokes only that device', async () => {
       const t = target();
-      const phone = await signIn(t, PEOPLE.rahul.mobile, DEVICE_A);
-      const tablet = await signIn(t, PEOPLE.rahul.mobile, DEVICE_B);
+      const phone = await signIn(t, PEOPLE.rahul.email, DEVICE_A);
+      const tablet = await signIn(t, PEOPLE.rahul.email, DEVICE_B);
       const next = expectOk(await refresh(t, phone.refreshToken, DEVICE_A, SAMPLE_WORLD.tenant.id), tokenPairSchema);
       t.clock.advance(31 * SECOND);
       expectError(await refresh(t, phone.refreshToken, DEVICE_A, SAMPLE_WORLD.tenant.id), 401, 'UNAUTHENTICATED');

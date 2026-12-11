@@ -5,6 +5,7 @@ import {
   type ErrorCode,
   type HttpMethod,
   MONEY_KEYS,
+  DEV_PASSWORD,
   SAMPLE_WORLD,
   type TenantAccess,
   type TokenPair,
@@ -12,6 +13,7 @@ import {
   type Transport,
   type TransportResponse,
   apiErrorBodySchema,
+  registerResponseSchema,
   tenantAccessSchema,
   verifyResponseSchema,
 } from '@tonnage/shared';
@@ -20,11 +22,13 @@ import {
 export interface ContractFixtures {
   /**
    * A second tenant: one owner (a joined member who has not signed in yet), one company `TNT`, one plant. `ownerMobile` is
-   * normalised (`+91…`), not used by `SAMPLE_WORLD`, and unique across calls until `reset()`.
+   * normalised (`+91…`), not used by `SAMPLE_WORLD`, and unique across calls until `reset()`. `ownerEmail` is
+   * `owner-<n>@tenant.example`, unique across calls until `reset()`; the owner's email is verified and the password
+   * is `DEV_PASSWORD`.
    */
   createTenant(
     name: string,
-  ): Promise<{ tenantId: string; ownerMobile: string; companyId: string; plantId: string }>;
+  ): Promise<{ tenantId: string; ownerMobile: string; ownerEmail: string; companyId: string; plantId: string }>;
   /**
    * A truck in any state on an existing sub-order, until F3 adds the real assign/weigh flow.
    * Weighed (awaiting approval) and dispatched trucks carry net allocations, which may include a
@@ -82,6 +86,9 @@ export const DEVICE_B = '019a4c00-00ff-7000-8000-00000000000b';
 /** A well-formed id that exists nowhere. */
 export const RANDOM_ID = '019a4c00-0fff-7000-8000-000000000999';
 export const DEV_CODE = '123456';
+/** The fixed email code of dev and test targets (the API's `DEV_EMAIL_CODE`). */
+export const DEV_EMAIL_CODE = '123456';
+export { DEV_PASSWORD };
 
 const { ids } = SAMPLE_WORLD;
 export const COMPANY = ids.companies;
@@ -182,12 +189,49 @@ export function expectError(res: TransportResponse, status: number, code: ErrorC
   return parseExact(apiErrorBodySchema, res.body);
 }
 
+/** The sign-in email of a `createTenant` owner. */
+export function ownerEmailOf(tenant: { ownerEmail: string }): string {
+  return tenant.ownerEmail;
+}
+
 /**
- * The real OTP flow: request-code, then verify with the dev code. If the number asked for a code
- * under 30 s ago, waits out the resend window on the target clock first. Returns the person token
- * pair and the session (no business chosen yet).
+ * Email + password sign-in on a phone: `POST /v1/auth/login`. Returns the person token pair and the
+ * session (no business chosen yet). Sample people and `createTenant` owners use `DEV_PASSWORD`.
  */
 export async function personSignIn(
+  t: ContractTarget,
+  email: string,
+  deviceId: string = DEVICE_A,
+  password: string = DEV_PASSWORD,
+): Promise<VerifyResponse> {
+  const res = await call(t, 'POST', '/v1/auth/login', { body: { email, password, deviceId } });
+  return expectOk(res, verifyResponseSchema);
+}
+
+/**
+ * Creates an account the way the app does: register, then verify the emailed code (the fixed dev
+ * code). Returns the person token pair and the session (new people have no businesses yet).
+ */
+export async function registerAndVerify(
+  t: ContractTarget,
+  who: { name: string; email: string; mobile: string; password: string },
+  deviceId: string = DEVICE_A,
+): Promise<VerifyResponse> {
+  const reg = await call(t, 'POST', '/v1/auth/register', { body: { ...who, deviceId } });
+  expectOk(reg, registerResponseSchema, 201);
+  const res = await call(t, 'POST', '/v1/auth/verify-email', {
+    body: { email: who.email, code: DEV_EMAIL_CODE, deviceId },
+  });
+  return expectOk(res, verifyResponseSchema);
+}
+
+/**
+ * The phone OTP flow: request-code, then verify with the dev code. If the number asked for a code
+ * under 30 s ago, waits out the resend window on the target clock first. Still used by cases about
+ * the phone routes and by people who exist only by mobile (invitees); Task 14 removes it with the
+ * routes.
+ */
+export async function personSignInByPhone(
   t: ContractTarget,
   mobile: string,
   deviceId: string = DEVICE_A,
@@ -211,31 +255,50 @@ export async function pickTenant(t: ContractTarget, access: string, tenantId: st
 }
 
 /**
- * Signs in and enters a business: `tenantId`, or the person's only business. A person with no
- * business and exactly one pending invitation joins it first (what an invited person does on 50).
- * The pair's access token is for that business; its refresh token is the person's.
+ * Enters a business with a signed-in person: `tenantId`, or the person's only business. A person
+ * with no business and exactly one pending invitation joins it first (what an invited person does
+ * on 50). The pair's access token is for that business; its refresh token is the person's.
  */
-export async function signIn(
-  t: ContractTarget,
-  mobile: string,
-  deviceId: string = DEVICE_A,
-  tenantId?: string,
-): Promise<TokenPair> {
-  const v = await personSignIn(t, mobile, deviceId);
+async function enterBusiness(t: ContractTarget, v: VerifyResponse, who: string, tenantId?: string): Promise<TokenPair> {
   const { tenants, invitations } = v.session;
   if (!tenantId && tenants.length === 0 && invitations.length === 1) {
     const joined = await call(t, 'POST', `/v1/invitations/${invitations[0]!.id}/accept`, { token: v.accessToken });
     return { ...expectOk(joined, tenantAccessSchema), refreshToken: v.refreshToken };
   }
   const chosen = tenantId ?? (tenants.length === 1 ? tenants[0]!.tenantId : undefined);
-  if (!chosen) throw new Error(`${mobile} has ${v.session.tenants.length} businesses; name one`);
+  if (!chosen) throw new Error(`${who} has ${v.session.tenants.length} businesses; name one`);
   const access = await pickTenant(t, v.accessToken, chosen);
   return { ...access, refreshToken: v.refreshToken };
 }
 
-/** Access token for a sample-world person, in their only business. */
-export async function tokenFor(t: ContractTarget, who: { mobile: string }): Promise<string> {
-  return (await signIn(t, who.mobile)).accessToken;
+/** Signs in by email and password and enters a business (see `enterBusiness`). */
+export async function signIn(
+  t: ContractTarget,
+  email: string,
+  deviceId: string = DEVICE_A,
+  tenantId?: string,
+): Promise<TokenPair> {
+  return enterBusiness(t, await personSignIn(t, email, deviceId), email, tenantId);
+}
+
+/** Like `signIn`, through the phone OTP routes. */
+export async function signInByPhone(
+  t: ContractTarget,
+  mobile: string,
+  deviceId: string = DEVICE_A,
+  tenantId?: string,
+): Promise<TokenPair> {
+  return enterBusiness(t, await personSignInByPhone(t, mobile, deviceId), mobile, tenantId);
+}
+
+/** Access token for a sample-world person (or a `createTenant` owner), in their only business. */
+export async function tokenFor(t: ContractTarget, who: { email: string }): Promise<string> {
+  return (await signIn(t, who.email)).accessToken;
+}
+
+/** Like `tokenFor`, through the phone OTP routes (people who exist only by mobile, such as an invited second owner). */
+export async function tokenForByPhone(t: ContractTarget, who: { mobile: string }): Promise<string> {
+  return (await signInByPhone(t, who.mobile)).accessToken;
 }
 
 /** Every key anywhere in a JSON value. */

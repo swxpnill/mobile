@@ -10,6 +10,7 @@ import {
   primaryKey,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { Role, UnitBasis } from '@tonnage/shared';
@@ -24,6 +25,8 @@ export const users = pgTable(
     tenantId: tenantId().references(() => tenants.id),
     name: text('name').notNull(),
     mobile: text('mobile').notNull(),
+    /** Normalised; an invitation to this email is for the person who has proven it. Null for phone-era rows. */
+    email: text('email'),
     role: text('role').$type<Role>().notNull(),
     active: boolean('active').notNull().default(true),
     invitedAt: tstz('invited_at').notNull(),
@@ -43,8 +46,10 @@ export const users = pgTable(
     ...timestamps,
   },
   (t) => [
-    unique('users_tenant_id_mobile_key').on(t.tenantId, t.mobile),
+    // Not unique (TON-65): two memberships of a business may share a mobile; invites check it in code.
+    index('users_tenant_mobile_idx').on(t.tenantId, t.mobile),
     unique('users_tenant_id_id_key').on(t.tenantId, t.id),
+    uniqueIndex('users_tenant_email_lower_key').on(t.tenantId, sql`lower(${t.email})`).where(sql`${t.email} is not null`),
     index('users_mobile_idx').on(t.mobile),
     index('users_person_idx').on(t.personId),
     check(

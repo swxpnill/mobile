@@ -48,6 +48,7 @@ export function toUser(u: UserRec, now: number): User {
   return {
     id: u.id,
     name: u.name,
+    email: u.email,
     mobile: u.mobile,
     role: u.role,
     plantIds: [...u.plantIds],

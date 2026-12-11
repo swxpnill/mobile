@@ -149,6 +149,8 @@ describe('row-level security as tonnage_app', () => {
     const invite = await ownerInsertUser(t.ownerDb, tenantB, { mobile: '9899900002', name: 'New' });
     await t.ownerDb.$client.query(`update users set person_id = null, joined_at = null, invited_by = $1, invited_at = $2 where id = $3`, [inviter, now, invite]);
 
+    // The invited number's person (proven mobile): a phone-era invitation matches by it.
+    const invitee = (await t.ownerDb.$client.query<{ id: string }>(`select id from people where mobile = '9899900002'`)).rows[0]!.id;
     const m = await db.$client.query<{ tenant_name: string; user_id: string; active: boolean }>(
       'select tenant_name, user_id, active from person_memberships($1) order by tenant_name',
       [person],
@@ -160,8 +162,8 @@ describe('row-level security as tonnage_app', () => {
 
     const inv = (at: Date) =>
       db.$client.query<{ user_id: string; tenant_name: string; invited_by_name: string }>(
-        'select user_id, tenant_name, invited_by_name from person_invitations($1, $2)',
-        ['9899900002', at],
+        'select user_id, tenant_name, invited_by_name from person_invitations_for($1, $2)',
+        [invitee, at],
       );
     expect((await inv(new Date(now.getTime() + 1000))).rows).toEqual([
       { user_id: invite, tenant_name: 'Tenant B', invited_by_name: 'Inviter' },

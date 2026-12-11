@@ -88,6 +88,12 @@ export interface Tokens {
    * none can slip a new token past this.
    */
   revokeAllForPerson(tx: Tx, personId: string, now: number): Promise<void>;
+  /**
+   * Signs out every phone of the person except `keepDeviceId` (reset and change password): their
+   * refresh tokens revoked, the phones marked signed out, their pushes stopped. Takes the person's row
+   * lock first. Returns how many phones had a live session.
+   */
+  revokeOtherDevices(tx: Tx, personId: string, keepDeviceId: string, now: number): Promise<number>;
   /** Revokes this refresh token and stops pushes to its phone; an unknown token is a no-op. */
   signOut(db: Db, token: string, now: number): Promise<void>;
 }
@@ -210,6 +216,26 @@ export function createTokens(secret: string): Tokens {
     await dropPushDevices(tx, personId, null);
   };
 
+  const revokeOtherDevices: Tokens['revokeOtherDevices'] = async (tx, personId, keepDeviceId, now) => {
+    await personById(tx, personId, true);
+    const res = await tx.execute<{ device_id: string }>(
+      sql`select device_id from auth_revoke_other_devices(${personId}, ${keepDeviceId}, ${new Date(now)})`,
+    );
+    // Sealed successors of the other phones' rotated tokens go too, so no grace retry revives one.
+    await tx
+      .update(refreshTokens)
+      .set({ successorEnc: null, updatedAt: new Date(now) })
+      .where(
+        and(
+          eq(refreshTokens.personId, personId),
+          sql`${refreshTokens.deviceId} is distinct from ${keepDeviceId}`,
+          isNotNull(refreshTokens.successorEnc),
+        ),
+      );
+    for (const r of res.rows) await dropPushDevices(tx, personId, r.device_id);
+    return res.rows.length;
+  };
+
   const rotateRefresh: Tokens['rotateRefresh'] = async (db, token, deviceId, tenantId, now, scope) => {
     const hash = sha256Hex(token);
     // Unlocked: a token row's person never changes, and the row is re-read under lock below.
@@ -309,6 +335,7 @@ export function createTokens(secret: string): Tokens {
     rotateRefresh,
     revokeDevice,
     revokeAllForPerson,
+    revokeOtherDevices,
     signOut,
   };
 }

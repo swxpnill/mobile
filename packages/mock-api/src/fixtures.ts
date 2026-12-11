@@ -1,6 +1,7 @@
-import { DEFAULT_TENANT_SETTINGS } from '@tonnage/shared';
+import { DEFAULT_TENANT_SETTINGS, DEV_PASSWORD } from '@tonnage/shared';
 import { type Clock, toIso } from './clock.ts';
 import type { Enqueue } from './controls.ts';
+import { hashOnce } from './password.ts';
 import { type Store, ensurePerson } from './store.ts';
 import { type AddTruckInput, addTruck } from './trucks.ts';
 import { newId } from './views.ts';
@@ -9,7 +10,7 @@ export interface MockFixtures {
   /** A second tenant (owner never signed in, one company `TNT`, one plant) for cross-tenant cases. */
   createTenant(
     name: string,
-  ): Promise<{ tenantId: string; ownerMobile: string; companyId: string; plantId: string }>;
+  ): Promise<{ tenantId: string; ownerMobile: string; ownerEmail: string; companyId: string; plantId: string }>;
   /** A truck in any state on an existing sub-order (dispatched ones carry allocations). */
   addTruck(input: AddTruckInput): Promise<{ truckId: string }>;
 }
@@ -33,10 +34,15 @@ export function createFixtures(deps: {
         const at = toIso(clock.now());
         let n = s.tenants.length;
         let ownerMobile = '';
+        let ownerEmail = '';
         do {
           ownerMobile = `+917${String(n).padStart(9, '0')}`;
           n += 1;
         } while (s.users.some((u) => u.mobile === ownerMobile));
+        // `owner-<n>@tenant.example`: unique per call until the state is reset (the number of owners made so far).
+        let k = s.people.filter((p) => p.email?.endsWith('@tenant.example')).length + 1;
+        while (s.people.some((p) => p.email === `owner-${k}@tenant.example`)) k += 1;
+        ownerEmail = `owner-${k}@tenant.example`;
 
         const tenantId = newId();
         const companyId = newId();
@@ -76,6 +82,7 @@ export function createFixtures(deps: {
           tenantId,
           name: `${name} Owner`,
           mobile: ownerMobile,
+          email: ownerEmail,
           role: 'owner',
           plantIds: [],
           active: true,
@@ -83,7 +90,11 @@ export function createFixtures(deps: {
           preferences: { unitBasis: 'mt' },
           invitedAt: at,
           lastSeenAt: null,
-          personId: ensurePerson(s, ownerMobile, `${name} Owner`, at).id,
+          personId: ensurePerson(s, ownerMobile, `${name} Owner`, at, {
+            email: ownerEmail,
+            verified: true,
+            passwordHash: hashOnce(DEV_PASSWORD),
+          }).id,
           joinedAt: at,
           declinedAt: null,
           invitedBy: null,
@@ -91,7 +102,7 @@ export function createFixtures(deps: {
           updatedAt: at,
         });
         store.schedulePersist();
-        return { tenantId, ownerMobile, companyId, plantId };
+        return { tenantId, ownerMobile, ownerEmail, companyId, plantId };
       }),
   };
 }

@@ -10,6 +10,7 @@ import {
   meSchema,
   plantSchema,
   refreshBodySchema,
+  registerBodySchema,
   requestCodeBodySchema,
   tokenPairSchema,
   updateCompanyBodySchema,
@@ -177,5 +178,19 @@ describe('weighbridge reading limit', () => {
     expect(MAX_READING_KG).toBe(100_000);
     expect(weightKgSchema.safeParse(MAX_READING_KG).success).toBe(true);
     expect(weightKgSchema.safeParse(MAX_READING_KG + 1).success).toBe(false);
+  });
+  it('registerBodySchema normalises email and mobile and keeps the password as typed', () => {
+    const b = registerBodySchema.parse({
+      name: 'Rajesh', email: ' R@X.IN ', mobile: '98261 00012', password: 'steel-raipur-26', deviceId: id,
+    });
+    expect(b.email).toBe('r@x.in');
+    expect(b.mobile).toBe('+919826100012');
+  });
+
+  it('inviteUserBodySchema normalises an optional email', () => {
+    const b = inviteUserBodySchema.parse({
+      name: 'New', email: ' New@X.Example ', mobile: '9876543210', role: 'supervisor', plantIds: [id],
+    });
+    expect(b.email).toBe('new@x.example');
   });
 });

@@ -10,6 +10,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
   readonly details: unknown;
+  /** Response headers the error carries (`Retry-After`). */
+  headers: Record<string, string> = {};
 
   constructor(status: number, code: ErrorCode, details?: unknown, message?: string) {
     super(message ?? ERROR_MESSAGES[code]);
@@ -17,6 +19,11 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
     this.details = details;
+  }
+
+  withHeaders(headers: Record<string, string>): this {
+    this.headers = { ...this.headers, ...headers };
+    return this;
   }
 
   toBody(): ApiErrorBody {

@@ -22,6 +22,7 @@ import {
   expectError,
   expectOk,
   newKey,
+  ownerEmailOf,
   tokenFor,
   useTarget,
 } from '../harness.ts';
@@ -283,7 +284,7 @@ export function register(factory: TargetFactory): void {
       expectError(await call(t, 'GET', `/v1/brokers/${P.sunrise}/ledger`, { token: owner }), 404, 'NOT_FOUND');
       expectError(await call(t, 'GET', `/v1/brokers/${RANDOM_ID}/ledger`, { token: owner }), 404, 'NOT_FOUND');
       const other = await t.fixtures.createTenant('Other Group');
-      const theirs = await tokenFor(t, { mobile: other.ownerMobile });
+      const theirs = await tokenFor(t, { email: ownerEmailOf(other) });
       expectError(await reverse(t, theirs, paid.entry.id), 404, 'NOT_FOUND');
       expectError(await call(t, 'GET', `/v1/brokers/${BROKER}/ledger`, { token: theirs }), 404, 'NOT_FOUND');
       expectError(await pay(t, theirs), 404, 'NOT_FOUND');

@@ -9,9 +9,19 @@ const base = {
   NODE_ENV: 'development',
 };
 
+const prodEmail = {
+  EMAIL_PROVIDER: 'smtp',
+  EMAIL_FROM: 'Tonnage <no-reply@example.com>',
+  SMTP_HOST: 'smtp.example.com',
+  SMTP_PORT: '465',
+  SMTP_USER: 'u',
+  SMTP_PASS: 'p',
+  CODE_SECRET: 'x'.repeat(32),
+};
+
 describe('loadEnv', () => {
   it('refuses the dev OTP provider in production', () => {
-    expect(() => loadEnv({ ...base, NODE_ENV: 'production', OTP_PROVIDER: 'dev' })).toThrow(
+    expect(() => loadEnv({ ...base, ...prodEmail, NODE_ENV: 'production', OTP_PROVIDER: 'dev' })).toThrow(
       'Dev OTP provider is not allowed in production',
     );
   });
@@ -56,5 +66,51 @@ describe('loadEnv', () => {
 
   it('reads PORT as a number', () => {
     expect(loadEnv({ ...base, PORT: '8080' }).PORT).toBe(8080);
+  });
+});
+
+describe('loadEnv: email auth settings', () => {
+  const prod = { ...base, ...prodEmail, NODE_ENV: 'production' };
+
+  it('defaults for development', () => {
+    const env = loadEnv(base);
+    expect(env).toMatchObject({ EMAIL_PROVIDER: 'log', DEV_EMAIL_CODE: '123456', TRUST_PROXY: false });
+    expect(env.CODE_SECRET.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it('accepts a complete production config', () => {
+    // The phone-OTP dev provider (removed later in this plan) still blocks production boot; only email settings are judged here.
+    expect(() => loadEnv(prod)).not.toThrow(/EMAIL|SMTP|CODE_SECRET/);
+  });
+
+  it('production refuses the log provider, a missing EMAIL_FROM, missing provider secrets', () => {
+    expect(() => loadEnv({ ...prod, EMAIL_PROVIDER: 'log' })).toThrow(/EMAIL_PROVIDER/);
+    expect(() => loadEnv({ ...prod, EMAIL_FROM: undefined })).toThrow(/EMAIL_FROM/);
+    expect(() => loadEnv({ ...prod, SMTP_HOST: undefined })).toThrow(/SMTP_HOST/);
+    expect(() => loadEnv({ ...prod, SMTP_PASS: undefined })).toThrow(/SMTP_PASS/);
+    expect(() => loadEnv({ ...prod, EMAIL_PROVIDER: 'resend' })).toThrow(/RESEND_API_KEY/);
+    expect(() => loadEnv({ ...prod, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_x' })).not.toThrow(/RESEND|EMAIL/);
+  });
+
+  it('production needs a CODE_SECRET of at least 32 characters', () => {
+    expect(() => loadEnv({ ...prod, CODE_SECRET: undefined })).toThrow(/CODE_SECRET/);
+    expect(() => loadEnv({ ...prod, CODE_SECRET: 'short' })).toThrow(/CODE_SECRET/);
+  });
+
+  it('a short CODE_SECRET is refused outside production too', () => {
+    expect(() => loadEnv({ ...base, CODE_SECRET: 'short' })).toThrow(/CODE_SECRET/);
+  });
+
+  it('DEV_EMAIL_CODE is only honoured in development and test', () => {
+    expect(loadEnv({ ...base, DEV_EMAIL_CODE: '654321' }).DEV_EMAIL_CODE).toBe('654321');
+  });
+
+  it('TRUST_PROXY is off or a positive hop count, never "trust all"', () => {
+    expect(loadEnv({ ...base, TRUST_PROXY: 'off' }).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(loadEnv({ ...base, TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2);
+    for (const bad of ['on', 'true', 'yes', '0', '-1', '1.5', ' 1', '']) {
+      expect(() => loadEnv({ ...base, TRUST_PROXY: bad }), bad).toThrow(/TRUST_PROXY/);
+    }
   });
 });

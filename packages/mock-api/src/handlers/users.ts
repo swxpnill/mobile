@@ -54,13 +54,24 @@ export const userRoutes: RouteDef[] = [
       const { body, state, now } = ctx;
       const plantIds = checkPlants(state, a.user.tenantId, body.role, body.plantIds);
       const at = toIso(now);
-      const existing = state.users.find((u) => u.tenantId === a.user.tenantId && u.mobile === body.mobile);
+      // TON-65: with an email, the business already holds that person when a row has it (or the member's account does);
+      // without one (phone-era, removed in TON-65 Task 14) the mobile decides, as before.
+      const sameEmail = (u: UserRec) =>
+        u.email === body.email ||
+        (u.personId !== null && state.people.find((p) => p.id === u.personId)?.email === body.email);
+      const existing = state.users.find(
+        (u) => u.tenantId === a.user.tenantId && (body.email ? sameEmail(u) : u.mobile === body.mobile),
+      );
       if (existing) {
         // A declined or expired invitation is sent again; anything else is a person already here.
         const status = membershipStatus(existing, now);
-        if (status !== 'declined' && status !== 'expired') throw new ApiError(409, 'MOBILE_EXISTS');
+        if (status !== 'declined' && status !== 'expired') {
+          throw new ApiError(409, body.email ? 'EMAIL_EXISTS' : 'MOBILE_EXISTS');
+        }
         Object.assign(existing, {
           name: body.name,
+          mobile: body.mobile,
+          email: body.email ?? existing.email,
           role: body.role,
           plantIds,
           invitedAt: at,
@@ -77,6 +88,7 @@ export const userRoutes: RouteDef[] = [
         tenantId: a.user.tenantId,
         name: body.name,
         mobile: body.mobile,
+        email: body.email ?? null,
         role: body.role,
         plantIds,
         active: true,
