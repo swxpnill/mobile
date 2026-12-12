@@ -11,6 +11,22 @@ import { hideToast } from '../../ui/Toast';
 export const ME_CACHE_KEY = 'tonnage.me';
 export const ME_KEY = ['me'] as const;
 
+/** Stands in for the sign-in email in a profile cached before `/v1/me` carried it (`.invalid` never resolves). */
+const UNKNOWN_EMAIL = 'unknown@email.invalid';
+
+/**
+ * A profile cached by an older build lacks `email`, `designation` and `joinedAt`. Fill exactly
+ * those, so a supervisor opening the app offline for the first time after an upgrade still gets
+ * their tabs. `joinedAt` is nullable in the schema, so null is its honest "not known"; `email`
+ * must be an address, so an unmistakably fake one stands in. The next online answer replaces it.
+ */
+export function parseCachedMe(raw: string): Me | null {
+  const value: unknown = JSON.parse(raw);
+  if (!value || typeof value !== 'object') return null;
+  const parsed = meSchema.safeParse({ email: UNKNOWN_EMAIL, designation: null, joinedAt: null, ...value });
+  return parsed.success ? parsed.data : null;
+}
+
 function cacheMe(me: Me): void {
   void AsyncStorage.setItem(ME_CACHE_KEY, JSON.stringify(me)).catch(() => undefined);
 }
@@ -32,10 +48,10 @@ export function useMe() {
     const identity = useSession.getState().identity;
     void AsyncStorage.getItem(ME_CACHE_KEY)
       .then((raw) => {
-        const parsed = raw ? meSchema.safeParse(JSON.parse(raw)) : null;
+        const cached = raw ? parseCachedMe(raw) : null;
         // updatedAt 0: shown at once, but always refetched.
-        if (parsed?.success && stillCurrent(identity) && !qc.getQueryData(ME_KEY)) {
-          qc.setQueryData(ME_KEY, parsed.data, { updatedAt: 0 });
+        if (cached && stillCurrent(identity) && !qc.getQueryData(ME_KEY)) {
+          qc.setQueryData(ME_KEY, cached, { updatedAt: 0 });
         }
       })
       .catch(() => undefined);

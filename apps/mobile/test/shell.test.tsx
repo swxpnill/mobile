@@ -263,6 +263,30 @@ describe('unit basis', () => {
   });
 });
 
+describe('the offline profile from an older build', () => {
+  it('a profile cached before email, designation and joinedAt existed still opens the app offline', async () => {
+    await signInAs('9100000014');
+    const me = await api<Me>('/v1/me');
+    const { email: _email, designation: _designation, joinedAt: _joinedAt, ...oldShape } = me;
+    await AsyncStorage.setItem(ME_CACHE_KEY, JSON.stringify(oldShape));
+    client.clear();
+    useSession.setState({ resumed: true });
+    setTransport({
+      request: async () => {
+        throw new TypeError('Network request failed');
+      },
+    });
+    let seen: Me | undefined;
+    function Grab() {
+      seen = useMe().data;
+      return null;
+    }
+    await wrap(<Grab />);
+    await waitFor(() => expect(seen).toBeDefined());
+    expect(seen).toMatchObject({ id: me.id, role: 'supervisor', designation: null, joinedAt: null });
+  });
+});
+
 describe('sign-out clears cached data', () => {
   it('the cached profile is removed so the next user never sees it', async () => {
     await signInAs('9100000012');
