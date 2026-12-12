@@ -1,0 +1,40 @@
+import { type Me, type UpdateMeBody, meSchema, normalizeIndianMobile } from '@tonnage/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '../../auth/session';
+import { api } from '../client';
+import { ME_CACHE_KEY, ME_KEY } from './me';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+/**
+ * Saves the signed-in person's profile (`PATCH /v1/me`). The change shows at once in the cached
+ * `me` and is put back if the server refuses. The session holds only the person's id, so there is
+ * no name or mobile in it to patch.
+ */
+export function useUpdateProfile() {
+  const qc = useQueryClient();
+  return useMutation<Me, Error, UpdateMeBody, { prev: Me | undefined; identity: number }>({
+    mutationFn: (body) => api('/v1/me', { method: 'PATCH', body, schema: meSchema }),
+    onMutate: async (body) => {
+      await qc.cancelQueries({ queryKey: ME_KEY });
+      const prev = qc.getQueryData<Me>(ME_KEY);
+      const identity = useSession.getState().identity;
+      if (prev) {
+        qc.setQueryData<Me>(ME_KEY, {
+          ...prev,
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.mobile !== undefined ? { mobile: normalizeIndianMobile(body.mobile) ?? body.mobile } : {}),
+          ...(body.designation !== undefined ? { designation: body.designation } : {}),
+        });
+      }
+      return { prev, identity };
+    },
+    onError: (_e, _body, ctx) => {
+      if (ctx?.prev && useSession.getState().identity === ctx.identity) qc.setQueryData(ME_KEY, ctx.prev);
+    },
+    onSuccess: (me, _body, ctx) => {
+      if (ctx && useSession.getState().identity !== ctx.identity) return; // signed out or switched meanwhile
+      qc.setQueryData(ME_KEY, me);
+      void AsyncStorage.setItem(ME_CACHE_KEY, JSON.stringify(me)).catch(() => undefined);
+    },
+  });
+}
