@@ -11,7 +11,6 @@ import { messageFor } from './messages';
 import { ProfileCard } from './ProfileCard';
 import { SignOutRow } from './SignOutRow';
 import { SwitchBusinessRow } from './account/SwitchBusinessRow';
-import { AccountGroup } from './security/AccountGroup';
 
 export const UNIT_OPTIONS = [
   { value: 'mt', label: 'MT / ₹ per MT' },
@@ -29,7 +28,6 @@ export function ProfileScreen() {
   return (
     <Screen title="Profile" edges={['top']}>
       <ProfileCard />
-      <AccountGroup />
 
       <SectionLabel>Units</SectionLabel>
       <SegmentedControl

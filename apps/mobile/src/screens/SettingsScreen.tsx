@@ -8,7 +8,6 @@ import {
 } from '@tonnage/shared';
 import { PermissionRow } from './notifications/PermissionRow';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { parseAgedDays } from '../admin/forms';
@@ -41,7 +40,6 @@ const PRICING_OPTIONS: { value: PricingMethod; label: string }[] = [
 
 /** Canvas "Settings": appearance and units for everyone; order rules for the owner. */
 export function SettingsScreen() {
-  const router = useRouter();
   const { data: me } = useMe();
   const { prefs, setPrefs } = useTheme();
   const { basis, setBasis } = useUnitBasis();
@@ -106,11 +104,6 @@ export function SettingsScreen() {
       <SectionLabel>Notifications</SectionLabel>
       <Group>
         <PermissionRow />
-      </Group>
-
-      <SectionLabel>Security</SectionLabel>
-      <Group>
-        <MenuRow icon="shield" tone="te" label="Security" onPress={() => router.push('/security')} />
       </Group>
 
       <SectionLabel>Coming soon</SectionLabel>
