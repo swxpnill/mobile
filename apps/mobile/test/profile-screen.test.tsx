@@ -89,10 +89,10 @@ describe('Profile screen', () => {
     expect(screen.getAllByText('RM')).toHaveLength(2); // the More card and the hero
     expect(screen.getAllByText('Rahul Mehta').length).toBeGreaterThan(0);
     expect(screen.getByText(/^Owner · all \d+ units$/)).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Name, Rahul Mehta, button' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Email, rahul.mehta@acme.example, button' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Mobile, +91 91000 00012, button' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Designation, Add, button' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Name, Rahul Mehta' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Email, rahul.mehta@acme.example, verified' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Mobile, +91 91000 00012' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Designation, Add' })).toBeOnTheScreen();
     expect(screen.getByText('Managed by your owner')).toBeOnTheScreen();
     expect(screen.getByLabelText('Business, Acme Group')).toBeOnTheScreen();
     expect(screen.getByLabelText('Role, Owner')).toBeOnTheScreen();
@@ -119,7 +119,7 @@ describe('Profile screen', () => {
     expect(patches()).toHaveLength(1);
     expect(patches()[0]?.body).toEqual({ name: 'Rahul M.' });
     expect(screen.getByText('Saved')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Name, Rahul M., button' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Name, Rahul M.' })).toBeOnTheScreen();
     expect(screen.getAllByText('Rahul M.').length).toBeGreaterThan(1); // hero and the card
     expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
   });
@@ -133,7 +133,7 @@ describe('Profile screen', () => {
     await save();
     await waitFor(() => expect(screen.queryByTestId('sheet-modal')).toBeNull());
     expect(patches()[0]?.body).toEqual({ mobile: '098261 00012' });
-    expect(screen.getByRole('button', { name: 'Mobile, +91 98261 00012, button' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Mobile, +91 98261 00012' })).toBeOnTheScreen();
   });
 
   it('Save is disabled until something valid changed', async () => {
@@ -149,7 +149,7 @@ describe('Profile screen', () => {
     await openRow('Designation');
     await typeInto('Director');
     await save();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Designation, Director, button' })).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Designation, Director' })).toBeOnTheScreen());
     await openRow('Designation');
     await typeInto('   ');
     mock.controls.setLatency(300);
@@ -158,14 +158,14 @@ describe('Profile screen', () => {
     // write), and the sheet is still open because the request is still in flight.
     const behind = { includeHiddenElements: true };
     await waitFor(
-      () => expect(screen.getByRole('button', { name: 'Designation, Add, button', ...behind })).toBeOnTheScreen(),
+      () => expect(screen.getByRole('button', { name: 'Designation, Add', ...behind })).toBeOnTheScreen(),
       { timeout: 100 },
     );
     expect(screen.getByTestId('sheet-modal')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Designation, , button', ...behind })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Designation, ', ...behind })).toBeNull();
     await waitFor(() => expect(screen.queryByTestId('sheet-modal')).toBeNull());
     expect(patches()[1]?.body).toEqual({ designation: '' });
-    expect(screen.getByRole('button', { name: 'Designation, Add, button' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Designation, Add' })).toBeOnTheScreen();
   });
 
   it('the email row opens a note and has no field', async () => {
@@ -184,7 +184,7 @@ describe('Profile screen', () => {
     await save();
     expect(await sheet().findByText(/Can't reach the server/)).toBeOnTheScreen();
     expect(sheet().getByDisplayValue('Someone Else')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Name, Rahul Mehta, button' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Name, Rahul Mehta' })).toBeOnTheScreen();
     expect(screen.getByLabelText(/^Rahul Mehta, Owner · /)).toBeOnTheScreen(); // the More card
     expect(screen.queryByLabelText(/^Someone Else, Owner · /)).toBeNull();
     expect(screen.queryByText('Saved')).toBeNull();

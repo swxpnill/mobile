@@ -6,7 +6,7 @@ import { Text } from './Text';
 
 /**
  * A profile line: small muted label over the value, optional trailing node, chevron when pressable.
- * Spoken as "{label}, {value}, button" when pressable, "{label}, {value}" otherwise.
+ * Spoken as "{label}, {value}"; the button role is announced by the screen reader itself.
  */
 export function DetailRow({
   label,
@@ -46,7 +46,7 @@ export function DetailRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `${label}, ${value}, button`}
+      accessibilityLabel={accessibilityLabel ?? `${label}, ${value}`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: t.act } : null]}
     >

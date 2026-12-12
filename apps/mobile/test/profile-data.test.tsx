@@ -44,8 +44,15 @@ describe('DetailRow', () => {
   it('reads label, value and button when tappable, and passes the audit', async () => {
     const onPress = jest.fn();
     const { toJSON } = await render(wrap(<DetailRow label="Mobile" value="+91 98261 00012" onPress={onPress} />));
-    expect(screen.getByRole('button', { name: 'Mobile, +91 98261 00012, button' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mobile, +91 98261 00012' })).toBeTruthy();
     expect(auditA11y(toJSON() as never, { header: false })).toEqual([]);
+  });
+
+  it('does not say "button" in its label (the role already does)', async () => {
+    await render(wrap(<DetailRow label="Mobile" value="+91 98261 00012" onPress={jest.fn()} />));
+    const row = screen.getByRole('button', { name: 'Mobile, +91 98261 00012' });
+    expect(row.props.accessibilityLabel).not.toMatch(/, button$/);
+    expect(row.props.accessibilityRole).toBe('button');
   });
 
   it('is read as one item without a button when it has no press', async () => {

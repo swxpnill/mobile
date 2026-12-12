@@ -72,6 +72,7 @@ export function ProfileScreen() {
         <DetailRow
           label={PROFILE_COPY.email}
           value={me.email}
+          accessibilityLabel={`${PROFILE_COPY.email}, ${me.email}, ${PROFILE_COPY.verified.toLowerCase()}`}
           onPress={() => setOpen('email')}
           trailing={<Badge kind="ok">{PROFILE_COPY.verified}</Badge>}
         />
