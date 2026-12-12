@@ -1,5 +1,5 @@
 import type { Role, UnitBasis } from '@tonnage/shared';
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { AccessClaims, Tokens } from '../auth/tokens.ts';
 import type { Tx } from '../db/client.ts';
 import { tenants, userPlants, users } from '../db/schema/index.ts';
@@ -13,6 +13,10 @@ export interface AuthedUser {
   plantIds: string[];
   name: string;
   mobile: string;
+  personId: string | null;
+  email: string;
+  designation: string | null;
+  joinedAt: Date | null;
   preferences: { unitBasis: UnitBasis };
 }
 
@@ -59,6 +63,9 @@ export async function loadUser(
       active: users.active,
       name: users.name,
       mobile: users.mobile,
+      email: users.email,
+      personId: users.personId,
+      joinedAt: users.joinedAt,
       preferences: users.preferences,
     })
     .from(users)
@@ -77,6 +84,18 @@ export async function loadUser(
     .from(userPlants)
     .where(eq(userPlants.userId, row.id))
     .orderBy(asc(userPlants.plantId));
+  let email = row.email ?? '';
+  let designation: string | null = null;
+  if (row.personId) {
+    const found = await tx.execute<{ email: string; designation: string | null }>(
+      sql`select email, designation from auth_person_profile(${row.personId})`,
+    );
+    const p = found.rows[0];
+    if (p) {
+      email = p.email;
+      designation = p.designation;
+    }
+  }
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -85,6 +104,10 @@ export async function loadUser(
     plantIds: plants.map((p) => p.plantId),
     name: row.name,
     mobile: row.mobile,
+    personId: row.personId,
+    email,
+    designation,
+    joinedAt: row.joinedAt,
     preferences: { unitBasis: row.preferences.unitBasis },
   };
 }

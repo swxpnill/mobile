@@ -40,7 +40,10 @@ export function toMe(u: AuthedUser): Me {
   return {
     id: u.id,
     name: u.name,
+    email: u.email,
     mobile: u.mobile,
+    designation: u.designation,
+    joinedAt: u.joinedAt?.toISOString() ?? null,
     role: u.role,
     plantIds: [...u.plantIds],
     preferences: { unitBasis: u.preferences.unitBasis },
