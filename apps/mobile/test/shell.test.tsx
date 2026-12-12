@@ -161,17 +161,18 @@ describe('More', () => {
     ['9100000013', 'city staff'],
     ['9100000018', 'plant head'],
     ['9100000014', 'supervisor'],
-  ])('%s (%s): Account group has Privacy & security (opens it) and Help & tour; one business has no Switch', async (mobile) => {
+  ])('%s (%s): Account group has Privacy & security (opens it) and Help & tour and Switch business, even with one business', async (mobile) => {
     await signInAs(mobile);
     await wrap(<MoreScreen />);
     await screen.findByText('Account');
     expect(screen.getByRole('button', { name: 'Help & tour' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /Switch business/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /^Switch business, now in Acme Group/ }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/switch-business');
     await fireEvent.press(screen.getByRole('button', { name: 'Privacy & security' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/privacy-security');
   });
 
-  it('Switch business shows only with two businesses', async () => {
+  it('Switch business is shown with two businesses too', async () => {
     await signInAs('9100000013');
     await api('/v1/tenants', { method: 'POST', body: { personName: 'Pooja Kapoor', tenantName: 'Kapoor Traders' } });
     await wrap(<MoreScreen />);

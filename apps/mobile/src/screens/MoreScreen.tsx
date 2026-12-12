@@ -5,7 +5,6 @@ import { useCompanies } from '../api/hooks/companies';
 import { useMe } from '../api/hooks/me';
 import { useBrokerDues } from '../api/hooks/money';
 import { useUnreadCount } from '../api/hooks/notifications';
-import { useSessionInfo } from '../api/hooks/session';
 import { useRejectionCount } from '../api/hooks/rejections';
 import { demoToolsEnabled } from '../api/demo';
 import { MORE_COPY } from '../copy/more';
@@ -27,7 +26,6 @@ export function MoreScreen() {
   const { data: rejections } = useRejectionCount();
   const { data: dues } = useBrokerDues();
   const { data: unread = 0 } = useUnreadCount();
-  const { data: session } = useSessionInfo();
   if (!me)
     return (
       <Screen title="More" edges={['top']}>
@@ -171,7 +169,7 @@ export function MoreScreen() {
           label={MORE_COPY.help}
           onPress={() => router.push('/help')}
         />
-        {session && session.tenants.length > 1 ? <SwitchBusinessRow /> : null}
+        <SwitchBusinessRow />
       </Group>
 
       <Group>
