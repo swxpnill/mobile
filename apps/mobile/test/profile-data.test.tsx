@@ -3,10 +3,12 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import { QueryClientProvider } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import type { ReactNode } from 'react';
-import type { Me } from '@tonnage/shared';
+import type { Me, Session } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { ME_KEY, useMe } from '../src/api/hooks/me';
 import { useUpdateProfile } from '../src/api/hooks/profile';
+import { SESSION_KEY, useSessionInfo } from '../src/api/hooks/session';
+import { readPerson } from '../src/auth/unlock/storage';
 import { createAppQueryClient } from '../src/api/queryClient';
 import { setTransport } from '../src/api/transport';
 import { resetSessionForTests } from '../src/auth/session';
@@ -94,5 +96,42 @@ describe('useUpdateProfile', () => {
       await expect(result.current.update.mutateAsync({ name: 'Someone Else' })).rejects.toBeDefined();
     });
     expect(client.getQueryData<Me>(ME_KEY)).toEqual(before);
+  });
+
+  describe('the copies of the person outside `me`', () => {
+    const setupWithSession = async () => {
+      const client = testClient();
+      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+      const { result } = await renderHook(
+        () => ({ me: useMe(), session: useSessionInfo(), update: useUpdateProfile() }),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.me.data).toBeDefined());
+      await waitFor(() => expect(result.current.session.data).toBeDefined());
+      await waitFor(async () => expect(await readPerson()).not.toBeNull());
+      return { client, result };
+    };
+    const sessionNow = (client: ReturnType<typeof testClient>) =>
+      client.getQueriesData<Session>({ queryKey: SESSION_KEY }).map(([, d]) => d?.person)[0];
+
+    it('updates the session person and the lock screen greeting after a save', async () => {
+      const { client, result } = await setupWithSession();
+      await act(async () => {
+        await result.current.update.mutateAsync({ name: 'Rahul M', mobile: '98261 00012' });
+      });
+      expect(sessionNow(client)).toMatchObject({ name: 'Rahul M', mobile: '+919826100012' });
+      expect(await readPerson()).toEqual({ name: 'Rahul M', mobile: '+919826100012' });
+    });
+
+    it('leaves both unchanged when the save fails', async () => {
+      const { client, result } = await setupWithSession();
+      const before = { session: sessionNow(client), person: await readPerson() };
+      mock.controls.failNext(500, 'INTERNAL');
+      await act(async () => {
+        await expect(result.current.update.mutateAsync({ name: 'Someone Else' })).rejects.toBeDefined();
+      });
+      expect(sessionNow(client)).toEqual(before.session);
+      expect(await readPerson()).toEqual(before.person);
+    });
   });
 });
