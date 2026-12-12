@@ -154,9 +154,17 @@ describe('Profile screen', () => {
     await typeInto('   ');
     mock.controls.setLatency(300);
     await save();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Designation, Add, button' })).toBeOnTheScreen());
-    expect(patches()[1]?.body).toEqual({ designation: '' });
+    // The server answers after 300 ms. Within 100 ms the row must already read Add (the optimistic
+    // write), and the sheet is still open because the request is still in flight.
+    const behind = { includeHiddenElements: true };
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Designation, Add, button', ...behind })).toBeOnTheScreen(),
+      { timeout: 100 },
+    );
+    expect(screen.getByTestId('sheet-modal')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Designation, , button', ...behind })).toBeNull();
     await waitFor(() => expect(screen.queryByTestId('sheet-modal')).toBeNull());
+    expect(patches()[1]?.body).toEqual({ designation: '' });
     expect(screen.getByRole('button', { name: 'Designation, Add, button' })).toBeOnTheScreen();
   });
 
@@ -177,6 +185,8 @@ describe('Profile screen', () => {
     expect(await sheet().findByText(/Can't reach the server/)).toBeOnTheScreen();
     expect(sheet().getByDisplayValue('Someone Else')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Name, Rahul Mehta, button' })).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Rahul Mehta\. /)).toBeOnTheScreen(); // the More card
+    expect(screen.queryByLabelText(/^Someone Else\. /)).toBeNull();
     expect(screen.queryByText('Saved')).toBeNull();
     expect(Haptics.notificationAsync).not.toHaveBeenCalled();
   });
