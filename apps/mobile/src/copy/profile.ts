@@ -21,6 +21,7 @@ export const PROFILE_COPY = {
   saved: 'Saved',
   photo: 'Profile photo',
   comingSoon: 'Coming soon',
+  photoNote: 'You will be able to add a photo here soon.',
   nameRule: 'Use 2 to 60 characters',
   mobileRule: 'Enter a 10-digit mobile number',
   designationRule: 'Use up to 60 characters',

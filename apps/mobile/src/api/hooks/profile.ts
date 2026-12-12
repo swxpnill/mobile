@@ -23,7 +23,8 @@ export function useUpdateProfile() {
           ...prev,
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.mobile !== undefined ? { mobile: normalizeIndianMobile(body.mobile) ?? body.mobile } : {}),
-          ...(body.designation !== undefined ? { designation: body.designation } : {}),
+          // A blank designation clears it: the row reads "Add" at once, as the server will answer.
+          ...(body.designation !== undefined ? { designation: body.designation?.trim() || null } : {}),
         });
       }
       return { prev, identity };
