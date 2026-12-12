@@ -267,7 +267,10 @@ describe('the offline profile from an older build', () => {
   it('a profile cached before email, designation and joinedAt existed still opens the app offline', async () => {
     await signInAs('9100000014');
     const me = await api<Me>('/v1/me');
-    const { email: _email, designation: _designation, joinedAt: _joinedAt, ...oldShape } = me;
+    const oldShape: Partial<Me> = { ...me };
+    delete oldShape.email;
+    delete oldShape.designation;
+    delete oldShape.joinedAt;
     await AsyncStorage.setItem(ME_CACHE_KEY, JSON.stringify(oldShape));
     client.clear();
     useSession.setState({ resumed: true });

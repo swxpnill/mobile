@@ -228,6 +228,8 @@ describe('order of checks (Ruling 10)', () => {
         plantIds: [w.plantId],
         name: 'Rohit Singh',
         mobile: '9100000014',
+        personId: expect.any(String),
+        joinedAt: new Date('2026-11-03T04:30:00.000Z'),
         preferences: { unitBasis: 'mt' },
       },
       scope: { kind: 'plants', plantIds: [w.plantId] },

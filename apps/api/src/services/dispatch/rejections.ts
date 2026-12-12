@@ -120,8 +120,6 @@ async function senderOf(tx: Tx, r: RejectionRow): Promise<AuthedUser> {
     name: u.name,
     mobile: u.mobile,
     personId: u.personId,
-    email: u.email ?? '',
-    designation: null,
     joinedAt: u.joinedAt,
     preferences: { unitBasis: u.preferences.unitBasis },
   };

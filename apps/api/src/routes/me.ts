@@ -4,14 +4,29 @@ import type { FastifyPluginAsync } from 'fastify';
 import { users } from '../db/schema/index.ts';
 import { defineRoute } from '../http/route.ts';
 import { logActivity } from '../services/activity.ts';
-import { toMe } from '../views/users.ts';
+import type { Tx } from '../db/client.ts';
+import type { AuthedUser } from '../http/auth-hook.ts';
+import { type MeProfile, toMe } from '../views/users.ts';
+
+/** The email and designation `/v1/me` answers: the person's, else (an old row) the membership's email. */
+async function loadProfile(tx: Tx, user: AuthedUser): Promise<MeProfile> {
+  if (user.personId) {
+    const found = await tx.execute<{ email: string; designation: string | null }>(
+      sql`select email, designation from auth_person_profile(${user.personId})`,
+    );
+    const p = found.rows[0];
+    if (p) return { email: p.email, designation: p.designation };
+  }
+  const [row] = await tx.select({ email: users.email }).from(users).where(eq(users.id, user.id));
+  return { email: row?.email ?? '', designation: null };
+}
 
 /** `GET /v1/me`, `PATCH /v1/me/preferences`, `PATCH /v1/me/person`. */
 export const meRoutes: FastifyPluginAsync = async (app) => {
   defineRoute(app, 'GET', '/me', {
     action: 'self.view',
     response: { 200: meSchema },
-    handler: async ({ user }) => ({ body: toMe(user) }),
+    handler: async ({ tx, user }) => ({ body: toMe(user, await loadProfile(tx, user)) }),
   });
 
   // Name and mobile are the person's and follow them into every business; designation is theirs alone.
@@ -23,7 +38,8 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       const at = new Date(now);
       const nextName = body.name ?? user.name;
       const nextMobile = body.mobile ?? user.mobile;
-      let designation = user.designation;
+      const profile = await loadProfile(tx, user);
+      let designation = profile.designation;
       if (user.personId) {
         const setDesignation = body.designation !== undefined;
         await tx.execute(
@@ -42,7 +58,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
         action: 'user.profile_updated',
         meta: { fields: Object.keys(body).sort() },
       });
-      return { body: toMe({ ...user, name: nextName, mobile: nextMobile, designation }) };
+      return { body: toMe({ ...user, name: nextName, mobile: nextMobile }, { email: profile.email, designation }) };
     },
   });
 
@@ -53,7 +69,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
     handler: async ({ tx, user, body, now }) => {
       const preferences = { ...user.preferences, unitBasis: body.unitBasis };
       await tx.update(users).set({ preferences, updatedAt: new Date(now) }).where(eq(users.id, user.id));
-      return { body: toMe({ ...user, preferences }) };
+      return { body: toMe({ ...user, preferences }, await loadProfile(tx, user)) };
     },
   });
 
