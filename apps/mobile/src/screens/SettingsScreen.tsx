@@ -28,7 +28,11 @@ import {
 } from '../ui';
 import { BackHeader } from './admin/parts';
 import { messageFor } from './messages';
-import { UNIT_OPTIONS } from './ProfileScreen';
+
+export const UNIT_OPTIONS = [
+  { value: 'mt', label: 'MT / ₹ per MT' },
+  { value: 'kg', label: 'kg / ₹ per kg' },
+] as const;
 
 /** A typo like 9999999 would make every order line count as complete; 100 MT is far above use. */
 export const MAX_TOLERANCE_KG = 100_000;

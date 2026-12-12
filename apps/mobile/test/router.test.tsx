@@ -56,7 +56,7 @@ const routes = {
   '(tabs)/more': tab('more'),
   '(tabs)/tasks': tab('tasks'),
   '(tabs)/done': tab('done'),
-  '(tabs)/profile': tab('profile'),
+  profile: tab('profile'),
 };
 
 beforeEach(async () => {
@@ -93,6 +93,16 @@ describe('tabs layout', () => {
     expect(await screen.findByText('done screen')).toBeOnTheScreen();
     await act(async () => router.back());
     expect(await screen.findByText('tasks screen')).toBeOnTheScreen();
+  });
+
+  it('a supervisor reaches More, and it is their last tab', async () => {
+    await signInAs('9100000014');
+    await renderRouter(routes, { initialUrl: '/tasks', wrapper: Providers });
+    await screen.findByText('tasks screen');
+    expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['My tasks', 'Done', 'More']);
+    await fireEvent.press(screen.getByRole('tab', { name: 'More' }));
+    expect(await screen.findByText('more screen')).toBeOnTheScreen();
+    expect(screen).toHavePathname('/more');
   });
 
   it('an owner opens on Home', async () => {

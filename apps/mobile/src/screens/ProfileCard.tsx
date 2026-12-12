@@ -1,27 +1,26 @@
-import { formatMobile } from '@tonnage/shared';
-import { StyleSheet, View } from 'react-native';
-import { useCompanies, usePlants } from '../api/hooks/companies';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useMe } from '../api/hooks/me';
-import { ROLE_LABEL, scopeLine } from '../nav/roles';
+import { ROLE_LABEL } from '../nav/roles';
 import { useTheme } from '../theme/ThemeProvider';
-import { initials, Text } from '../ui';
+import { Icon, initials, Text } from '../ui';
 
-/** Canvas More header: initials tile, name, "Owner · all 4 units · +91 91000 00012". */
+/** More header: initials tile, name, "{Role} · {Business}". The whole card opens Profile. */
 export function ProfileCard() {
   const { t } = useTheme();
+  const router = useRouter();
   const { data: me } = useMe();
-  const { data: companies } = useCompanies();
-  const { data: plants } = usePlants();
   if (!me) return null;
-  const scope = scopeLine(me.role, me.plantIds, companies, plants);
-  // Non-breaking spaces keep the phone number on one line when the caption wraps.
-  const mobile = formatMobile(me.mobile).replace(/ /g, ' ');
-  const line = [ROLE_LABEL[me.role], scope, mobile].filter(Boolean).join(' · ');
+  const line = `${ROLE_LABEL[me.role]} · ${me.tenant.name}`;
   return (
-    <View
-      style={[styles.card, { backgroundColor: t.card, borderColor: t.bd }]}
-      accessible
-      accessibilityLabel={`${me.name}. ${line}`}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${me.name}, ${line}`}
+      onPress={() => router.push('/profile')}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: pressed ? t.act : t.card, borderColor: t.bd },
+      ]}
     >
       <View style={[styles.avatar, { backgroundColor: t.brs }]}>
         <Text weight="semibold" color="brt">
@@ -34,7 +33,8 @@ export function ProfileCard() {
         </Text>
         <Text variant="caption">{line}</Text>
       </View>
-    </View>
+      <Icon name="chevronRight" size={18} color={t.tx3} />
+    </Pressable>
   );
 }
 
@@ -48,6 +48,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 16,
     borderWidth: 1,
+    minHeight: 56,
   },
   avatar: {
     width: 48,

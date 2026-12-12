@@ -4,8 +4,12 @@ import { useRouter } from 'expo-router';
 import { useCompanies } from '../api/hooks/companies';
 import { useMe } from '../api/hooks/me';
 import { useBrokerDues } from '../api/hooks/money';
+import { useUnreadCount } from '../api/hooks/notifications';
+import { useSessionInfo } from '../api/hooks/session';
 import { useRejectionCount } from '../api/hooks/rejections';
 import { demoToolsEnabled } from '../api/demo';
+import { MORE_COPY } from '../copy/more';
+import { StyleSheet, View } from 'react-native';
 import { Group, MenuRow, Screen, SectionLabel } from '../ui';
 import { ProfileCard } from './ProfileCard';
 import { SignOutRow } from './SignOutRow';
@@ -22,6 +26,8 @@ export function MoreScreen() {
   const { data: companies } = useCompanies();
   const { data: rejections } = useRejectionCount();
   const { data: dues } = useBrokerDues();
+  const { data: unread = 0 } = useUnreadCount();
+  const { data: session } = useSessionInfo();
   if (!me)
     return (
       <Screen title="More" edges={['top']}>
@@ -128,8 +134,20 @@ export function MoreScreen() {
           </Group>
         </>
       ) : (
-        // Everyone can change theme, text size and units.
+        // Everyone can change theme, text size and units; a supervisor's Notifications live here.
         <Group>
+          {role === 'supervisor' ? (
+            <MenuRow
+              icon="bell"
+              tone="bl"
+              label={MORE_COPY.notifications}
+              badge={unread}
+              accessibilityLabel={
+                unread ? `${MORE_COPY.notifications}, ${unread} new` : MORE_COPY.notifications
+              }
+              onPress={() => router.push('/notifications')}
+            />
+          ) : null}
           <MenuRow
             icon="sliders"
             tone="gy"
@@ -138,6 +156,23 @@ export function MoreScreen() {
           />
         </Group>
       )}
+
+      <SectionLabel>{MORE_COPY.account}</SectionLabel>
+      <Group>
+        <MenuRow
+          icon="lock"
+          tone="vi"
+          label={MORE_COPY.privacy}
+          onPress={() => router.push('/privacy-security')}
+        />
+        <MenuRow
+          icon="info"
+          tone="bl"
+          label={MORE_COPY.help}
+          onPress={() => router.push('/help')}
+        />
+        {session && session.tenants.length > 1 ? <SwitchBusinessRow /> : null}
+      </Group>
 
       <Group>
         {demoToolsEnabled() ? (
@@ -148,7 +183,6 @@ export function MoreScreen() {
             onPress={() => router.push('/demo-tools')}
           />
         ) : null}
-        <MenuRow icon="info" tone="bl" label="Help & tour" onPress={() => router.push('/help')} />
         <MenuRow
           icon="info"
           tone="gr"
@@ -156,9 +190,14 @@ export function MoreScreen() {
           value={`v${Constants.expoConfig?.version ?? '1.0.0'}`}
           onPress={() => router.push('/design-kit')}
         />
-        <SwitchBusinessRow />
-        <SignOutRow />
       </Group>
+
+      <View style={styles.spacer} />
+      <SignOutRow />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  spacer: { flex: 1 },
+});

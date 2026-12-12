@@ -14,7 +14,7 @@ import { setMockApi, setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
 import { openNotificationLink } from '../src/notifications/openLink';
 import { HomeScreen } from '../src/screens/home/HomeScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
+import { MoreScreen } from '../src/screens/MoreScreen';
 import { badgeText } from '../src/screens/notifications/Bell';
 import { NotificationsScreen } from '../src/screens/notifications/NotificationsScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
@@ -203,9 +203,9 @@ describe('Bell and entry points', () => {
     expect(badgeText(12)).toBe('9+');
   });
 
-  it('a supervisor reaches the list from Profile', async () => {
+  it('a supervisor reaches the list from More', async () => {
     await signIn(ids.users.rohit);
-    await render(<ProfileScreen />, { wrapper: Providers });
+    await render(<MoreScreen />, { wrapper: Providers });
     await fireEvent.press(await screen.findByRole('button', { name: /^Notifications/ }));
     expect(mockRouter.push).toHaveBeenCalledWith('/notifications');
   });

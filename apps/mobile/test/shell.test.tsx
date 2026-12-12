@@ -8,12 +8,13 @@ import type { ReactElement } from 'react';
 import { type Me, SAMPLE_WORLD, type Transport } from '@tonnage/shared';
 import { createFakeClock, createMockApi, type MockApi } from '@tonnage/mock-api';
 import { ME_CACHE_KEY, UnitBasisProvider, useMe, useUnitBasis } from '../src/api/hooks/me';
+import { api } from '../src/api/client';
 import { setTransport } from '../src/api/transport';
 import { resetSessionForTests, useSession } from '../src/auth/session';
 import { RequireAction } from '../src/nav/guard';
 import { firstTab, tabsForRole } from '../src/nav/tabs';
 import { MoreScreen } from '../src/screens/MoreScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
+import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { QtyText, TabBar } from '../src/ui';
 import { mobileSignIn } from './emailAuth';
@@ -75,23 +76,23 @@ beforeEach(async () => {
 afterEach(() => client.clear());
 
 describe('tabsForRole', () => {
-  it('owner and city staff get 5 tabs, plant head 4 (no New), supervisor 3', () => {
+  it('owner and city staff get 5 tabs, plant head 4 (no New), supervisor 3 (the third is More)', () => {
     expect(tabsForRole('owner')).toEqual(['home', 'orders', 'new', 'dispatch', 'more']);
     expect(tabsForRole('city_staff')).toEqual(['home', 'orders', 'new', 'dispatch', 'more']);
     expect(tabsForRole('plant_head')).toEqual(['home', 'orders', 'dispatch', 'more']);
     expect(tabsForRole('plant_head')).not.toContain('new');
-    expect(tabsForRole('supervisor')).toEqual(['tasks', 'done', 'profile']);
+    expect(tabsForRole('supervisor')).toEqual(['tasks', 'done', 'more']);
     expect(firstTab('supervisor')).toBe('tasks');
   });
 });
 
 describe('TabBar', () => {
-  it('supervisor sees My tasks / Done / Profile and no Orders tab; active tab is selected', async () => {
+  it('supervisor sees My tasks / Done / More and no Orders tab; active tab is selected', async () => {
     const onPress = jest.fn();
     await wrap(<TabBar tabs={tabsForRole('supervisor')} active="tasks" onPress={onPress} />);
     expect(screen.getByRole('tab', { name: 'My tasks' })).toBeSelected();
     expect(screen.getByRole('tab', { name: 'Done' })).not.toBeSelected();
-    expect(screen.getByRole('tab', { name: 'Profile' })).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'More' })).toBeOnTheScreen();
     expect(screen.queryByRole('tab', { name: 'Orders' })).toBeNull();
     await fireEvent.press(screen.getByRole('tab', { name: 'Done' }));
     expect(onPress).toHaveBeenCalledWith('done');
@@ -114,10 +115,7 @@ describe('More', () => {
     await signInAs('9100000012');
     await wrap(<MoreScreen />);
     expect(await screen.findByText('Rahul Mehta')).toBeOnTheScreen();
-    expect(
-      // The number is joined with non-breaking spaces so it never wraps mid-number.
-      await screen.findByText('Owner · all 4 units · +91 91000 00012'),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText('Owner · Acme Group')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Companies & units' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Users & roles' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Customers & brokers' })).toBeEnabled();
@@ -140,8 +138,69 @@ describe('More', () => {
     await signInAs('9100000018');
     await wrap(<MoreScreen />);
     expect(await screen.findByText('Kavya Menon')).toBeOnTheScreen();
-    expect(await screen.findByText(/Plant head · Alpha · Birchwood/)).toBeOnTheScreen();
+    expect(await screen.findByText('Plant head · Acme Group')).toBeOnTheScreen();
     expect(screen.queryByText('Broker ledger')).toBeNull();
+  });
+
+  it.each([
+    ['9100000012', 'Rahul Mehta', 'Owner'],
+    ['9100000013', 'Pooja Kapoor', 'City staff / Accounts'],
+    ['9100000018', 'Kavya Menon', 'Plant head'],
+    ['9100000014', 'Rohit Singh', 'Loading supervisor'],
+  ])('%s: the profile card is one button to /profile', async (mobile, name, role) => {
+    await signInAs(mobile);
+    await wrap(<MoreScreen />);
+    expect(await screen.findByText(name)).toBeOnTheScreen();
+    expect(screen.getByText(`${role} · Acme Group`)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: `${name}, ${role} · Acme Group` }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/profile');
+  });
+
+  it.each([
+    ['9100000012', 'owner'],
+    ['9100000013', 'city staff'],
+    ['9100000018', 'plant head'],
+    ['9100000014', 'supervisor'],
+  ])('%s (%s): Account group has Privacy & security (opens it) and Help & tour; one business has no Switch', async (mobile) => {
+    await signInAs(mobile);
+    await wrap(<MoreScreen />);
+    await screen.findByText('Account');
+    expect(screen.getByRole('button', { name: 'Help & tour' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Switch business/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Privacy & security' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/privacy-security');
+  });
+
+  it('Switch business shows only with two businesses', async () => {
+    await signInAs('9100000013');
+    await api('/v1/tenants', { method: 'POST', body: { personName: 'Pooja Kapoor', tenantName: 'Kapoor Traders' } });
+    await wrap(<MoreScreen />);
+    expect(await screen.findByRole('button', { name: /Switch business/ })).toBeOnTheScreen();
+  });
+
+  it('Sign out is the last row, plain and red', async () => {
+    await signInAs('9100000012');
+    await wrap(<MoreScreen />);
+    await screen.findByText('Account');
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.at(-1)).toHaveAccessibleName('Sign out');
+  });
+
+  it('supervisor: Notifications and Settings rows, nothing owner-only', async () => {
+    await signInAs('9100000014');
+    await wrap(<MoreScreen />);
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Products' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Needs attention' })).toBeNull();
+    expect(screen.queryByText('Masters')).toBeNull();
+  });
+
+  it('owner has no Notifications row on More', async () => {
+    await signInAs('9100000012');
+    await wrap(<MoreScreen />);
+    await screen.findByText('Account');
+    expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 });
 
@@ -191,11 +250,12 @@ describe('unit basis', () => {
     expect(cached?.preferences.unitBasis).toBe('kg');
   });
 
-  it('Profile: supervisor sees plant and the Units control', async () => {
+  it('Settings: a supervisor changes units, theme and text size', async () => {
     await signInAs('9100000014');
-    await wrap(<ProfileScreen />);
-    expect(await screen.findByText('Rohit Singh')).toBeOnTheScreen();
-    expect(await screen.findByText(/Alpha · Birchwood/)).toBeOnTheScreen();
+    await wrap(<SettingsScreen />);
+    expect(await screen.findByRole('radio', { name: 'Dark' })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Large' })).toBeOnTheScreen();
+    expect(screen.queryByText('Default pricing')).toBeNull();
     await fireEvent.press(screen.getByRole('radio', { name: 'kg / ₹ per kg' }));
     await waitFor(() => expect(patches).toBe(1));
     expect(ids.users.rohit).toBeDefined();

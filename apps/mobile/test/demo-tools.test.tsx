@@ -20,7 +20,6 @@ import { CompaniesScreen } from '../src/screens/admin/CompaniesScreen';
 import { DemoToolsScreen } from '../src/screens/DemoToolsScreen';
 import { MoreScreen } from '../src/screens/MoreScreen';
 import { DemoSignInScreen } from '../src/screens/DemoSignInScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
 import { EmailSignInScreen } from '../src/screens/auth/EmailSignInScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { Sheet } from '../src/ui/Sheet';
@@ -137,9 +136,9 @@ describe('demoToolsEnabled', () => {
     }
   });
 
-  it('the supervisor Profile has the row too', async () => {
+  it('the supervisor More has the row too', async () => {
     await signIn(ids.users.rohit);
-    await wrap(<ProfileScreen />);
+    await wrap(<MoreScreen />);
     expect(await screen.findByRole('button', { name: 'Demo tools' })).toBeOnTheScreen();
   });
 });

@@ -347,7 +347,7 @@ describe('Review Focus 2: who sees reports', () => {
   });
 
   it("Rohit (supervisor): tabs unchanged, and /reports redirects", async () => {
-    expect(tabsForRole('supervisor')).toEqual(['tasks', 'done', 'profile']);
+    expect(tabsForRole('supervisor')).toEqual(['tasks', 'done', 'more']);
     await signIn(ids.users.rohit);
     await wrap(<Reports />);
     await waitFor(() => expect(mockRedirect).toHaveBeenCalledWith('/tasks'));

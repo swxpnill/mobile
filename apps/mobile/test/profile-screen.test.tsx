@@ -185,8 +185,8 @@ describe('Profile screen', () => {
     expect(await sheet().findByText(/Can't reach the server/)).toBeOnTheScreen();
     expect(sheet().getByDisplayValue('Someone Else')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Name, Rahul Mehta, button' })).toBeOnTheScreen();
-    expect(screen.getByLabelText(/^Rahul Mehta\. /)).toBeOnTheScreen(); // the More card
-    expect(screen.queryByLabelText(/^Someone Else\. /)).toBeNull();
+    expect(screen.getByLabelText(/^Rahul Mehta, Owner · /)).toBeOnTheScreen(); // the More card
+    expect(screen.queryByLabelText(/^Someone Else, Owner · /)).toBeNull();
     expect(screen.queryByText('Saved')).toBeNull();
     expect(Haptics.notificationAsync).not.toHaveBeenCalled();
   });

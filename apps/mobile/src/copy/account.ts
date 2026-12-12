@@ -103,7 +103,7 @@ export const ACCOUNT_COPY = {
     signedInAs: (account: string) => `Signed in as ${account}`,
     title: 'Choose a business',
     switchTitle: 'Switch business',
-    lead: (n: number) => `Your account is part of ${n} businesses. Switch any time from Profile.`,
+    lead: (n: number) => `Your account is part of ${n} businesses. Switch any time from More.`,
     lastUsed: 'Last used',
     createNew: 'Create a new business',
     createNewText: 'Start another group with you as owner',
@@ -111,7 +111,7 @@ export const ACCOUNT_COPY = {
     allUnits: 'all units',
   },
   switchRow: 'Switch business',
-  /** Your account on Security and the supervisor's Profile (TON-65): email, mobile, password. */
+  /** Your account on Security (TON-65): email, mobile, password. */
   account: {
     section: 'Account',
     email: 'Email',

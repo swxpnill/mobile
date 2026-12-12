@@ -16,7 +16,7 @@ import { openDeviceStore, resetDeviceStoresForTests } from '../src/offline/sqlit
 import { eventId } from '../src/offline/deviceStoreContract';
 import { recordCapture, syncNow, useSync, useSyncStatus } from '../src/offline/useSync';
 import { DemoToolsScreen } from '../src/screens/DemoToolsScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
+import { MoreScreen } from '../src/screens/MoreScreen';
 import { WeighTruckScreen } from '../src/screens/supervisor/CaptureScreen';
 import { DispatchedScreen } from '../src/screens/supervisor/DispatchedScreen';
 import { DoneTodayScreen } from '../src/screens/supervisor/DoneTodayScreen';
@@ -25,7 +25,7 @@ import { TasksScreen } from '../src/screens/supervisor/TasksScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { ToastHost } from '../src/ui';
 
-const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
+const mockRouter = { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
 const mockNavigation = { getState: () => undefined, dispatch: jest.fn() };
 jest.mock('expo-router', () => {
   const { Text } = jest.requireActual('react-native');
@@ -437,6 +437,14 @@ describe('Accessibility audit (F5 Task 10)', () => {
   });
 });
 
+describe('Tasks account avatar', () => {
+  it('opens the Profile screen', async () => {
+    await wrap(<TasksScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Account — Rohit Singh' }));
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/profile');
+  });
+});
+
 describe('Sign-out guard (Ruling 11)', () => {
   async function pendingWeight() {
     const view = await wrap(<TasksScreen />);
@@ -450,7 +458,7 @@ describe('Sign-out guard (Ruling 11)', () => {
   it('sign out with an unsent weight opens the guard; typing SIGN OUT signs out anyway', async () => {
     const view = await pendingWeight();
     await view.unmount();
-    await wrap(<ProfileScreen />);
+    await wrap(<MoreScreen />);
     const row = await screen.findByRole('button', { name: 'Sign out, 1 weight not sent yet' });
     await fireEvent.press(row);
     expect(await screen.findByRole('header', { name: '1 weight not sent yet' })).toBeOnTheScreen();
@@ -527,7 +535,7 @@ describe('Weights held behind a refusal', () => {
     expect(await screen.findByText('2 weights need the owner')).toBeOnTheScreen();
     await view.unmount();
 
-    const profile = await wrap(<ProfileScreen />);
+    const profile = await wrap(<MoreScreen />);
     expect(await screen.findByRole('button', { name: 'Sign out, 2 weights not sent yet' })).toBeOnTheScreen();
     await profile.unmount();
 

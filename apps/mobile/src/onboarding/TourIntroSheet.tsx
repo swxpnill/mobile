@@ -19,7 +19,6 @@ export function TourIntroSheet() {
   if (!me) return null;
   const intro = INTRO[me.role];
   const name = firstName(me.name);
-  const where = me.role === 'supervisor' ? 'Profile' : 'More';
 
   const skip = () => {
     onboardingStore.getState().update(me.id, { introSeen: true });
@@ -67,7 +66,7 @@ export function TourIntroSheet() {
           </Text>
         </Pressable>
         <Text variant="caption" style={styles.center}>
-          {`Replay anytime from ${where} → Help & tour`}
+          {`Replay anytime from More → Help & tour`}
         </Text>
       </View>
     </Sheet>
