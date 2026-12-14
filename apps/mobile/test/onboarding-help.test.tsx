@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ReactTestRendererJSON } from 'react-test-renderer';
 import { MoreScreen } from '../src/screens/MoreScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
 import { HelpTourScreen } from '../src/screens/help/HelpTourScreen';
 import { onboardingStore } from '../src/onboarding/store';
 import { TourProvider } from '../src/onboarding/TourProvider';
@@ -42,9 +41,9 @@ describe('Help & tour entry', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/help');
   });
 
-  it('the supervisor finds it on Profile', async () => {
+  it('the supervisor finds it on More', async () => {
     await signInAs(ctx.mock, MOBILE.supervisor);
-    await wrap(ctx.client, <ProfileScreen />);
+    await wrap(ctx.client, <MoreScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Help & tour' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/help');
   });

@@ -119,6 +119,8 @@ async function senderOf(tx: Tx, r: RejectionRow): Promise<AuthedUser> {
     plantIds: plantRows.map((p) => p.plantId),
     name: u.name,
     mobile: u.mobile,
+    personId: u.personId,
+    joinedAt: u.joinedAt,
     preferences: { unitBasis: u.preferences.unitBasis },
   };
 }

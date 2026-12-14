@@ -6,7 +6,7 @@ import { MenuRow } from '../../ui';
 const VALUE = { granted: 'On', denied: 'Off — open phone settings', undetermined: 'Not set' } as const;
 
 /**
- * Settings / Profile: whether this phone shows notifications (F5 Ruling 8). Off sends the person
+ * Settings: whether this phone shows notifications (F5 Ruling 8). Off sends the person
  * to the phone's settings (the app may not ask twice); not set yet asks now.
  */
 export function PermissionRow() {

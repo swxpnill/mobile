@@ -1,7 +1,7 @@
 import type { Role } from '@tonnage/shared';
 import type { IconName } from '../ui/Icon';
 
-export type TabKey = 'home' | 'orders' | 'new' | 'dispatch' | 'more' | 'tasks' | 'done' | 'profile';
+export type TabKey = 'home' | 'orders' | 'new' | 'dispatch' | 'more' | 'tasks' | 'done';
 
 /** Bottom tabs per role (spec §8.1, canvas). Plant heads cannot create orders, so no "New". */
 export function tabsForRole(role: Role): TabKey[] {
@@ -12,7 +12,7 @@ export function tabsForRole(role: Role): TabKey[] {
     case 'plant_head':
       return ['home', 'orders', 'dispatch', 'more'];
     case 'supervisor':
-      return ['tasks', 'done', 'profile'];
+      return ['tasks', 'done', 'more'];
   }
 }
 
@@ -37,5 +37,4 @@ export const TAB_META: Record<TabKey, { label: string; icon: IconName }> = {
   more: { label: 'More', icon: 'menu' },
   tasks: { label: 'My tasks', icon: 'scales' },
   done: { label: 'Done', icon: 'check' },
-  profile: { label: 'Profile', icon: 'user' },
 };

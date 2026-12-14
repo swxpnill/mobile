@@ -29,7 +29,6 @@ import { OrderDetailScreen } from '../src/screens/orders/OrderDetailScreen';
 import { OrdersScreen } from '../src/screens/orders/OrdersScreen';
 import { PartiesScreen } from '../src/screens/parties/PartiesScreen';
 import { ProductsScreen } from '../src/screens/products/ProductsScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
 import { ReportsScreen } from '../src/screens/reports/ReportsScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { EmailSignInScreen } from '../src/screens/auth/EmailSignInScreen';
@@ -167,11 +166,24 @@ describe('owner screens', () => {
   });
 });
 
+describe('More for the other roles', () => {
+  it.each([
+    ['plant head', ids.users.kavya],
+    ['city staff', ids.users.pooja],
+  ] as const)('%s', async (_name, user) => {
+    await signIn(user);
+    await wrap(<MoreScreen />);
+    await screen.findByText('Account');
+    await waitFor(() => expect(screen.queryAllByLabelText('Loading')).toHaveLength(0), { timeout: 5000 });
+    expect(auditA11y(screen.toJSON() as ReactTestRendererJSON)).toEqual([]);
+  });
+});
+
 describe('supervisor and sign-in screens', () => {
   it.each([
     // Tasks, capture and Done today read the phone's device store, which needs the sync loop
-    // (test/supervisor.test.tsx); Profile is the supervisor screen that stands alone.
-    ['Profile', () => <ProfileScreen />],
+    // (test/supervisor.test.tsx); More is the supervisor screen that stands alone.
+    ['More', () => <MoreScreen />],
   ] as const)('%s', async (_name, ui) => {
     await signIn(ids.users.rohit);
     await wrap(ui());

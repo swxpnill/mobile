@@ -8,7 +8,6 @@ import {
 } from '@tonnage/shared';
 import { PermissionRow } from './notifications/PermissionRow';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { parseAgedDays } from '../admin/forms';
@@ -29,7 +28,11 @@ import {
 } from '../ui';
 import { BackHeader } from './admin/parts';
 import { messageFor } from './messages';
-import { UNIT_OPTIONS } from './ProfileScreen';
+
+export const UNIT_OPTIONS = [
+  { value: 'mt', label: 'MT / ₹ per MT' },
+  { value: 'kg', label: 'kg / ₹ per kg' },
+] as const;
 
 /** A typo like 9999999 would make every order line count as complete; 100 MT is far above use. */
 export const MAX_TOLERANCE_KG = 100_000;
@@ -41,7 +44,6 @@ const PRICING_OPTIONS: { value: PricingMethod; label: string }[] = [
 
 /** Canvas "Settings": appearance and units for everyone; order rules for the owner. */
 export function SettingsScreen() {
-  const router = useRouter();
   const { data: me } = useMe();
   const { prefs, setPrefs } = useTheme();
   const { basis, setBasis } = useUnitBasis();
@@ -106,11 +108,6 @@ export function SettingsScreen() {
       <SectionLabel>Notifications</SectionLabel>
       <Group>
         <PermissionRow />
-      </Group>
-
-      <SectionLabel>Security</SectionLabel>
-      <Group>
-        <MenuRow icon="shield" tone="te" label="Security" onPress={() => router.push('/security')} />
       </Group>
 
       <SectionLabel>Coming soon</SectionLabel>

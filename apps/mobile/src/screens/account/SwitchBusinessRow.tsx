@@ -4,8 +4,8 @@ import { ACCOUNT_COPY } from '../../copy/account';
 import { MenuRow } from '../../ui';
 
 /**
- * Profile (supervisors) and More: Switch business, with the business you are in. Always shown:
- * with one business it still leads to "Create a new business" (TON-62).
+ * More: Switch business, with the business you are in. Always shown: with one business it still
+ * leads to "Create a new business" (TON-62).
  */
 export function SwitchBusinessRow() {
   const router = useRouter();

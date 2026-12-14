@@ -383,23 +383,60 @@ $$;
 revoke all on function public.auth_mark_verified(uuid, timestamptz) from public;
 grant execute on function public.auth_mark_verified(uuid, timestamptz) to tonnage_app;
 
--- PATCH /v1/me/person: a new mobile is typed, so never proven (the flag is never cleared). It is copied
--- to every membership of the person, across tenants, as the mock does (a clash on a business's
--- (tenant, mobile) key surfaces as 23505 for the caller to answer).
+-- PATCH /v1/me: the person's own profile. NULL name or mobile = not sent (the column is kept);
+-- p_set_designation says the designation was sent (p_designation null then means cleared). The person's row
+-- is locked first (it queues this behind an accept in flight, which holds it), so the memberships update
+-- below, a new statement with a new snapshot, also sees the just-joined membership. Name and mobile are
+-- copied to every membership of the person, across tenants (a clash on a business's (tenant, mobile)
+-- key surfaces as 23505 for the caller to answer); a designation-only edit leaves memberships alone.
+drop function if exists public.auth_set_person_profile(uuid, text, text, text, boolean, timestamptz);
+create function public.auth_set_person_profile(p_person uuid, p_name text, p_mobile text, p_designation text,
+                                               p_set_designation boolean, p_now timestamptz)
+returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform 1 from public.people where id = p_person for no key update;
+  update public.people
+     set name = coalesce(p_name, name),
+         mobile = coalesce(p_mobile, mobile),
+         designation = case when p_set_designation then p_designation else designation end,
+         updated_at = p_now
+   where id = p_person;
+  if p_name is not null or p_mobile is not null then
+    update public.users
+       set name = coalesce(p_name, name), mobile = coalesce(p_mobile, mobile),
+           version = version + 1, updated_at = p_now
+     where person_id = p_person;
+  end if;
+end
+$$;
+revoke all on function public.auth_set_person_profile(uuid, text, text, text, boolean, timestamptz) from public;
+grant execute on function public.auth_set_person_profile(uuid, text, text, text, boolean, timestamptz) to tonnage_app;
+
+-- PATCH /v1/me/person: a new mobile is typed, so never proven (the flag is never cleared).
 drop function if exists public.auth_set_person_mobile(uuid, text, timestamptz);
 create function public.auth_set_person_mobile(p_person uuid, p_mobile text, p_now timestamptz)
 returns void
 language plpgsql volatile security definer set search_path = public
 as $$
 begin
-  -- The person first: its row lock queues this behind an accept in flight (which holds it), so the
-  -- memberships update below, a new statement with a new snapshot, also sees the just-joined membership.
-  update public.people set mobile = p_mobile, updated_at = p_now where id = p_person;
-  update public.users set mobile = p_mobile, version = version + 1, updated_at = p_now where person_id = p_person;
+  perform public.auth_set_person_profile(p_person, null, p_mobile, null, false, p_now);
 end
 $$;
 revoke all on function public.auth_set_person_mobile(uuid, text, timestamptz) from public;
 grant execute on function public.auth_set_person_mobile(uuid, text, timestamptz) to tonnage_app;
+
+-- The signed-in person's email and designation for `me` (no password hash).
+drop function if exists public.auth_person_profile(uuid);
+create function public.auth_person_profile(p_id uuid)
+returns table(email text, designation text)
+language sql stable security definer set search_path = public
+as $$
+  select p.email, p.designation from public.people p where p.id = p_id
+$$;
+revoke all on function public.auth_person_profile(uuid) from public;
+grant execute on function public.auth_person_profile(uuid) to tonnage_app;
 
 -- Reset and change password sign out every other phone: devices with a live session are marked
 -- revoked and their refresh tokens revoked. Returns those devices (the caller drops their pushes).

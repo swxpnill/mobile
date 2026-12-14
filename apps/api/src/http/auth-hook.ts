@@ -13,6 +13,8 @@ export interface AuthedUser {
   plantIds: string[];
   name: string;
   mobile: string;
+  personId: string | null;
+  joinedAt: Date | null;
   preferences: { unitBasis: UnitBasis };
 }
 
@@ -59,6 +61,8 @@ export async function loadUser(
       active: users.active,
       name: users.name,
       mobile: users.mobile,
+      personId: users.personId,
+      joinedAt: users.joinedAt,
       preferences: users.preferences,
     })
     .from(users)
@@ -85,6 +89,8 @@ export async function loadUser(
     plantIds: plants.map((p) => p.plantId),
     name: row.name,
     mobile: row.mobile,
+    personId: row.personId,
+    joinedAt: row.joinedAt,
     preferences: { unitBasis: row.preferences.unitBasis },
   };
 }

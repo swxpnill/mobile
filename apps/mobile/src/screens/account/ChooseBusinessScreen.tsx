@@ -18,7 +18,7 @@ const C = ACCOUNT_COPY.choose;
 
 /**
  * Canvas 51. `choose`: after sign-in with several businesses (Sign out below). `switch`: from
- * Profile or More while in a business (Back; the new business starts on fresh tabs).
+ * More while in a business (Back; the new business starts on fresh tabs).
  */
 export function ChooseBusinessScreen({ mode = 'choose' }: { mode?: 'choose' | 'switch' }) {
   const router = useRouter();

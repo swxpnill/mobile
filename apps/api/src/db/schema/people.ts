@@ -13,6 +13,8 @@ export const people = pgTable(
     /** A profile field for Call and WhatsApp: not unique, never identity. */
     mobile: text('mobile').notNull(),
     name: text('name'),
+    /** The person's job title, shown on their profile; null when not set. */
+    designation: text('designation'),
     /** The sign-in email, normalised (trim, lower case); unique ignoring case. */
     email: text('email').notNull(),
     emailVerifiedAt: tstz('email_verified_at'),

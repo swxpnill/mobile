@@ -35,12 +35,21 @@ export function toUser(u: UserRow, plantIds: readonly string[], now: number): Us
   };
 }
 
+/** What only `/v1/me` shows of the person; the request's `AuthedUser` does not carry it. */
+export interface MeProfile {
+  email: string;
+  designation: string | null;
+}
+
 /** The signed-in person as `meSchema`. */
-export function toMe(u: AuthedUser): Me {
+export function toMe(u: AuthedUser, profile: MeProfile): Me {
   return {
     id: u.id,
     name: u.name,
+    email: profile.email,
     mobile: u.mobile,
+    designation: profile.designation,
+    joinedAt: u.joinedAt?.toISOString() ?? null,
     role: u.role,
     plantIds: [...u.plantIds],
     preferences: { unitBasis: u.preferences.unitBasis },

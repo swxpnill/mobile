@@ -40,7 +40,7 @@ describe('tour intro', () => {
   it('Start tour sets introSeen and starts the tour on the first tab', async () => {
     await signInAs(ctx.mock, MOBILE.supervisor);
     await wrap(ctx.client, <TourProvider>{null}</TourProvider>);
-    expect(await screen.findByText('Replay anytime from Profile → Help & tour')).toBeOnTheScreen();
+    expect(await screen.findByText('Replay anytime from More → Help & tour')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Start tour · 1 min' }));
     expect(onboardingStore.getState().byUser[ids.users.rohit]?.introSeen).toBe(true);
     expect(mockRouter.navigate).toHaveBeenCalledWith('/tasks');

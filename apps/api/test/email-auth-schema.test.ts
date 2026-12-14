@@ -349,6 +349,35 @@ describe('email auth data (migration 0013)', () => {
     expect((await owner.query(`select mobile from people where id = $1`, [bystander])).rows[0].mobile).toBe('9000000091');
   });
 
+  it('auth_set_profile: auth_set_person_profile is closed to PUBLIC, open to tonnage_app and updates every membership', async () => {
+    const acl = await owner.query<{ pub: boolean; app: boolean }>(
+      `select has_function_privilege('public', 'auth_set_person_profile(uuid, text, text, text, boolean, timestamptz)', 'execute') as pub,
+              has_function_privilege('tonnage_app', 'auth_set_person_profile(uuid, text, text, text, boolean, timestamptz)', 'execute') as app`,
+    );
+    expect(acl.rows[0]).toEqual({ pub: false, app: true });
+    const person = await addPerson('prof@acme.example', '9000000120', true);
+    const other = (await owner.query<{ id: string }>(`insert into tenants (id, name, settings, created_at, updated_at) values ($1, 'Other', '{}', $2, $2) returning id`, [uuidv7(), NOW])).rows[0]!.id;
+    const ids: string[] = [];
+    for (const tenant of [SAMPLE_WORLD.tenant.id, other]) {
+      const id = uuidv7();
+      ids.push(id);
+      await owner.query(
+        `insert into users (id, tenant_id, name, mobile, role, invited_at, person_id, joined_at, created_at, updated_at)
+         values ($1, $2, 'Old', '9000000120', 'owner', $3, $4, $3, $3, $3)`,
+        [id, tenant, NOW, person],
+      );
+    }
+    await app.query(`select auth_set_person_profile($1, 'New Name', null, 'Director', true, $2)`, [person, LATER]);
+    const p = (await owner.query(`select name, mobile, designation from people where id = $1`, [person])).rows[0];
+    expect(p).toEqual({ name: 'New Name', mobile: '9000000120', designation: 'Director' });
+    const us = await owner.query(`select name, mobile, version from users where id = any($1)`, [ids]);
+    expect(us.rows.every((r) => r.name === 'New Name' && r.mobile === '9000000120' && r.version === 2)).toBe(true);
+    // A designation-only edit leaves the memberships alone; null with the flag clears it.
+    await app.query(`select auth_set_person_profile($1, null, null, null, true, $2)`, [person, LATER]);
+    expect((await owner.query(`select designation from people where id = $1`, [person])).rows[0].designation).toBeNull();
+    expect((await owner.query(`select version from users where id = any($1)`, [ids])).rows.every((r) => r.version === 2)).toBe(true);
+  });
+
   it('auth_set_password sets and clears the hash', async () => {
     const id = await addPerson('pw@acme.example', '9000000100', true);
     await app.query(`select auth_set_password($1, 'new-hash', $2)`, [id, LATER]);

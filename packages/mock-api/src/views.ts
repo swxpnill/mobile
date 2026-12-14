@@ -3,7 +3,7 @@ import { v7 } from 'uuid';
 import { toIso } from './clock.ts';
 import { ApiError, notFound, unauthenticated } from './errors.ts';
 import type { HandlerCtx } from './router.ts';
-import type { ActivityRec, CompanyRec, MockState, PlantRec, TenantRec, UserRec } from './store.ts';
+import type { ActivityRec, CompanyRec, MockState, PersonRec, PlantRec, TenantRec, UserRec } from './store.ts';
 
 // Serializers build fresh plain objects (never state references), so responses can't alias state.
 
@@ -58,10 +58,14 @@ export function toUser(u: UserRec, now: number): User {
   };
 }
 
-export function toMe(u: UserRec, t: TenantRec): Me {
+/** `person` is the membership's person; a membership without one (seed edge) answers designation null. */
+export function toMe(u: UserRec, t: TenantRec, person?: PersonRec): Me {
   return {
     id: u.id,
     name: u.name,
+    email: person?.email ?? u.email ?? '',
+    designation: person?.designation ?? null,
+    joinedAt: u.joinedAt,
     mobile: u.mobile,
     role: u.role,
     plantIds: [...u.plantIds],

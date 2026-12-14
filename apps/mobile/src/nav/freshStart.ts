@@ -14,7 +14,7 @@ interface StackNavigation {
  * whole signed-in stack with one fresh tabs screen on the new person's first tab.
  *
  * A plain `router.replace` keeps the previous person's tab container and its history (a
- * supervisor's Profile, tabs the new role does not have), so Android Back would wander through
+ * supervisor's More, tabs the new role does not have), so Android Back would wander through
  * them instead of leaving the app. `navigation` is the stack that holds the `(tabs)` group.
  *
  * This router only accepts a complete state on RESET (key, routeNames, routeKeySeq, stale:

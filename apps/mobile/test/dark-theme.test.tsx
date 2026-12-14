@@ -24,7 +24,6 @@ import { CoachCard } from '../src/onboarding/CoachCard';
 import { stepsFor } from '../src/onboarding/tours';
 import { WelcomeScreen } from '../src/onboarding/WelcomeScreen';
 import { HelpTourScreen } from '../src/screens/help/HelpTourScreen';
-import { ProfileScreen } from '../src/screens/ProfileScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { darkTokens, lightTokens } from '../src/theme/tokens';
@@ -94,7 +93,7 @@ const SCREENS: { name: string; user: string; ui: () => ReactElement; ready: stri
   { name: 'Settings', user: ids.users.rahul, ui: () => <SettingsScreen />, ready: 'Appearance' },
   { name: 'Notifications', user: ids.users.rahul, ui: () => <NotificationsScreen />, ready: 'Notifications' },
   { name: 'Create sheet', user: ids.users.rahul, ui: () => <CreateSheet visible onClose={jest.fn()} />, ready: 'Create new' },
-  { name: 'Profile (supervisor)', user: ids.users.rohit, ui: () => <ProfileScreen />, ready: 'Notifications' },
+  { name: 'More (supervisor)', user: ids.users.rohit, ui: () => <MoreScreen />, ready: 'Notifications' },
   { name: 'Help & tour', user: ids.users.rahul, ui: () => <HelpTourScreen />, ready: 'What your team sees' },
   { name: 'Welcome back', user: ids.users.rohit, ui: () => <WelcomeScreen />, ready: 'Welcome back' },
   {

@@ -15,7 +15,6 @@ export type TargetId =
   | 'tab.more'
   | 'tab.tasks'
   | 'tab.done'
-  | 'tab.profile'
   | 'tasks.counts'
   | 'tasks.arrived'
   | 'tasks.tare'
@@ -251,7 +250,7 @@ const TOURS: Record<Role, TourStep[]> = {
       id: 'ready',
       tag: 'Ready',
       title: 'You’re all set, {name}',
-      body: 'Replay this anytime from Profile → Help & tour.',
+      body: 'Replay this anytime from More → Help & tour.',
     },
   ],
 };

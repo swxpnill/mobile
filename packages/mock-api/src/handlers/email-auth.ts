@@ -59,6 +59,7 @@ export const emailAuthRoutes: RouteDef[] = [
           id: v7(),
           mobile: body.mobile,
           name: body.name,
+          designation: null,
           email,
           emailVerifiedAt: null,
           passwordHash,

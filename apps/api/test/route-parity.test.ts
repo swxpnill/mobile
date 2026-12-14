@@ -9,6 +9,7 @@ const M1_ROUTES = [
   'POST /v1/auth/refresh',
   'POST /v1/auth/sign-out',
   'GET /v1/me',
+  'PATCH /v1/me',
   'PATCH /v1/me/preferences',
   'GET /v1/companies',
   'POST /v1/companies',
@@ -161,8 +162,8 @@ const byRoute = (a: Shape, b: Shape) => a.route.localeCompare(b.route);
 afterAll(closeTestApps);
 
 describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
-  it('the M1 list holds 20 distinct routes, every one of them in the mock', () => {
-    expect(new Set(M1_ROUTES).size).toBe(20);
+  it('the M1 list holds 21 distinct routes, every one of them in the mock', () => {
+    expect(new Set(M1_ROUTES).size).toBe(21);
     const mock = new Set(ALL_ROUTES.map((r) => `${r.method} ${normalise(r.pattern)}`));
     expect(M1_ROUTES.filter((r) => !mock.has(r))).toEqual([]);
   });
@@ -217,7 +218,7 @@ describe('route parity with the mock (M1 + M2 + B3 + B4 + identity)', () => {
       .map((r) => shape({ ...r, path: r.url }))
       .sort(byRoute);
     expect(api).toHaveLength(
-      46 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length +
+      47 + B3_ROUTES.length + B4_ROUTES.length + B5_IDENTITY_ROUTES.length + B5_DEVICE_ROUTES.length + B5_SETUP_ROUTES.length +
         EMAIL_AUTH_ROUTES.length,
     );
     expect(api).toEqual(mock);

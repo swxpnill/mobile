@@ -54,7 +54,7 @@ describe('policy matrix', () => {
     // + B4's twelve (six notification routes, five money routes, the reports) + identity's six
     // + TON-62 PR 2's two (signed-in phones) + PR 3a's five (the setup guide) + TON-65's eight (email
     // sign-in and the person's own mobile) − the two phone OTP routes TON-65 removed.
-    expect(routes).toHaveLength(64 + 12 + 6 + 2 + 5 + 8 - 2);
+    expect(routes).toHaveLength(65 + 12 + 6 + 2 + 5 + 8 - 2);
     expect(personRoutes.map(name).sort()).toEqual(
       [
         'GET /v1/session',

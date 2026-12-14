@@ -19,7 +19,6 @@ import Invitations from '../app/(account)/invitations';
 import ChooseBusiness from '../app/(account)/choose-business';
 import SwitchBusiness from '../app/(app)/switch-business';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
-import Profile from '../app/(app)/(tabs)/profile';
 import More from '../app/(app)/(tabs)/more';
 import { api } from '../src/api/client';
 import { UnitBasisProvider } from '../src/api/hooks/me';
@@ -29,7 +28,6 @@ import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { auditA11y } from './a11y/audit';
 import { loginAs, ownerInvites, registerAndVerify } from './emailAuth';
 
-const ids = SAMPLE_WORLD.ids;
 const MIN = 60_000;
 let mock: MockApi;
 let clock: ReturnType<typeof createFakeClock>;
@@ -78,7 +76,6 @@ const routes = {
   '(app)/(tabs)/more': More,
   '(app)/(tabs)/tasks': stub('tasks'),
   '(app)/(tabs)/done': stub('done'),
-  '(app)/(tabs)/profile': Profile,
 };
 
 const MEERA = { name: 'Meera Kumar', email: 'meera@kumarsteels.example', mobile: '9899900001' };
@@ -210,7 +207,7 @@ describe('Choose business (51) and Switch business', () => {
     await start();
     expect(await screen.findByText('Choose a business')).toBeOnTheScreen();
     expect(screen.getByText('Signed in as pooja.kapoor@acme.example')).toBeOnTheScreen();
-    expect(screen.getByText('Your account is part of 2 businesses. Switch any time from Profile.')).toBeOnTheScreen();
+    expect(screen.getByText('Your account is part of 2 businesses. Switch any time from More.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /Kapoor Traders.*Last used/ })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Acme Group/ })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /Acme Group.*Last used/ })).toBeNull();
@@ -240,14 +237,5 @@ describe('Choose business (51) and Switch business', () => {
     const me = await api('/v1/me', { schema: meSchema });
     expect(me.tenant.name).toBe('Kapoor Traders');
     expect(client.getQueryData(['orders', 'list', 'cached-for-test'])).toBeUndefined();
-  });
-});
-
-describe('Profile (supervisors)', () => {
-  it('has Switch business too', async () => {
-    const pair = await mock.controls.signInAs(ids.users.rohit, await useSession.getState().ensureDeviceId());
-    await useSession.getState().signIn(pair);
-    await renderRouter(routes, { initialUrl: '/profile', wrapper: Providers });
-    expect(await screen.findByRole('button', { name: /Switch business/ })).toBeOnTheScreen();
   });
 });
